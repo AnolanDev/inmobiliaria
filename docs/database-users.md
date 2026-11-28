@@ -55,6 +55,17 @@ php artisan migrate --database=mysql_owner         # migra como dueño
 
 Por defecto los usuarios se crean como `'usuario'@'localhost'`. Con `DB_HOST=127.0.0.1` la conexión entra por TCP y MySQL la acepta como `localhost` (comprobado). Para el CI, donde la base corre en un contenedor, se antepone además `SET @user_host = '%';`. El script solo acepta `localhost`, `127.0.0.1` o `%`.
 
+### Roles de MySQL
+
+`REVOKE ALL PRIVILEGES, GRANT OPTION` retira los permisos directos (globales, de base, de tabla y de columna), pero **no** los roles concedidos con `GRANT rol TO usuario`. Un rol olvidado le daría al usuario permisos de más que `users.sql` no quita. Este proyecto no usa roles; si alguna vez aparece uno:
+
+```sql
+SHOW GRANTS FOR 'inmobiliaria_app'@'localhost';   -- un rol aparece como: GRANT `rol`@`%` TO ...
+REVOKE 'rol' FROM 'inmobiliaria_app'@'localhost';
+```
+
+Además, la prueba `tests/Feature/Database/AppUserPrivilegesTest.php` falla si el usuario de la aplicación tiene en la base de pruebas cualquier permiso distinto de `SELECT, INSERT, UPDATE, DELETE`. Solo lo comprueba allí, no en la base de desarrollo.
+
 ### Triggers y registro binario
 
 MySQL 8.0 trae el registro binario activado. Con él, crear un trigger exige `SUPER` o la variable global `log_bin_trust_function_creators=1`. Sin eso, ni siquiera el dueño puede crear triggers (comprobado: error 1419). Cuando la primera migración necesite un trigger:

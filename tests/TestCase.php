@@ -12,8 +12,8 @@ abstract class TestCase extends BaseTestCase
 {
     /*
      * Tests run as the application database user, which cannot run DDL.
-     * The schema is migrated beforehand with the owner connection
-     * (php artisan migrate --database=mysql_owner --env=testing) and every
+     * The schema is migrated beforehand with the owner connection (see the
+     * "test" script in composer.json; never from here) and every
      * test runs inside a transaction that is rolled back afterwards.
      */
     use DatabaseTransactions;
@@ -40,10 +40,15 @@ abstract class TestCase extends BaseTestCase
         }
     }
 
-    protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
+    /**
+     * These Fortify features are part of the product: if one is turned off,
+     * its tests must fail loudly instead of being skipped silently.
+     */
+    protected function requireFortifyFeature(string $feature): void
     {
-        if (! Features::enabled($feature)) {
-            $this->markTestSkipped($message ?? "Fortify feature [{$feature}] is not enabled.");
-        }
+        $this->assertTrue(
+            Features::enabled($feature),
+            "Fortify feature [{$feature}] must be enabled; its tests fail instead of skipping."
+        );
     }
 }

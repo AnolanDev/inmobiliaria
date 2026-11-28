@@ -21,7 +21,7 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 - Calidad: Larastan nivel 7 sin baseline sobre `app/`, `bootstrap/app.php`, `config/`, `database/` y `routes/`. El hook Stop (`.claude/hooks/quality-gate.sh`) no deja terminar el turno si fallan Pint, Larastan o las pruebas.
 - Revisión por bloque: agente `revisor-cumplimiento` (`.claude/agents/`, solo lectura con Read, Grep y Glob) contra `docs/specs/` y este archivo.
 - Git: Conventional Commits, un commit por entregable, PR hacia `main` sin squash. `git push`, `gh pr merge`, `gh api` y cambios al repositorio siempre con aprobación del usuario.
-- Secretos: nunca leer ni mostrar `.env`/`.env.testing`, ni pedir contraseñas. Prohibidos `migrate:fresh`, `migrate:refresh`, `migrate:reset` y `db:wipe`.
+- Secretos: nunca leer ni mostrar `.env`/`.env.testing`, ni pedir contraseñas. Prohibidos `migrate:fresh`, `migrate:refresh`, `migrate:reset` y `db:wipe`. Ninguna contraseña en archivos versionados, con una única excepción aceptada: la de root del contenedor MySQL desechable del CI (`ci-root-ephemeral` en `.github/workflows/tests.yml`), que solo existe durante la corrida y solo se usa para ejecutar `users.sql`.
 - Sin registro abierto ni autoeliminación de cuentas: los usuarios los crea un administrador con `php artisan users:create` (interactivo, contraseña oculta; sin opción `--password` a propósito, para que no quede en el historial). Esos usuarios quedan con el correo verificado.
 - Producción: hosting compartido con cPanel, sin procesos permanentes, sin SSH garantizado, sin Node.
 

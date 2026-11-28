@@ -37,7 +37,7 @@ E1 y E2 se adelantaron respecto al orden original: las pruebas solo corren contr
 - `database/sql/users.sql` idempotente: `CREATE USER IF NOT EXISTS` → `ALTER USER` → `REVOKE ALL` → `GRANT` explícitos, con sentencias preparadas a partir de `@owner_password`, `@app_password` y `@user_host` (por defecto `'localhost'`; en CI `'%'`).
 - Dueño (`inmobiliaria_owner`): `ALL` sobre `inmobiliaria`, `inmobiliaria_test`, `inmobiliaria_test_hook`, sin `GRANT OPTION`.
 - Aplicación (`inmobiliaria_app`): solo `SELECT, INSERT, UPDATE, DELETE` sobre esas bases. Sin privilegios globales.
-- Si una contraseña falta o es demasiado corta, la sentencia preparada queda en `NULL`, `PREPARE` falla y el script se detiene.
+- Guardas al inicio de `users.sql`: si falta una contraseña o tiene menos de 16 caracteres, si las dos contraseñas son iguales o si `@user_host` no es `localhost`, `127.0.0.1` o `%`, una sentencia preparada provoca un error con nombre explícito (`abort_…`) y el script se detiene antes de crear o cambiar nada.
 - Documentación: ejecución local con `read -rs` + `printf` (builtin) por tubería, sin historial; réplica en cPanel con marcadores (`CUENTA_inmobiliaria_owner`).
 
 ### E2 — Pruebas contra MySQL y en español
@@ -61,6 +61,7 @@ E1 y E2 se adelantaron respecto al orden original: las pruebas solo corren contr
 - `settings.json`: prohibido leer `.env`, `.env.testing` y demás `.env.*` conocidos (no los `.example`); prohibidos por completo `migrate:fresh`, `migrate:refresh`, `migrate:reset` y `db:wipe`; `git push` requiere aprobación; excepción del sandbox solo para `php artisan test`.
 - Sandbox activado en el proyecto; las reglas `Read(...)` de `deny` también bloquean a los comandos dentro del sandbox.
 - Hook Stop `quality-gate.sh`: Pint y Larastan siempre bloquean; las pruebas corren en `inmobiliaria_test_hook` con `flock`, y esa base se actualiza con `migrate` (nunca con comandos destructivos); si MySQL no responde se omiten con aviso (otros errores de conexión bloquean); si el árbol no cambió desde la última corrida en verde, no repite.
+- El hook Stop comprueba sus herramientas (`jq`, `flock`, `sha256sum`, `timeout`) y bloquea con un mensaje claro si falta alguna; el freno de ciclos no depende de `jq`. Espera del candado: 300 s, bajo el límite de 900 s del hook.
 - Hook PreToolUse `guard-destructive-db.sh`: revisa todo comando Bash completo (mencione o no `artisan`) y rechaza `migrate:fresh|refresh|reset` y `db:wipe` en cualquier posición y abreviatura (opciones delante, espacio de nombres vacío como `:fresh`, `php -d`, `bash -c`, `Artisan::call`); si no puede leer la entrada, rechaza. Barrera adicional, no garantía absoluta.
 - Siempre piden aprobación (`ask`): `git push` (también `git -C <ruta> push` y `git -c clave=valor push`), `gh pr merge`, `gh repo edit|delete|rename|archive`, `gh api`, `gh secret` y `gh workflow`, con y sin argumentos.
 - Freno de ciclos del hook: tras 3 bloqueos seguidos con la misma falla (`stop_hook_active`), el siguiente intento deja terminar el turno con un aviso visible de que hace falta intervenir (racha en `.git/quality-gate.streak`).

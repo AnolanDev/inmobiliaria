@@ -23,16 +23,22 @@
 set -uo pipefail
 
 HOOK_DB="inmobiliaria_test_hook"
-LOCK_WAIT_SECONDS="${QUALITY_GATE_LOCK_WAIT:-600}"
+# Well under the 900 s hook timeout in settings.json, leaving time for Pint,
+# Larastan, the migration and the suite after waiting for the lock.
+LOCK_WAIT_SECONDS="${QUALITY_GATE_LOCK_WAIT:-300}"
 MAX_OUTPUT_CHARS=6000
 
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$PROJECT_DIR" || exit 0
 
 # stop_hook_active is true when Claude is already continuing because this
-# hook blocked the previous stop attempt.
+# hook blocked the previous stop attempt. Read without jq, so the loop guard
+# keeps working even when jq is missing.
 PAYLOAD="$(cat 2>/dev/null || true)"
-STOP_HOOK_ACTIVE="$(jq -r '.stop_hook_active // false' <<<"$PAYLOAD" 2>/dev/null || echo false)"
+STOP_HOOK_ACTIVE=false
+if grep -qE '"stop_hook_active"[[:space:]]*:[[:space:]]*true' <<<"$PAYLOAD"; then
+    STOP_HOOK_ACTIVE=true
+fi
 
 GIT_DIR="$(git rev-parse --absolute-git-dir 2>/dev/null)" || exit 0
 STATE_FILE="$GIT_DIR/quality-gate.green"
@@ -44,7 +50,11 @@ MAX_SAME_FAILURE_BLOCKS=3
 allow() {
     rm -f "$STREAK_FILE"
     if [[ -n "${1:-}" ]]; then
-        jq -cn --arg msg "$1" '{systemMessage: $msg}'
+        # JSON-escape by hand: the warning must show even without jq.
+        local msg="${1//\\/\\\\}"
+        msg="${msg//\"/\\\"}"
+        msg="${msg//$'\n'/ }"
+        printf '{"systemMessage":"%s"}\n' "$msg"
     fi
     exit 0
 }
@@ -59,10 +69,14 @@ block() {
     fi
 
     # Same failure = same reason and output once timings are removed.
-    local signature count=1
+    # cksum (POSIX) is the fallback so the loop guard still works when
+    # sha256sum is the missing tool; the signature is never empty.
+    local signature count=1 hasher=sha256sum
+    command -v sha256sum >/dev/null 2>&1 || hasher=cksum
     signature="$(printf '%s\n%s' "$1" "$details" \
         | sed -E 's/"duration_ms":[0-9]+//g; s/[0-9]+(\.[0-9]+)?m?s\b//g' \
-        | sha256sum | cut -d' ' -f1)"
+        | "$hasher" | cut -d' ' -f1)"
+    signature="${signature:-unsigned}"
     if [[ "$STOP_HOOK_ACTIVE" == "true" && -f "$STREAK_FILE" ]]; then
         read -r last_signature last_count <"$STREAK_FILE" || true
         if [[ "${last_signature:-}" == "$signature" ]]; then
@@ -86,6 +100,15 @@ block() {
     } >&2
     exit 2
 }
+
+# --- Required tools -------------------------------------------------------------
+missing_tools=()
+for tool in jq flock sha256sum timeout; do
+    command -v "$tool" >/dev/null 2>&1 || missing_tools+=("$tool")
+done
+if (( ${#missing_tools[@]} > 0 )); then
+    block "faltan herramientas que necesita el hook: ${missing_tools[*]}. Paquetes de Ubuntu: jq (jq), flock (util-linux), sha256sum y timeout (coreutils)."
+fi
 
 # --- Skip when nothing changed since the last fully green run -----------------
 fingerprint() {

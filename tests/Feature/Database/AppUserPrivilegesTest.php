@@ -48,3 +48,16 @@ it('never refreshes or migrates the database from tests', function () {
 
     expect($offenders->all())->toBe([]);
 });
+
+it('never uses the owner connection from tests', function () {
+    // The owner credentials exist locally only to migrate before the suite;
+    // the suite itself must run exclusively as the application user.
+    $offenders = collect(File::allFiles(base_path('tests')))
+        ->reject(fn (SplFileInfo $file): bool => $file->getRealPath() === __FILE__)
+        ->filter(fn (SplFileInfo $file): bool => str_contains($file->getContents(), 'mysql_owner'))
+        ->map(fn (SplFileInfo $file): string => $file->getRelativePathname())
+        ->values();
+
+    expect($offenders->all())->toBe([])
+        ->and(DB::getDefaultConnection())->toBe('mysql');
+});
