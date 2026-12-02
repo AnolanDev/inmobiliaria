@@ -12,8 +12,12 @@ use Symfony\Component\Finder\SplFileInfo;
 it('runs as a user limited to SELECT, INSERT, UPDATE and DELETE', function () {
     $database = DB::connection()->getDatabaseName();
 
+    // MariaDB adds the password hash to the USAGE line ("IDENTIFIED BY
+    // PASSWORD '*...'" or "IDENTIFIED VIA plugin USING '...'"). Strip it
+    // before comparing, so a failure message never prints it.
     $grants = collect(DB::select('SHOW GRANTS'))
-        ->map(fn (object $row): string => (string) array_values((array) $row)[0]);
+        ->map(fn (object $row): string => (string) array_values((array) $row)[0])
+        ->map(fn (string $grant): string => (string) preg_replace('/ IDENTIFIED (?:BY PASSWORD|VIA) .*?(?= WITH |$)/', '', $grant));
 
     $unexpected = $grants->reject(fn (string $grant): bool => str_starts_with($grant, 'GRANT USAGE ON *.* TO ')
         || preg_match('/^GRANT SELECT, INSERT, UPDATE, DELETE ON `[A-Za-z0-9_]+`\.\* TO /', $grant) === 1);

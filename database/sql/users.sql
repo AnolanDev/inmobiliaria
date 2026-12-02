@@ -6,16 +6,20 @@
 --   inmobiliaria_app   : SELECT, INSERT, UPDATE, DELETE only. Used by the app.
 --
 -- Passwords are NEVER written in this file. Prepend them as session variables
--- and pipe everything to the mysql client (see docs/database-users.md):
+-- and pipe everything to the mariadb client (see docs/database-users.md):
 --
 --   SET @owner_password = '...', @app_password = '...';   -- required
 --   SET @user_host = '%';                                 -- optional (CI)
 --
 -- Safe to run repeatedly: it creates missing users, resets their passwords,
 -- revokes everything and grants exactly the minimum list again.
--- The script aborts at the first error (mysql client in batch mode) and does
+-- The script aborts at the first error (mariadb client in batch mode) and does
 -- nothing if a password is missing, shorter than 16 characters, or if both
 -- passwords are equal.
+--
+-- The final report never prints password hashes: MariaDB's SHOW GRANTS adds
+-- "IDENTIFIED BY PASSWORD '*...'", so privileges are read from
+-- information_schema instead.
 -- =============================================================================
 
 SET @user_host = COALESCE(NULLIF(@user_host, ''), 'localhost');
@@ -87,10 +91,37 @@ PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
 
 SET @owner_password = NULL, @app_password = NULL, @stmt = NULL;
 
-SET @stmt = CONCAT('SHOW GRANTS FOR ', @owner);
-PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
+-- One row per user and level (global, database, table, column). GRANTEE in
+-- information_schema has the same 'user'@'host' form as @owner and @app.
+-- "global *.*" listing only USAGE means no global privileges.
 
-SET @stmt = CONCAT('SHOW GRANTS FOR ', @app);
-PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
+SELECT GRANTEE AS grantee, 'global *.*' AS level,
+       GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE SEPARATOR ', ') AS privileges,
+       MAX(IS_GRANTABLE) AS grant_option
+  FROM information_schema.USER_PRIVILEGES
+ WHERE GRANTEE IN (@owner, @app)
+ GROUP BY GRANTEE
+UNION ALL
+SELECT GRANTEE, CONCAT('database ', TABLE_SCHEMA),
+       GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE SEPARATOR ', '),
+       MAX(IS_GRANTABLE)
+  FROM information_schema.SCHEMA_PRIVILEGES
+ WHERE GRANTEE IN (@owner, @app)
+ GROUP BY GRANTEE, TABLE_SCHEMA
+UNION ALL
+SELECT GRANTEE, CONCAT('table ', TABLE_SCHEMA, '.', TABLE_NAME),
+       GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE SEPARATOR ', '),
+       MAX(IS_GRANTABLE)
+  FROM information_schema.TABLE_PRIVILEGES
+ WHERE GRANTEE IN (@owner, @app)
+ GROUP BY GRANTEE, TABLE_SCHEMA, TABLE_NAME
+UNION ALL
+SELECT GRANTEE, CONCAT('column ', TABLE_SCHEMA, '.', TABLE_NAME, '.', COLUMN_NAME),
+       GROUP_CONCAT(PRIVILEGE_TYPE ORDER BY PRIVILEGE_TYPE SEPARATOR ', '),
+       MAX(IS_GRANTABLE)
+  FROM information_schema.COLUMN_PRIVILEGES
+ WHERE GRANTEE IN (@owner, @app)
+ GROUP BY GRANTEE, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME
+ ORDER BY 1, 2;
 
 SET @stmt = NULL, @owner = NULL, @app = NULL;
