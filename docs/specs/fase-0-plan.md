@@ -1,5 +1,7 @@
 # Fase 0 — Red de calidad (plan aprobado)
 
+> **Nota:** la Fase 0b (`docs/specs/fase-0b-plan.md`) cambió el motor de MySQL 8.0 a MariaDB 10.11 en local, CI y producción, y fijó la zona horaria (UTC al guardar, `America/Bogota` al mostrar). Las menciones a MySQL 8.0 de este plan se conservan como registro histórico.
+
 Stack: Laravel 13, PHP 8.3, Livewire 4 (kit oficial con Fortify y Flux, solo componentes gratuitos), MySQL 8.0, Pest 4. Código en inglés, interfaz en español.
 
 Producción: hosting compartido con cPanel, sin procesos permanentes, sin SSH garantizado, sin Node en el servidor.

@@ -147,7 +147,7 @@ fi
 # any other connection problem (bad credentials, missing database) blocks.
 if ! probe="$(timeout 30 php artisan db:show --database=mysql_owner --env=testing 2>&1)"; then
     if grep -qE 'SQLSTATE\[HY000\] \[(2002|2003|2006|2013)\]|Connection refused|timed out' <<<"$probe" || [[ -z "$probe" ]]; then
-        allow "Quality gate: Pint y Larastan OK; pruebas OMITIDAS porque MySQL no responde."
+        allow "Quality gate: Pint y Larastan OK; pruebas OMITIDAS porque la base de datos no responde."
     fi
     block "no se pudo conectar a $HOOK_DB con la conexión mysql_owner (.env.testing)." "$probe"
 fi
