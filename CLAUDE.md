@@ -1,6 +1,6 @@
 # Inmobiliaria
 
-Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4 (kit oficial con Fortify y Flux, solo componentes gratuitos), MySQL 8.0, Pest 4. Código en inglés; textos de la interfaz en español. Plan vigente: `docs/specs/`. Pendientes: `docs/pendientes.md`.
+Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4 (kit oficial con Fortify y Flux, solo componentes gratuitos), MariaDB 10.11, Pest 4. Código en inglés; textos de la interfaz en español. Plan vigente: `docs/specs/`. Pendientes: `docs/pendientes.md`.
 
 ## Comandos
 
@@ -11,19 +11,34 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 - Migrar: `php artisan migrate --database=mysql_owner` (desarrollo) y `... --env=testing` (base de pruebas). Nunca con la conexión por defecto.
 - Frontend: `npm run build` (los assets se compilan en local; producción no tiene Node).
 - Usuarios de base de datos: `database/sql/users.sql`, ejecutado por el usuario según `docs/database-users.md`.
+- Base local: contenedor Docker `inmobiliaria-mariadb` en `127.0.0.1:3307`. Lo administra el usuario (`docker start|stop inmobiliaria-mariadb`, `docker exec -i inmobiliaria-mariadb mariadb -uroot`), no Claude.
 
 ## Decisiones del proyecto
 
-- Dos usuarios MySQL: la aplicación y las pruebas usan `inmobiliaria_app` (solo SELECT, INSERT, UPDATE, DELETE). `inmobiliaria_owner` (conexión `mysql_owner`) solo para migraciones.
+- Motor: MariaDB 10.11 en local (Docker), CI y producción (10.11.19, con el reloj del servidor en -05:00). Las conexiones conservan los nombres `mysql` y `mysql_owner`, pero usan el driver `mariadb`.
+- Zona horaria: se guarda y se calcula en UTC (`app.timezone`) y se muestra en `America/Bogota` (`app.display_timezone`), convirtiendo solo al presentar. Toda conexión MariaDB fuerza la sesión a `'+00:00'` para que `CURRENT_TIMESTAMP` y `NOW()` coincidan con PHP (lo verifica `DatabaseServerTest`).
+- Dos usuarios de base de datos: la aplicación y las pruebas usan `inmobiliaria_app` (solo SELECT, INSERT, UPDATE, DELETE). `inmobiliaria_owner` (conexión `mysql_owner`) solo para migraciones.
 - Bases: `inmobiliaria` (desarrollo), `inmobiliaria_test` (pruebas), `inmobiliaria_test_hook` (hook Stop).
-- Pruebas siempre contra MySQL, nunca SQLite. Usan `DatabaseTransactions` sobre un esquema ya migrado por el dueño; prohibido `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation` (hay una prueba que lo verifica). `TestCase` aborta si la base no termina en `_test` o `_test_hook`.
+- Pruebas siempre contra MariaDB, nunca SQLite. Usan `DatabaseTransactions` sobre un esquema ya migrado por el dueño; prohibido `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation` (hay una prueba que lo verifica). `TestCase` aborta si la base no termina en `_test` o `_test_hook`.
 - Idioma: `es` como locale y fallback. Todo texto visible pasa por `__()` y se traduce en `lang/es.json` / `lang/es/*.php`. En pruebas, comparar contra `__('texto')` o el español literal, nunca contra el inglés.
 - Calidad: Larastan nivel 7 sin baseline sobre `app/`, `bootstrap/app.php`, `config/`, `database/` y `routes/`. El hook Stop (`.claude/hooks/quality-gate.sh`) no deja terminar el turno si fallan Pint, Larastan o las pruebas.
 - Revisión por bloque: agente `revisor-cumplimiento` (`.claude/agents/`, solo lectura con Read, Grep y Glob) contra `docs/specs/` y este archivo.
 - Git: Conventional Commits, un commit por entregable, PR hacia `main` sin squash. `git push`, `gh pr merge`, `gh api` y cambios al repositorio siempre con aprobación del usuario.
-- Secretos: nunca leer ni mostrar `.env`/`.env.testing`, ni pedir contraseñas. Prohibidos `migrate:fresh`, `migrate:refresh`, `migrate:reset` y `db:wipe`. Ninguna contraseña en archivos versionados, con una única excepción aceptada: la de root del contenedor MySQL desechable del CI (`ci-root-ephemeral` en `.github/workflows/tests.yml`), que solo existe durante la corrida y solo se usa para ejecutar `users.sql`.
+- Secretos: nunca leer ni mostrar `.env`/`.env.testing`, ni pedir contraseñas. Prohibidos `migrate:fresh`, `migrate:refresh`, `migrate:reset` y `db:wipe`. Ninguna contraseña en archivos versionados, sin excepciones. En el CI, el root del contenedor desechable no tiene contraseña: solo existe como `root@localhost` y se alcanza únicamente con `docker exec`. Un paso del CI falla si root entra por el puerto publicado o si los logs del contenedor muestran una contraseña generada (`MARIADB_RANDOM_ROOT_PASSWORD` la imprimiría, y esos logs son públicos).
 - Sin registro abierto ni autoeliminación de cuentas: los usuarios los crea un administrador con `php artisan users:create` (interactivo, contraseña oculta; sin opción `--password` a propósito, para que no quede en el historial). Esos usuarios quedan con el correo verificado.
 - Producción: hosting compartido con cPanel, sin procesos permanentes, sin SSH garantizado, sin Node.
+
+## Reglas obligatorias de base de datos
+
+Resumen de los riesgos de MariaDB 10.11; el detalle está en `docs/specs/fase-0b-plan.md`.
+
+- Separaciones con `UPDATE` condicional atómico (`… WHERE id = ? AND status = 'available'`, comprobando las filas afectadas) o con `lockForUpdate()` dentro de una transacción. Nunca leer y luego actualizar sin bloqueo: en MariaDB 10.11, REPEATABLE READ no detecta ese conflicto.
+- Una sola separación activa por lote: columna generada (`storedAs`: el lote si está activa, NULL si no) con índice único. No hay índices parciales ni funcionales.
+- Nada de `LOCK TABLES`: el usuario de la aplicación no tiene ese permiso.
+- Fechas del negocio con `date` o `dateTime`, en UTC desde la aplicación. Nunca `TIMESTAMP`: llega solo hasta 2038-01-19. `timestamps()` solo para auditoría.
+- JSON solo para metadatos opacos (en MariaDB es `LONGTEXT` con `JSON_VALID`). Lo que se consulte o se restrinja va en columnas.
+- `GROUP BY` completos: con `ONLY_FULL_GROUP_BY`, MariaDB no detecta dependencias funcionales.
+- Tareas programadas de vencimientos con `->timezone('America/Bogota')`: `schedule:run` usa UTC.
 
 ## Repositorio público
 
@@ -32,9 +47,13 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 
 ## Trampas conocidas
 
-**MySQL**
+**MariaDB**
+- En local, `DB_HOST=127.0.0.1` y nunca `localhost`: con `localhost`, PHP usa el socket Unix y llega al MySQL 8.0 de otro proyecto (puerto 3306), no al contenedor. Ese MySQL no se toca.
 - Un `REVOKE` a nivel de tabla no resta un permiso dado a nivel de base. Si una tabla debe ser de solo inserción (por ejemplo, un historial), se protege con triggers que rechacen UPDATE y DELETE, no con permisos.
-- Con el registro binario activo (lo normal en MySQL 8.0), crear triggers exige `SUPER` o `log_bin_trust_function_creators=1`; sin eso ni el dueño puede (error 1419). En cPanel no se pueden cambiar variables globales: **antes de la Fase 1 el usuario debe probar crear un trigger en cPanel**; si no se puede, el historial de solo inserción se protege desde la aplicación, con pruebas.
+- Registro binario y triggers: MariaDB no activa el registro binario por defecto, y en local y en el CI está apagado. Si está activo, crear triggers exige `SUPER` o `log_bin_trust_function_creators=1`; sin eso ni el dueño puede (error 1419). En cPanel no se pueden cambiar variables globales: **antes de la Fase 1 el dueño del producto verifica en producción el registro binario y si puede crear un trigger (B0 de `docs/specs/fase-0b-plan.md`)**. Si no se puede, el historial de solo inserción se protege desde la aplicación, con pruebas. Si producción tiene el registro binario activo, se activa también en local y en el CI.
+- `SHOW GRANTS` incluye el hash de la contraseña (`IDENTIFIED BY PASSWORD '*…'`): no pegar su salida en logs, issues ni chats. `users.sql` informa los permisos desde `information_schema`.
+- La conexión `mariadb` de `config/database.php` no se usa, pero no se puede quitar: Laravel vuelve a agregar las conexiones por defecto del framework. Por eso también fuerza `'+00:00'`.
+- La zona de la sesión es el desfase `'+00:00'`, no `'UTC'`, que depende de las tablas de zonas horarias del servidor. En phpMyAdmin de producción (sesión en -05:00), las columnas `TIMESTAMP` se ven convertidas y las `DATETIME` no.
 - El usuario de la aplicación no puede migrar: toda migración va por `--database=mysql_owner`.
 - `php artisan db:show` lista las tablas de todas las bases a las que el usuario tiene acceso, no solo la de la conexión. Para contar tablas de una base, consultar `information_schema` filtrando por `TABLE_SCHEMA`.
 
@@ -42,6 +61,7 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 - Nada de `queue:work` permanente: colas y tareas programadas por el cron de `schedule:run`.
 - Los assets se compilan localmente (`npm run build`) y se suben ya construidos.
 - Boost escribe en sus guías que Laravel se despliega en Laravel Cloud: no aplica, aquí se despliega en cPanel.
+- Los menús de cPanel dicen "MySQL" aunque el motor es MariaDB. El nombre de la base se elige al desplegar (`CUENTA_<base>`): nunca dar por hecho uno.
 
 **`.env`**
 - Valores con espacios van entre comillas. Contraseñas con `$` o `#`: comillas simples (`#` inicia comentario y `$` se interpola entre comillas dobles).
@@ -50,13 +70,16 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 **Claude Code y sandbox**
 - Dentro del sandbox aparecen archivos fantasma (`.bashrc`, `.gitconfig`, `.claude/agents`…) que no existen en disco. Nunca `git add -A` ni `git add .`: agregar rutas explícitas.
 - Un comando que empieza con `cd` queda siempre dentro del sandbox: `php artisan test` debe ir solo para usar su excepción.
-- Dentro del sandbox no hay conexión a MySQL ni lectura de `.env*`; por eso `composer check` falla desde Claude (en la terminal del usuario funciona).
+- Dentro del sandbox no hay conexión a la base de datos ni lectura de `.env*`; por eso `composer check` falla desde Claude (en la terminal del usuario funciona). `php artisan test`, el hook Stop y Boost corren fuera del sandbox, así que el puerto 3307 no requiere ajustes en `.claude/settings.json`.
 - Comandos destructivos: además de las reglas `deny` (que solo miran cómo empieza el comando), el hook PreToolUse `.claude/hooks/guard-destructive-db.sh` revisa el comando completo y rechaza `migrate:fresh|refresh|reset` y `db:wipe` con opciones delante, abreviaturas (`migrate:fr`, `d:w`, `:fresh`), mayúsculas, `php -d`, `bash -c`, `Artisan::call` o `artisan` disfrazado (`ar?isan`, `sail art`). Es una barrera más, no una garantía absoluta. Tiene falsos positivos: revisa todo comando de bash, así que también rechaza un `grep`, un `git commit -m` o un script de edición que contenga esas palabras (o algo como `Password::reset`). En ese caso, usar la herramienta Grep o Edit, `git commit -F archivo`, o un script guardado en un archivo.
 - La lista de `.env` prohibidos en `.claude/settings.json` es explícita: un `.env` con nombre nuevo debe agregarse ahí.
 - El hook actualiza `inmobiliaria_test_hook` con `migrate`, no con comandos destructivos: si se edita una migración ya aplicada, esa base queda desactualizada y el usuario debe reiniciarla a mano.
 
 **CI**
 - El job se llama `tests` y es un check obligatorio de `main`: renombrarlo rompe la protección de la rama.
+- La imagen `mariadb:10.11.19` está fijada por etiqueta y digest, igual que producción y el contenedor local. Si producción cambia de versión, se actualizan los tres.
+- Los servicios del CI no aceptan argumentos del servidor: para activar el registro binario allí, la base se levanta con `docker run` en un paso propio.
+- `users.sql` se ejecuta con el cliente del contenedor (`docker exec -i … mariadb -uroot`) y `@user_host = '%'`.
 
 ===
 

@@ -197,11 +197,11 @@ Y volver a `DB_PORT=3306` en `.env` y `.env.testing`. Nada de esto toca el MySQL
 
 ### B4 — Configuración y pruebas
 
-- `config/database.php`: `mysql` y `mysql_owner` con `'driver' => 'mariadb'` y `'timezone' => '+00:00'`, con un comentario que explique por qué conservan el nombre. Se quita la conexión `mariadb` del kit (sin uso; con `DB_CONNECTION=mariadb` daría una conexión sin UTC y con root por defecto).
+- `config/database.php`: `mysql` y `mysql_owner` con `'driver' => 'mariadb'` y `'timezone' => '+00:00'`, con un comentario que explique por qué conservan el nombre. La conexión `mariadb` del kit no se usa, pero **no se puede quitar**: Laravel vuelve a agregar las conexiones por defecto del framework, y la suya no tiene UTC (lo detectó la prueba 5). Se deja en el archivo, también con `'timezone' => '+00:00'`.
 - La zona horaria va fija en el código, no en `env()`: es una decisión de producto. Se usa el desfase `'+00:00'` y no `'UTC'` porque los nombres de zona dependen de que el servidor tenga cargadas las tablas de zonas horarias.
 - `config/app.php`: `timezone` sigue en `'UTC'`; se agrega `'display_timezone' => 'America/Bogota'`. El formateo para mostrar fechas llega en la Fase 1, con la primera vista que lo use.
 - Prueba `tests/Feature/Database/DatabaseServerTest.php`:
-  1. El servidor es MariaDB 10.11 (`SELECT VERSION()`) y el driver es `mariadb`.
+  1. El servidor es MariaDB 10.11 (`SELECT VERSION()`) con el reloj en -05:00 (`@@system_time_zone`), y el driver es `mariadb`.
   2. La sesión está en UTC: `@@session.time_zone = '+00:00'` y `TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) = 0`. Solo prueba algo porque el servidor local (B3) y el del CI (B5) corren en -05:00, como producción.
   3. Fecha puesta por PHP: un `email_verified_at` fijo en UTC devuelve exactamente ese instante en `UNIX_TIMESTAMP()` (con la sesión en -05:00 habría 5 horas de diferencia).
   4. Fecha puesta por la base: `updated_at = CURRENT_TIMESTAMP` difiere de `now()` en 5 segundos o menos.
