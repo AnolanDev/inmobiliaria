@@ -44,8 +44,18 @@ return [
             'transaction_mode' => 'DEFERRED',
         ],
 
+        /*
+         * Production runs MariaDB 10.11, so both project connections use the
+         * "mariadb" driver. They keep the names "mysql" and "mysql_owner" on
+         * purpose: tests, hooks, scripts and every .env refer to them.
+         *
+         * The session time zone is forced to UTC ('+00:00', an offset, so it
+         * does not depend on the server's time zone tables): the server clock
+         * is at -05:00, and CURRENT_TIMESTAMP / NOW() must match what PHP
+         * stores (app.timezone = UTC). It is fixed here, not read from env().
+         */
         'mysql' => [
-            'driver' => 'mysql',
+            'driver' => 'mariadb',
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
@@ -55,6 +65,7 @@ return [
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'timezone' => '+00:00',
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
@@ -68,10 +79,11 @@ return [
          * Schema owner: the only account allowed to run DDL. Use it exclusively
          * for migrations (php artisan migrate --database=mysql_owner). The
          * application itself always runs on the "mysql" connection, whose user
-         * only has SELECT, INSERT, UPDATE and DELETE.
+         * only has SELECT, INSERT, UPDATE and DELETE. Same driver and UTC
+         * session as "mysql" (see above).
          */
         'mysql_owner' => [
-            'driver' => 'mysql',
+            'driver' => 'mariadb',
             'url' => env('DB_OWNER_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
@@ -81,6 +93,7 @@ return [
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'timezone' => '+00:00',
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
@@ -90,6 +103,12 @@ return [
             ]) : [],
         ],
 
+        /*
+         * Not used by the project (it runs on "mysql" and "mysql_owner"), but it
+         * cannot be removed: Laravel merges the framework's default connections
+         * into this array, and its default "mariadb" has no UTC session. Kept
+         * here so that any MariaDB connection runs in UTC.
+         */
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),
@@ -101,6 +120,7 @@ return [
             'unix_socket' => env('DB_SOCKET', ''),
             'charset' => env('DB_CHARSET', 'utf8mb4'),
             'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'timezone' => '+00:00',
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,

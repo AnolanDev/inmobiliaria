@@ -69,6 +69,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Display Timezone
+    |--------------------------------------------------------------------------
+    |
+    | Dates are stored and computed in UTC (above) and shown to users in this
+    | timezone. Convert only when presenting a date, never before storing it.
+    |
+    */
+
+    'display_timezone' => 'America/Bogota',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |
