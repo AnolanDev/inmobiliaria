@@ -17,7 +17,7 @@ Rama `fase-0b`, un commit por entregable (Conventional Commits), PR hacia `main`
 | B0 | Verificación de producción en phpMyAdmin | Dueño del producto | — |
 | B1 | Este plan | Claude | `docs: add phase 0b plan for MariaDB and UTC` |
 | B2 | `users.sql` apto para MariaDB, reporte sin hashes | Claude | `fix(db): make users.sql MariaDB-safe and never print password hashes` |
-| B3 | MariaDB local en Docker, junto al MySQL existente | Usuario | — |
+| B3 | MariaDB local en Docker, junto al MySQL existente | Usuario (instrucciones: Claude) | `docs: run local MariaDB in Docker alongside existing MySQL` (1803a2d, reescritura de esta sección del plan) |
 | B4 | Driver `mariadb`, sesión UTC y pruebas | Claude | `feat(db): switch to MariaDB driver and force UTC database sessions` |
 | B5 | CI sobre `mariadb:10.11.19` | Claude | `ci: run tests on MariaDB 10.11` |
 | B6 | Hooks y agente revisor | Claude, con aprobación | `chore(claude): align hooks and reviewer with MariaDB` |

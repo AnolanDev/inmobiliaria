@@ -31,6 +31,17 @@ it('forces every MariaDB connection to a UTC session', function () {
         ->and($timezones->unique()->values()->all())->toBe(['+00:00']);
 });
 
+it('leaves no connection on the mysql driver', function () {
+    // Covers the owner connection too without naming it: back on the mysql
+    // driver, it would also escape the UTC check above.
+    $mysqlDriverConnections = collect(config('database.connections'))
+        ->filter(fn (array $connection): bool => ($connection['driver'] ?? null) === 'mysql')
+        ->keys()
+        ->all();
+
+    expect($mysqlDriverConnections)->toBe([]);
+});
+
 it('runs the database session in UTC', function () {
     $session = DB::selectOne('SELECT @@session.time_zone AS zone, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS offset_seconds');
 

@@ -9,7 +9,7 @@ El proyecto usa MariaDB 10.11 (la versión de producción) con dos usuarios de r
 
 Las conexiones conservan los nombres `mysql` y `mysql_owner`, pero usan el driver `mariadb` (ver `config/database.php`).
 
-Bases del proyecto en local: `inmobiliaria` (desarrollo), `inmobiliaria_test` (pruebas manuales) e `inmobiliaria_test_hook` (pruebas del hook de Claude Code).
+Bases del proyecto en local: `inmobiliaria` (desarrollo), `inmobiliaria_test` (suite de pruebas) e `inmobiliaria_test_hook` (pruebas del hook de Claude Code).
 
 El usuario de la aplicación **no puede migrar**: sin `CREATE`, `ALTER`, `DROP`, `INDEX`, `REFERENCES`, `TRIGGER` ni `GRANT OPTION`. Toda migración va por la conexión `mysql_owner`.
 
