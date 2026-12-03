@@ -24,18 +24,25 @@ jobs:
     timeout-minutes: 15
 
     services:
-      mysql:
-        # Same major/minor as production; pinned by tag and digest.
-        image: mysql:8.0.46@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+      mariadb:
+        # Same version as production (MariaDB 10.11.19) and as the local
+        # container; pinned by tag and digest.
+        image: mariadb:10.11.19@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
         env:
-          # Throwaway container, reachable only from this runner. Root is used
-          # once, to run users.sql; the app never connects as root.
-          MYSQL_ROOT_PASSWORD: ci-root-ephemeral
-          MYSQL_DATABASE: inmobiliaria_test
+          # Throwaway container, reachable only from this runner. Root exists
+          # only as root@localhost with no password: it is reachable only via
+          # "docker exec" (never through the published port), and there is
+          # no password to print in the logs or keep in the repository. It is
+          # used once, to run users.sql; the app never connects as root.
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_ROOT_HOST: localhost
+          MARIADB_DATABASE: inmobiliaria_test
+          # Server clock at -05:00, like production (DatabaseServerTest checks it).
+          TZ: America/Bogota
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -89,16 +96,44 @@ jobs:
           npm ci
           npm run build
 
+      # Binary logging stays off (the image default) until the production
+      # check (B0 in docs/specs/fase-0b-plan.md) says otherwise.
+      - name: Check database server
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          docker exec "$DB_CONTAINER" mariadb -uroot \
+            -e "SELECT VERSION(), @@log_bin, @@system_time_zone, @@time_zone;"
+          # Root must be refused through the published port: access denied
+          # (1045/1130), not a connection error that would prove nothing.
+          php -r '
+            try {
+                new PDO("mysql:host=127.0.0.1;port=3306", "root", "");
+            } catch (PDOException $e) {
+                echo $e->getMessage(), PHP_EOL;
+                exit(preg_match("/\[(1045|1130)\]/", $e->getMessage()) === 1 ? 0 : 1);
+            }
+            echo "::error::root can log in through the published port", PHP_EOL;
+            exit(1);
+          '
+          # MARIADB_RANDOM_ROOT_PASSWORD would print the password here, and
+          # service logs are public on GitHub.
+          if docker logs "$DB_CONTAINER" 2>&1 | grep -qi 'GENERATED ROOT PASSWORD'; then
+            echo "::error::the container logs print a generated root password"
+            exit 1
+          fi
+
       - name: Create database users
         env:
-          MYSQL_PWD: ci-root-ephemeral
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
         run: |
           OWNER_PW=$(openssl rand -hex 24)
           APP_PW=$(openssl rand -hex 24)
           echo "::add-mask::$OWNER_PW"
           echo "::add-mask::$APP_PW"
+          # The container's own client, as root@localhost over its socket.
           { printf "SET @owner_password='%s', @app_password='%s', @user_host='%%';\n" "$OWNER_PW" "$APP_PW"; cat database/sql/users.sql; } \
-            | mysql --no-defaults -h 127.0.0.1 -P 3306 -u root
+            | docker exec -i "$DB_CONTAINER" mariadb -uroot
           echo "DB_PASSWORD=$APP_PW" >> "$GITHUB_ENV"
           echo "DB_OWNER_PASSWORD=$OWNER_PW" >> "$GITHUB_ENV"
 
