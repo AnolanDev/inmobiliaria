@@ -53,9 +53,10 @@ E8a va temprano a propósito: los problemas del hosting (extensiones, `proc_open
 
 - Imagen `mariadb:10.11.20` fijada por etiqueta y digest en el CI y en las instrucciones del contenedor local. El usuario confirma el digest con `docker pull`.
 - Local y CI imitan los ajustes de producción, para que las pruebas nuevas detecten algo (igual que `TZ` en la Fase 0b):
-  - Local: el contenedor arranca con `--sql-mode= --character-set-server=latin1 --collation-server=<colación latin1 de B0>`.
-  - CI: un paso con root, antes de migrar, ejecuta `SET GLOBAL sql_mode=''`, `SET GLOBAL character_set_server=latin1` (y su colación) y `ALTER DATABASE inmobiliaria_test` a latin1: el peor caso, una base que nació en latin1 y a la que nadie le hizo el `ALTER`.
+  - Local: el contenedor arranca con `--sql-mode= --character-set-server=latin1 --collation-server=latin1_swedish_ci` (la colación por defecto de `latin1`).
+  - CI: un paso con root, antes de migrar, ejecuta `SET GLOBAL sql_mode=''`, `SET GLOBAL character_set_server='latin1'`, `SET GLOBAL collation_server='latin1_swedish_ci'` y `ALTER DATABASE inmobiliaria_test` a latin1: el peor caso, una base que nació en latin1 y a la que nadie le hizo el `ALTER`.
 - Pruebas nuevas en `DatabaseServerTest`:
+  0. El servidor está configurado como producción: `@@global.sql_mode` vacío y `@@global.character_set_server = latin1` (junto a la comprobación de `-05` que ya existe). Sin esto, las dos pruebas siguientes pasarían aunque faltara la configuración.
   1. La sesión de la aplicación incluye `STRICT_TRANS_TABLES` y `ONLY_FULL_GROUP_BY`, y toda conexión `mariadb` de la configuración tiene `strict => true`.
   2. Todas las tablas y todas las columnas de texto del esquema (consulta a `information_schema` filtrada por la base actual) están en `utf8mb4_unicode_ci`, y la sesión usa `utf8mb4`.
 - `CLAUDE.md`: el hosting cambia la versión de parche sin avisar y la versión se revisa al inicio de cada fase (el dueño del producto, con `SELECT VERSION()` en phpMyAdmin); la trampa de registro binario pasa a "apagado en producción y triggers permitidos (comprobado en B0)"; en cPanel, el cron usa `/opt/alt/php83/usr/bin/php`; en CI, que el CI imita `sql_mode` vacío y latin1.
@@ -65,8 +66,8 @@ E8a va temprano a propósito: los problemas del hosting (extensiones, `proc_open
 **Usuario:** recrea el contenedor (los datos siguen en el volumen):
 
 ```bash
-IMAGE='mariadb:10.11.20@sha256:<digest>'
-SERVER_ARGS='--sql-mode= --character-set-server=latin1 --collation-server=<colación de B0>'
+IMAGE='mariadb:10.11.20@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738'
+SERVER_ARGS='--sql-mode= --character-set-server=latin1 --collation-server=latin1_swedish_ci'
 docker pull "$IMAGE"
 docker rm -f inmobiliaria-mariadb
 docker run -d --name inmobiliaria-mariadb --network inmobiliaria-net --restart unless-stopped \
