@@ -31,9 +31,9 @@ class ProjectFactory extends Factory
             'zone' => fake()->randomElement(Zone::cases()),
             'description' => fake()->paragraph(),
             'reservation_amount' => fake()->numberBetween(1, 20) * 500_000,
-            'min_down_payment_percent' => fake()->randomElement([10, 20, 30]),
-            'max_down_payment_installments' => fake()->randomElement([1, 6, 12]),
-            'max_balance_installments' => fake()->randomElement([12, 36, 60]),
+            'down_payment_percent' => fake()->randomElement([20, 30]),
+            'down_payment_installments' => fake()->randomElement([1, 6, 12]),
+            'balance_installments' => fake()->randomElement([12, 36, 48, 60]),
             'reservation_days' => Project::DEFAULT_RESERVATION_DAYS,
             'published_at' => null,
             'legacy_id' => null,
@@ -54,9 +54,9 @@ class ProjectFactory extends Factory
             'municipality_id' => null,
             'zone' => null,
             'reservation_amount' => null,
-            'min_down_payment_percent' => null,
-            'max_down_payment_installments' => null,
-            'max_balance_installments' => null,
+            'down_payment_percent' => null,
+            'down_payment_installments' => null,
+            'balance_installments' => null,
         ]);
     }
 }

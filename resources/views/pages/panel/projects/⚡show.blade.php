@@ -126,7 +126,7 @@ new class extends Component {
     <flux:separator />
 
     <div class="space-y-4">
-        <flux:heading size="lg">{{ __('Financing') }}</flux:heading>
+        <flux:heading size="lg">{{ __('Financing terms') }}</flux:heading>
 
         <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
             <div>
@@ -134,23 +134,35 @@ new class extends Component {
                 <dd><flux:heading>{{ $project->reservation_amount === null ? '—' : Format::money($project->reservation_amount) }}</flux:heading></dd>
             </div>
             <div>
-                <dt><flux:text size="sm">{{ __('Days to pay the reservation') }}</flux:text></dt>
-                <dd><flux:heading>{{ $project->reservation_days }}</flux:heading></dd>
+                <dt><flux:text size="sm">{{ __('Down payment (%)') }}</flux:text></dt>
+                <dd><flux:heading>{{ $project->down_payment_percent === null ? '—' : $project->down_payment_percent.' %' }}</flux:heading></dd>
             </div>
             <div>
-                <dt><flux:text size="sm">{{ __('Minimum down payment (%)') }}</flux:text></dt>
-                <dd><flux:heading>{{ $project->min_down_payment_percent === null ? '—' : $project->min_down_payment_percent.' %' }}</flux:heading></dd>
+                <dt><flux:text size="sm">{{ __('Number of down payment installments') }}</flux:text></dt>
+                <dd><flux:heading>{{ $project->down_payment_installments ?? '—' }}</flux:heading></dd>
             </div>
             <div>
-                <dt><flux:text size="sm">{{ __('Maximum down payment installments') }}</flux:text></dt>
-                <dd><flux:heading>{{ $project->max_down_payment_installments ?? '—' }}</flux:heading></dd>
-            </div>
-            <div>
-                <dt><flux:text size="sm">{{ __('Maximum balance installments') }}</flux:text></dt>
-                <dd><flux:heading>{{ $project->max_balance_installments ?? '—' }}</flux:heading></dd>
+                <dt><flux:text size="sm">{{ __('Number of balance installments') }}</flux:text></dt>
+                <dd><flux:heading>{{ $project->balance_installments ?? '—' }}</flux:heading></dd>
             </div>
         </dl>
     </div>
+
+    @can('manageReservationRules', \App\Models\Project::class)
+        <flux:separator />
+
+        <div class="space-y-4" data-test="reservation-rules">
+            <flux:heading size="lg">{{ __('Reservation rules (internal use)') }}</flux:heading>
+
+            <dl>
+                <dt><flux:text size="sm">{{ __('Reservation validity (days)') }}</flux:text></dt>
+                <dd>
+                    <flux:heading>{{ $project->reservation_days }}</flux:heading>
+                    <flux:text size="sm" class="mt-1">{{ __('Days the lot stays reserved. When they run out, it becomes available again.') }}</flux:text>
+                </dd>
+            </dl>
+        </div>
+    @endcan
 
     <flux:separator />
 

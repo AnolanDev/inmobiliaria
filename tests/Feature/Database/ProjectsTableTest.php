@@ -20,9 +20,9 @@ function insertProjectRow(array $overrides = []): void
         'municipality_id' => Municipality::factory()->create()->id,
         'zone' => 'rural',
         'reservation_amount' => 2_000_000,
-        'min_down_payment_percent' => 20,
-        'max_down_payment_installments' => 6,
-        'max_balance_installments' => 24,
+        'down_payment_percent' => 20,
+        'down_payment_installments' => 6,
+        'balance_installments' => 24,
         'reservation_days' => 8,
         'published_at' => now(),
     ], $overrides));
@@ -34,9 +34,9 @@ it('accepts a complete published project and an empty draft', function () {
         'municipality_id' => null,
         'zone' => null,
         'reservation_amount' => null,
-        'min_down_payment_percent' => null,
-        'max_down_payment_installments' => null,
-        'max_balance_installments' => null,
+        'down_payment_percent' => null,
+        'down_payment_installments' => null,
+        'balance_installments' => null,
         'published_at' => null,
     ]);
 
@@ -48,16 +48,17 @@ it('rejects invalid rows', function (array $overrides) {
 })->with([
     'slug with only digits' => [['slug' => '12345']],
     'unknown zone' => [['zone' => 'beach']],
-    'down payment over 100 %' => [['min_down_payment_percent' => 101]],
-    'no down payment installments' => [['max_down_payment_installments' => 0]],
-    'no balance installments' => [['max_balance_installments' => 0]],
-    'no days to pay the reservation' => [['reservation_days' => 0]],
+    'no down payment' => [['down_payment_percent' => 0]],
+    'down payment over 100 %' => [['down_payment_percent' => 101]],
+    'no down payment installments' => [['down_payment_installments' => 0]],
+    'no balance installments' => [['balance_installments' => 0]],
+    'no reservation validity' => [['reservation_days' => 0]],
     'published without municipality' => [['municipality_id' => null]],
     'published without zone' => [['zone' => null]],
     'published without reservation amount' => [['reservation_amount' => null]],
-    'published without minimum down payment' => [['min_down_payment_percent' => null]],
-    'published without down payment installments' => [['max_down_payment_installments' => null]],
-    'published without balance installments' => [['max_balance_installments' => null]],
+    'published without down payment percent' => [['down_payment_percent' => null]],
+    'published without down payment installments' => [['down_payment_installments' => null]],
+    'published without balance installments' => [['balance_installments' => null]],
 ]);
 
 it('rejects a repeated slug', function () {

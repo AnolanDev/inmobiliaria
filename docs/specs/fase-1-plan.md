@@ -8,7 +8,7 @@ Rama `fase-1`, un commit por entregable (Conventional Commits), PR en borrador h
 
 ## Decisiones del dueño del producto
 
-- **Financiación sin intereses, por proyecto:** valor de la separación (COP), cuota inicial mínima (%), plazo máximo de la cuota inicial en meses (1 = un solo pago) y plazo máximo del saldo en meses. Simulador en el sitio (ver E5b).
+- **Financiación sin intereses, con condiciones FIJAS por proyecto** (cambio de decisión del 2026-12-03; antes eran rangos: inicial mínima y plazos máximos que el cliente elegía): valor de la separación (COP, gancho de venta), que se **descuenta** de la cuota inicial; cuota inicial = porcentaje fijo del precio de la unidad (por ejemplo 20 o 30), pagada en un número fijo de cuotas mensuales (1 = un solo pago); saldo financiado directamente, sin intereses, en un número fijo de cuotas mensuales que empiezan al terminar la inicial. El cliente no elige porcentaje ni plazos; si un asesor negocia otras condiciones, se registran en la separación (E4a), nunca en el proyecto. El simulador del sitio solo muestra el plan de cada unidad (ver E5b).
 - **Separaciones:** las registra el asesor. Plazo por proyecto, 8 días por defecto; vence al final de ese día en hora de Bogotá. Al vencer, la unidad vuelve a estar disponible. El asesor libera sus separaciones; prórroga y "vendida" solo el admin; el admin también puede separar.
 - **Datos del cliente en la separación:** nombre, tipo y número de documento, teléfono, correo, valor recibido, fecha y consentimiento. Sin comprobantes en la Fase 1.
 - **Privacidad entre asesores:** la disponibilidad es visible para todos; los datos personales de clientes e interesados, solo los propios. El admin ve todo.
@@ -123,11 +123,14 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 
 - **Tablas:**
   - `countries`, `departments`, `municipalities`. Colombia se carga desde DIVIPOLA del DANE (datos públicos, no personales) con una migración desde un CSV en `database/data/`, para que exista en todos los entornos.
-  - `projects`: `name`, `slug` (único, con al menos una letra: nunca solo números, para no chocar con las URLs antiguas `/proyectos/{id}`), `municipality_id` (nullable solo en borradores importados), `zone` (`rural`, `urban`, `tourist`), `description` (Markdown seguro: sin HTML ni enlaces `javascript:`), `reservation_amount` (COP), `min_down_payment_percent` (0–100), `max_down_payment_installments` (≥ 1; 1 = un solo pago), `max_balance_installments` (≥ 1), `reservation_days` (por defecto 8), `published_at` (dateTime nullable), `legacy_id` (único), `timestamps()`.
+  - `projects`: `name`, `slug` (único, con al menos una letra: nunca solo números, para no chocar con las URLs antiguas `/proyectos/{id}`), `municipality_id` (nullable solo en borradores importados), `zone` (`rural`, `urban`, `tourist`), `description` (Markdown seguro: sin HTML ni enlaces `javascript:`; cada salto de línea se respeta), `reservation_amount` (COP), `down_payment_percent` (1–100), `down_payment_installments` (≥ 1; 1 = un solo pago), `balance_installments` (≥ 1), `reservation_days` (por defecto 8), `published_at` (dateTime nullable), `legacy_id` (único), `timestamps()`.
+  - Cambio de decisión del 2026-12-03 (condiciones fijas): una migración nueva renombra `min_down_payment_percent`, `max_down_payment_installments` y `max_balance_installments` a los nombres de arriba y ajusta sus CHECK (las migraciones ya aplicadas no se editan).
 - Montos en `unsignedBigInteger`: un lote de 3.000 millones de COP no cabe en `INT`.
 - Para publicar: municipio y financiación completos.
 - **Pantallas:** proyectos (lista, crear, editar, publicar/despublicar). Admin y editor editan; el asesor consulta.
-- **Pruebas:** permisos por rol; no se publica sin municipio o financiación; límites de la financiación; slug único, estable al renombrar y nunca solo numérico; la descripción no deja pasar HTML; departamento → municipio dependientes; el filtro de país se oculta con un solo país.
+  - Formulario en secciones: "Condiciones de financiación" (separación, cuota inicial %, número de cuotas de la inicial y del saldo) y "Reglas de separación (uso interno)" con la vigencia de la separación (días que el lote queda separado). La vigencia solo la ven y la cambian los administradores (ni el editor ni el asesor), y nunca se muestra en el sitio público.
+  - Vista previa del plan: un "Precio de ejemplo" que no se guarda muestra al instante la separación, cada cuota de la inicial, el saldo a financiar y cada cuota del saldo, calculados con `InstallmentPlan` (adelantada de E5b; reglas en E5b).
+- **Pruebas:** permisos por rol; no se publica sin municipio o financiación; límites de la financiación; slug único, estable al renombrar y nunca solo numérico; la descripción no deja pasar HTML; departamento → municipio dependientes; el filtro de país se oculta con un solo país. La vigencia de la separación solo la ven y la guardan los administradores (un valor enviado por un editor se ignora); la vista previa muestra el plan correcto y no se guarda; `InstallmentPlan` con pruebas unitarias (ver E5b).
 - **Riesgos:** borrar un proyecto con unidades: no se borra, se despublica.
 
 ### E2b — Medios del proyecto, video y perfiles de asesor
@@ -163,6 +166,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 - **Tablas:**
   - `reservations`: `unit_id`, `user_id` (asesor), `client_name`, `client_document_type`, `client_document_number`, `client_phone`, `client_email`, `client_consent_at`, `agreed_price`, `amount_received`, `received_on` (date), `reserved_at`, `expires_at` (dateTime, UTC), `status` (`active`, `released`, `expired`, `converted`), `active_unit_id` `storedAs("IF(status = 'active', unit_id, NULL)")` con índice **único**, `timestamps()`.
   - `reservation_events` (historial de solo inserción): `reservation_id`, `unit_id`, `event`, `user_id` (nullable: NULL = el sistema), `occurred_at` (dateTime), `notes`. Triggers `BEFORE UPDATE` y `BEFORE DELETE … SIGNAL SQLSTATE '45000'` con el ayudante de migración de E3 (el `down()` los elimina). Claves foráneas hacia el historial con `restrict`: las acciones en cascada no disparan triggers.
+- **Condiciones negociadas:** si un asesor negocia condiciones distintas de las fijas del proyecto, se registran en la separación (campos por definir al empezar E4a); el proyecto no cambia.
 - **Fecha límite:** `expires_at` = final del día (23:59:59 en hora de Bogotá) del día `reserved_at + reservation_days`, guardado en UTC.
 - **Separar** (una acción y una transacción corta, sin correos dentro):
   1. `SET SESSION innodb_lock_wait_timeout = 3` (producción tiene 50 s; red de seguridad).
@@ -209,18 +213,18 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 ### E5b — Simulador, WhatsApp, ajustes del sitio, SEO y política
 
 - **Ajustes del sitio** (`site_settings`, una fila, solo admin): número general de WhatsApp y correo general de avisos.
-- **`InstallmentPlan`** (clase pura, enteros en COP). Datos: precio `P`, separación `S` del proyecto, porcentaje elegido `p` (mínimo ≤ `p` ≤ 100), cuotas de la inicial `n_i` (1..máximo) y cuotas del saldo `n_s` (1..máximo).
-  - Cuota inicial `I = ⌈P × p / 100⌉` (hacia arriba, para no quedar bajo el mínimo).
+- **`InstallmentPlan`** (`App\Support\InstallmentPlan`, clase pura, enteros en COP) **ya existe desde E2a**; E5b la usa sin cambiar sus reglas. Datos: precio `P` de la unidad y las condiciones fijas del proyecto: separación `S`, porcentaje `p` (1..100), cuotas de la inicial `n_i` (≥ 1) y cuotas del saldo `n_s` (≥ 1). Nada lo elige el cliente.
+  - Cuota inicial `I = ⌈P × p / 100⌉` (hacia arriba, para no quedar bajo el porcentaje).
   - La separación se descuenta de la inicial: se dividen `I − S` pesos en `n_i` cuotas.
   - Si `S ≥ I`, la inicial queda cubierta y no tiene cuotas; la inicial efectiva es `S`.
   - Saldo `P − max(I, S)` en `n_s` cuotas mensuales iguales sin intereses. Empieza el mes siguiente a la última cuota de la inicial (o el mes 1 si la inicial no tiene cuotas). Si el saldo es 0, no tiene cuotas.
   - En cada tramo, cuota = división entera y la última absorbe el redondeo. Separación + cuotas de la inicial + cuotas del saldo = `P` exactamente.
   - Precondición `S < P`; si no se cumple, el simulador no se muestra.
-- **Simulador** en la ficha de unidad (solo unidades disponibles): cronograma por número de mes.
+- **Simulador** en la ficha de unidad (solo unidades disponibles): solo **muestra** el plan de esa unidad con las condiciones del proyecto (separación, cuotas de la inicial, saldo y cuotas del saldo, con su cronograma por número de mes); el visitante no elige porcentaje ni plazos.
 - **WhatsApp:** enlace `wa.me` con el número de cada asesor del proyecto (o el general si no hay) y mensaje prellenado con proyecto y unidad.
 - **SEO:** etiquetas meta y Open Graph, `sitemap.xml` con lo publicado.
 - **Política de tratamiento de datos:** tabla `privacy_policies` (`version`, `body`, `published_at`); el admin carga versiones y publica una; una versión publicada no se edita (se crea otra). Página pública con la versión vigente.
-- **Pruebas:** `InstallmentPlan` con pruebas unitarias (inicial en un pago, en varias cuotas, separación que cubre toda la inicial, separación mayor que la inicial, 100 % de inicial sin saldo, redondeo en ambos tramos, suma exacta, límites de `p`, `n_i` y `n_s`); el simulador respeta los límites del proyecto; el enlace de WhatsApp lleva el número y el texto correctos; sitemap solo con lo publicado; una versión publicada no se puede editar.
+- **Pruebas:** las de `InstallmentPlan` ya existen (E2a); el simulador muestra el plan calculado con las condiciones del proyecto y no ofrece elegir; el enlace de WhatsApp lleva el número y el texto correctos; sitemap solo con lo publicado; una versión publicada no se puede editar.
 
 ### E6 — Interesados
 

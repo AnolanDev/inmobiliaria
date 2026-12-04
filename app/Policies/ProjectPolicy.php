@@ -38,6 +38,15 @@ class ProjectPolicy
         return $this->manages($user);
     }
 
+    /**
+     * Reservation rules (how many days a reservation holds a unit) are an
+     * internal business rule: only administrators see and change them.
+     */
+    public function manageReservationRules(User $user): bool
+    {
+        return $user->role === Role::Admin;
+    }
+
     private function manages(User $user): bool
     {
         return in_array($user->role, [Role::Admin, Role::Editor], true);

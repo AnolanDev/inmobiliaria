@@ -5,6 +5,7 @@ use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\Format;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -34,10 +35,9 @@ function fillProjectForm(Testable $form, Municipality $municipality, array $over
         'zone' => 'rural',
         'description' => 'Lotes campestres con **vista al valle**.',
         'reservation_amount' => '5.000.000',
-        'min_down_payment_percent' => '30',
-        'max_down_payment_installments' => '6',
-        'max_balance_installments' => '36',
-        'reservation_days' => '8',
+        'down_payment_percent' => '30',
+        'down_payment_installments' => '6',
+        'balance_installments' => '36',
     ], $overrides);
 
     foreach ($values as $property => $value) {
@@ -141,23 +141,19 @@ describe('creating and editing', function () {
             ->and($project->municipality_id)->toBe($municipality->id)
             ->and($project->zone?->value)->toBe('rural')
             ->and($project->reservation_amount)->toBe(5_000_000)
-            ->and($project->min_down_payment_percent)->toBe(30)
-            ->and($project->max_down_payment_installments)->toBe(6)
-            ->and($project->max_balance_installments)->toBe(36)
+            ->and($project->down_payment_percent)->toBe(30)
+            ->and($project->down_payment_installments)->toBe(6)
+            ->and($project->balance_installments)->toBe(36)
             ->and($project->reservation_days)->toBe(8)
             ->and($project->isPublished())->toBeFalse();
     })->with(['admin', 'editor']);
 
-    it('starts with eight days to pay the reservation', function () {
-        projectForm(User::factory()->editor()->create())->assertSet('reservation_days', '8');
-    });
-
     it('saves a draft without financing', function () {
         fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), [
             'reservation_amount' => '',
-            'min_down_payment_percent' => '',
-            'max_down_payment_installments' => '',
-            'max_balance_installments' => '',
+            'down_payment_percent' => '',
+            'down_payment_installments' => '',
+            'balance_installments' => '',
         ])->call('save')->assertHasNoErrors();
 
         $project = Project::query()->sole();
@@ -165,9 +161,9 @@ describe('creating and editing', function () {
         expect($project->reservation_amount)->toBeNull()
             ->and($project->missingForPublication())->toBe([
                 __('Reservation amount'),
-                __('Minimum down payment (%)'),
-                __('Maximum down payment installments'),
-                __('Maximum balance installments'),
+                __('Down payment (%)'),
+                __('Number of down payment installments'),
+                __('Number of balance installments'),
             ]);
     });
 
@@ -215,16 +211,16 @@ describe('creating and editing', function () {
 
         $valid ? $form->assertHasNoErrors() : $form->assertHasErrors([$field]);
     })->with([
-        'down payment 0 %' => ['min_down_payment_percent', '0', true],
-        'down payment 100 %' => ['min_down_payment_percent', '100', true],
-        'down payment over 100 %' => ['min_down_payment_percent', '101', false],
-        'negative down payment' => ['min_down_payment_percent', '-1', false],
-        'a single down payment' => ['max_down_payment_installments', '1', true],
-        'no down payment installments' => ['max_down_payment_installments', '0', false],
-        'a single balance payment' => ['max_balance_installments', '1', true],
-        'no balance installments' => ['max_balance_installments', '0', false],
-        'no days to pay the reservation' => ['reservation_days', '0', false],
-        'decimal installments' => ['max_balance_installments', '1.5', false],
+        'down payment 0 %' => ['down_payment_percent', '0', false],
+        'down payment 1 %' => ['down_payment_percent', '1', true],
+        'down payment 100 %' => ['down_payment_percent', '100', true],
+        'down payment over 100 %' => ['down_payment_percent', '101', false],
+        'negative down payment' => ['down_payment_percent', '-1', false],
+        'a single down payment' => ['down_payment_installments', '1', true],
+        'no down payment installments' => ['down_payment_installments', '0', false],
+        'a single balance payment' => ['balance_installments', '1', true],
+        'no balance installments' => ['balance_installments', '0', false],
+        'decimal installments' => ['balance_installments', '1.5', false],
     ]);
 
     it('stores the longest description allowed, even with four-byte characters', function () {
@@ -269,10 +265,129 @@ describe('creating and editing', function () {
     })->with([
         'municipality_id',
         'reservation_amount',
-        'min_down_payment_percent',
-        'max_down_payment_installments',
-        'max_balance_installments',
+        'down_payment_percent',
+        'down_payment_installments',
+        'balance_installments',
     ]);
+});
+
+describe('reservation rules', function () {
+    it('shows them to administrators, with eight days by default', function () {
+        projectForm(User::factory()->admin()->create())
+            ->assertSet('reservation_days', '8')
+            ->assertSeeHtml('data-test="reservation-rules"')
+            ->assertSee(__('Reservation validity (days)'));
+    });
+
+    it('hides them from editors, without sending the value', function () {
+        $project = Project::factory()->create(['reservation_days' => 12]);
+
+        projectForm(User::factory()->editor()->create(), $project)
+            ->assertSet('reservation_days', '')
+            ->assertDontSeeHtml('data-test="reservation-rules"')
+            ->assertDontSee(__('Reservation validity (days)'));
+    });
+
+    it('lets administrators change the validity', function (string $days, bool $valid) {
+        $project = Project::factory()->create();
+
+        $form = projectForm(User::factory()->admin()->create(), $project)
+            ->set('reservation_days', $days)
+            ->call('save');
+
+        if ($valid) {
+            $form->assertHasNoErrors();
+            expect($project->fresh()?->reservation_days)->toBe((int) $days);
+        } else {
+            $form->assertHasErrors(['reservation_days']);
+            expect($project->fresh()?->reservation_days)->toBe(Project::DEFAULT_RESERVATION_DAYS);
+        }
+    })->with([
+        'fifteen days' => ['15', true],
+        'one day' => ['1', true],
+        'no days' => ['0', false],
+        'empty' => ['', false],
+    ]);
+
+    it('ignores a validity sent by an editor', function () {
+        $editor = User::factory()->editor()->create();
+        $project = Project::factory()->create(['reservation_days' => 12]);
+
+        projectForm($editor, $project)->set('reservation_days', '30')->call('save')->assertHasNoErrors();
+        fillProjectForm(projectForm($editor), Municipality::factory()->create(), ['name' => 'Proyecto Nuevo'])
+            ->set('reservation_days', '30')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($project->fresh()?->reservation_days)->toBe(12)
+            ->and(Project::query()->where('name', 'Proyecto Nuevo')->sole()->reservation_days)->toBe(Project::DEFAULT_RESERVATION_DAYS);
+    });
+
+    it('shows them on the project page only to administrators', function (string $role, bool $visible) {
+        $response = $this->actingAs(User::factory()->{$role}()->create())
+            ->get(route('projects.show', Project::factory()->create()));
+
+        $visible
+            ? $response->assertSee('data-test="reservation-rules"', escape: false)
+            : $response->assertDontSee('data-test="reservation-rules"', escape: false)->assertDontSee(__('Reservation validity (days)'));
+    })->with([
+        'admin' => ['admin', true],
+        'editor' => ['editor', false],
+        'advisor' => ['advisor', false],
+    ]);
+});
+
+describe('plan preview', function () {
+    it('shows the plan for an example price as the terms are typed', function () {
+        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), [
+            'reservation_amount' => '5.000.000',
+            'down_payment_percent' => '30',
+            'down_payment_installments' => '6',
+            'balance_installments' => '48',
+        ])
+            ->set('example_price', '100.000.000')
+            ->assertSee(Format::money(5_000_000))
+            ->assertSee(__(':count × :amount', ['count' => 6, 'amount' => Format::money(4_166_666)]))
+            ->assertSee(__('The last one, :amount', ['amount' => Format::money(4_166_670)]))
+            ->assertSee(Format::money(70_000_000))
+            ->assertSee(__(':count × :amount', ['count' => 48, 'amount' => Format::money(1_458_333)]))
+            ->assertSee(__('The last one, :amount', ['amount' => Format::money(1_458_349)]));
+    });
+
+    it('shows when the reservation covers the whole down payment', function () {
+        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), [
+            'reservation_amount' => '40.000.000',
+            'down_payment_percent' => '30',
+        ])
+            ->set('example_price', '100.000.000')
+            ->assertSee(__('Covered by the reservation'))
+            ->assertSee(Format::money(60_000_000))
+            ->assertSee(__('Includes a discount of :amount: the part of the reservation beyond the down payment.', [
+                'amount' => Format::money(10_000_000),
+            ]));
+    });
+
+    it('asks for valid terms instead of showing a wrong plan', function (array $overrides) {
+        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), $overrides)
+            ->set('example_price', $overrides['example_price'] ?? '100.000.000')
+            ->assertDontSeeHtml('data-test="plan-reservation"')
+            ->assertSee(__('Complete the financing terms and type an example price above the reservation to see the plan.'));
+    })->with([
+        'price not above the reservation' => [['example_price' => '5.000.000']],
+        'price with decimals' => [['example_price' => '100.000.000,50']],
+        'missing percent' => [['down_payment_percent' => '']],
+        'percent over 100' => [['down_payment_percent' => '120']],
+        'no balance installments' => [['balance_installments' => '0']],
+    ]);
+
+    it('never saves the example price', function () {
+        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create())
+            ->set('example_price', '100.000.000')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(Project::query()->sole()->getAttributes())->not->toHaveKey('example_price');
+    });
 });
 
 describe('slugs', function () {
@@ -402,9 +517,9 @@ describe('publishing', function () {
         'municipality_id',
         'zone',
         'reservation_amount',
-        'min_down_payment_percent',
-        'max_down_payment_installments',
-        'max_balance_installments',
+        'down_payment_percent',
+        'down_payment_installments',
+        'balance_installments',
     ]);
 
     it('tells what is missing before publishing', function () {
@@ -414,7 +529,7 @@ describe('publishing', function () {
             ->get(route('projects.show', $project))
             ->assertSee(__('Not ready to publish'))
             ->assertSee(__('Municipality'))
-            ->assertSee(__('Maximum balance installments'));
+            ->assertSee(__('Number of balance installments'));
     });
 
     it('unpublishes without deleting the project', function () {
@@ -440,5 +555,17 @@ describe('description', function () {
             ->assertDontSee("alert('inyectado')", escape: false)
             ->assertDontSee('onerror', escape: false)
             ->assertDontSee("javascript:alert('enlace')", escape: false);
+    });
+
+    it('keeps every line break of a description written one line per row', function () {
+        $project = Project::factory()->create([
+            'description' => "🌳 Lotes desde 1.000 m²\n💧 Agua <img src=x onerror=\"alert('img')\"> y luz\n🛣️ Vía pavimentada",
+        ]);
+
+        $this->actingAs(User::factory()->advisor()->create())
+            ->get(route('projects.show', $project))
+            ->assertOk()
+            ->assertSee("<p>🌳 Lotes desde 1.000 m²<br>\n💧 Agua  y luz<br>\n🛣️ Vía pavimentada</p>", escape: false)
+            ->assertDontSee('onerror', escape: false);
     });
 });

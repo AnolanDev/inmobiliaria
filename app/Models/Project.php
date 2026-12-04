@@ -22,10 +22,10 @@ use Illuminate\Support\Str;
  * @property Zone|null $zone
  * @property string|null $description Markdown
  * @property int|null $reservation_amount whole COP
- * @property int|null $min_down_payment_percent
- * @property int|null $max_down_payment_installments 1 = a single payment
- * @property int|null $max_balance_installments
- * @property int $reservation_days
+ * @property int|null $down_payment_percent fixed for every unit
+ * @property int|null $down_payment_installments monthly; 1 = a single payment
+ * @property int|null $balance_installments monthly, start after the down payment
+ * @property int $reservation_days how long a reservation holds a unit (internal rule)
  * @property Carbon|null $published_at
  * @property int|null $legacy_id
  * @property Carbon|null $created_at
@@ -54,9 +54,9 @@ class Project extends Model
         return [
             'zone' => Zone::class,
             'reservation_amount' => 'integer',
-            'min_down_payment_percent' => 'integer',
-            'max_down_payment_installments' => 'integer',
-            'max_balance_installments' => 'integer',
+            'down_payment_percent' => 'integer',
+            'down_payment_installments' => 'integer',
+            'balance_installments' => 'integer',
             'reservation_days' => 'integer',
             'published_at' => 'datetime',
             'legacy_id' => 'integer',
@@ -89,9 +89,9 @@ class Project extends Model
             'municipality_id' => __('Municipality'),
             'zone' => __('Zone'),
             'reservation_amount' => __('Reservation amount'),
-            'min_down_payment_percent' => __('Minimum down payment (%)'),
-            'max_down_payment_installments' => __('Maximum down payment installments'),
-            'max_balance_installments' => __('Maximum balance installments'),
+            'down_payment_percent' => __('Down payment (%)'),
+            'down_payment_installments' => __('Number of down payment installments'),
+            'balance_installments' => __('Number of balance installments'),
         ];
 
         return array_values(array_filter(
@@ -103,13 +103,15 @@ class Project extends Model
 
     /**
      * Description as HTML: Markdown with any raw HTML stripped and unsafe
-     * links (javascript:, data:…) removed.
+     * links (javascript:, data:…) removed. Descriptions are usually written
+     * one line per row, so every single line break becomes a <br>.
      */
     public function descriptionHtml(): string
     {
         return (string) Str::markdown((string) $this->description, [
             'html_input' => 'strip',
             'allow_unsafe_links' => false,
+            'renderer' => ['soft_break' => "<br>\n"],
         ]);
     }
 
