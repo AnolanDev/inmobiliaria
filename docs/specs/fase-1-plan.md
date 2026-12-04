@@ -91,7 +91,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 - **Presentación:** formateo de fechas (UTC → `app.display_timezone`) y de pesos (`$ 1.250.000`, sin depender de la extensión `intl`).
 - **Pantallas:** panel en `/panel` con barra lateral por rol; Usuarios (solo admin): lista, invitar, cambiar rol, desactivar/reactivar, reenviar invitación.
 - **Pruebas:** cada pantalla con los tres roles y un invitado; el admin no se desactiva a sí mismo ni quita al último admin; desactivado no entra y pierde la sesión; invitación por la cola (`Notification::fake`), enlace que vence, definición de contraseña; admin sin doble factor es redirigido y editor/asesor no; `users:invite`; `users:reset-two-factor` borra el doble factor solo si se confirma, no cambia nada si se rechaza, escribe en el log y no tiene ninguna ruta web; un instante UTC fijo se muestra en hora de Bogotá.
-- **Riesgos:** Flux gratuito no trae tabla ni carga de archivos: se arman con Tailwind.
+- **Riesgos:** Flux gratuito no trae carga de archivos (se arma con Livewire y Tailwind). Corrección al implementar E1: tabla, modal, insignia, menú y select sí están en la versión gratuita de Flux 2.
 
 ### E8a — Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas
 

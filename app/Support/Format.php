@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Support;
+
+use DateTimeInterface;
+use Illuminate\Support\Carbon;
+
+/**
+ * Display formatting. Dates are stored and computed in UTC and converted to
+ * app.display_timezone (America/Bogota) only here, when shown. Money is COP
+ * in whole pesos; it does not depend on the intl extension.
+ */
+final class Format
+{
+    /**
+     * 2026-06-15 17:30 UTC → "15/06/2026 12:30 p. m."
+     */
+    public static function dateTime(?DateTimeInterface $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        return self::toDisplayTimezone($value)->translatedFormat('d/m/Y g:i a');
+    }
+
+    /**
+     * 2026-06-15 03:00 UTC → "14/06/2026" (it is still the 14th in Bogotá).
+     */
+    public static function date(?DateTimeInterface $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        return self::toDisplayTimezone($value)->format('d/m/Y');
+    }
+
+    /**
+     * 1250000 → "$ 1.250.000"
+     */
+    public static function money(int $pesos): string
+    {
+        $sign = $pesos < 0 ? '-' : '';
+
+        return $sign.'$ '.number_format(abs($pesos), 0, ',', '.');
+    }
+
+    private static function toDisplayTimezone(DateTimeInterface $value): Carbon
+    {
+        return Carbon::instance($value)->setTimezone(config()->string('app.display_timezone'));
+    }
+}

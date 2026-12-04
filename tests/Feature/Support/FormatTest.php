@@ -1,0 +1,30 @@
+<?php
+
+use App\Support\Format;
+use Carbon\CarbonImmutable;
+
+it('shows a UTC instant in Bogotá time', function () {
+    $instant = CarbonImmutable::parse('2026-06-15 17:30:00', 'UTC');
+
+    expect(Format::dateTime($instant))->toBe('15/06/2026 12:30 p. m.')
+        ->and($instant->getTimezone()->getName())->toBe('UTC');
+});
+
+it('shows the Bogotá calendar day near midnight UTC', function () {
+    expect(Format::date(CarbonImmutable::parse('2026-06-15 03:00:00', 'UTC')))->toBe('14/06/2026');
+});
+
+it('shows nothing for a missing date', function () {
+    expect(Format::dateTime(null))->toBe('')
+        ->and(Format::date(null))->toBe('');
+});
+
+it('formats whole pesos with dot thousands separators', function (int $pesos, string $expected) {
+    expect(Format::money($pesos))->toBe($expected);
+})->with([
+    [0, '$ 0'],
+    [999, '$ 999'],
+    [1250000, '$ 1.250.000'],
+    [3000000000, '$ 3.000.000.000'],
+    [-15000, '-$ 15.000'],
+]);
