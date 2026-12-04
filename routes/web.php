@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,21 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
     Route::livewire('usuarios', 'pages::panel.users')
         ->can('viewAny', User::class)
         ->name('users.index');
+
+    Route::livewire('proyectos', 'pages::panel.projects.index')
+        ->can('viewAny', Project::class)
+        ->name('projects.index');
+    Route::livewire('proyectos/crear', 'pages::panel.projects.form')
+        ->can('create', Project::class)
+        ->name('projects.create');
+    Route::livewire('proyectos/{project}', 'pages::panel.projects.show')
+        ->whereNumber('project')
+        ->can('view', 'project')
+        ->name('projects.show');
+    Route::livewire('proyectos/{project}/editar', 'pages::panel.projects.form')
+        ->whereNumber('project')
+        ->can('update', 'project')
+        ->name('projects.edit');
 });
 
 require __DIR__.'/settings.php';

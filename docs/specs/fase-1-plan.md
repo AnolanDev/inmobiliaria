@@ -34,8 +34,8 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | P | Este plan | — | `docs: add phase 1 plan` |
 | E0 | Ajustes por la verificación de producción | — | `chore(db): align local and CI with production MariaDB 10.11.20 settings` |
 | E1 | Roles, usuarios, invitaciones y doble factor | E0 | `feat(auth): add roles, user management and email invitations` |
-| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas | E1 | `chore(deploy): add release package, environment check and deployment guide` |
 | E2a | Ubicaciones, proyectos y financiación | E1 | `feat(projects): add projects with location, zone and financing terms` |
+| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas | E1 | `chore(deploy): add release package, environment check and deployment guide` |
 | E2b | Medios del proyecto y perfiles de asesor | E2a | `feat(projects): add project media, video, map and advisor profiles` |
 | E3 | Unidades, historial de estados y carga masiva desde CSV | E2a | `feat(units): add units with append-only status history and CSV bulk import` |
 | E4a | Separaciones: núcleo atómico, historial y concurrencia | E3 | `feat(reservations): reserve units atomically with append-only history` |
@@ -48,6 +48,8 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E8c | Cambio de dominio y apagado de la página anterior | E8b | `docs: record domain cutover` |
 
 E8a va temprano a propósito: los problemas del hosting (extensiones, `proc_open`, `symlink`, límites de subida, protección del subdominio) aparecen al principio y no al final.
+
+Cambio de orden (aprobado al cerrar E1): E2a se hace antes que E8a, porque E8a necesita las respuestas de "Verificar en el hosting", que el dueño del producto aún está revisando. E8a sigue dependiendo solo de E1 y va inmediatamente después de E2a.
 
 ### E0 — Ajustes por la verificación de producción
 

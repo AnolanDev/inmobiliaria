@@ -15,6 +15,11 @@
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Home') }}
                     </flux:sidebar.item>
+                    @can('viewAny', \App\Models\Project::class)
+                        <flux:sidebar.item icon="map" :href="route('projects.index')" :current="request()->routeIs('projects.*')" wire:navigate data-test="nav-projects">
+                            {{ __('Projects') }}
+                        </flux:sidebar.item>
+                    @endcan
                 </flux:sidebar.group>
 
                 @can('viewAny', \App\Models\User::class)
