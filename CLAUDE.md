@@ -15,7 +15,7 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 
 ## Decisiones del proyecto
 
-- Motor: MariaDB 10.11 en local (Docker), CI y producción (10.11.19, con el reloj del servidor en -05:00). Las conexiones conservan los nombres `mysql` y `mysql_owner`, pero usan el driver `mariadb`.
+- Motor: MariaDB 10.11 en local (Docker), CI y producción (10.11.20, con el reloj del servidor en -05:00, `sql_mode` vacío y `latin1` como juego de caracteres del servidor; local y CI imitan esos ajustes). Las conexiones conservan los nombres `mysql` y `mysql_owner`, pero usan el driver `mariadb`. El hosting cambia la versión de parche sin avisar: al inicio de cada fase, el dueño del producto revisa `SELECT VERSION()` en phpMyAdmin.
 - Zona horaria: se guarda y se calcula en UTC (`app.timezone`) y se muestra en `America/Bogota` (`app.display_timezone`), convirtiendo solo al presentar. Toda conexión MariaDB fuerza la sesión a `'+00:00'` para que `CURRENT_TIMESTAMP` y `NOW()` coincidan con PHP (lo verifica `DatabaseServerTest`).
 - Dos usuarios de base de datos: la aplicación y las pruebas usan `inmobiliaria_app` (solo SELECT, INSERT, UPDATE, DELETE). `inmobiliaria_owner` (conexión `mysql_owner`) solo para migraciones.
 - Bases: `inmobiliaria` (desarrollo), `inmobiliaria_test` (pruebas), `inmobiliaria_test_hook` (hook Stop).
@@ -25,7 +25,12 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 - Revisión por bloque: agente `revisor-cumplimiento` (`.claude/agents/`, solo lectura con Read, Grep y Glob) contra `docs/specs/` y este archivo.
 - Git: Conventional Commits, un commit por entregable, PR hacia `main` sin squash. `git push`, `gh pr merge`, `gh api` y cambios al repositorio siempre con aprobación del usuario.
 - Secretos: nunca leer ni mostrar `.env`/`.env.testing`, ni pedir contraseñas. Prohibidos `migrate:fresh`, `migrate:refresh`, `migrate:reset` y `db:wipe`. Ninguna contraseña en archivos versionados, sin excepciones. En el CI, el root del contenedor desechable no tiene contraseña: solo existe como `root@localhost` y se alcanza únicamente con `docker exec`. Un paso del CI falla si root entra por el puerto publicado o si los logs del contenedor muestran una contraseña generada (`MARIADB_RANDOM_ROOT_PASSWORD` la imprimiría, y esos logs son públicos).
-- Sin registro abierto ni autoeliminación de cuentas: los usuarios los crea un administrador con `php artisan users:create` (interactivo, contraseña oculta; sin opción `--password` a propósito, para que no quede en el historial). Esos usuarios quedan con el correo verificado.
+- Sin registro abierto ni autoeliminación de cuentas. Los usuarios los invita un administrador desde el panel (`/panel/usuarios`) o con `php artisan users:invite {email} --role= --name=` (no interactivo, apto para cron): el usuario nace sin contraseña y la define desde el enlace del correo (broker `invitations`, 72 horas), lo que también verifica su correo. `php artisan users:create` (interactivo, contraseña oculta, sin opción `--password` a propósito) queda para el primer administrador cuando aún no hay correo.
+- Roles (`App\Enums\Role`, uno por usuario, nunca asignable en masa): `admin`, `editor`, `advisor`. Autorización con Policies; cada acción de Livewire autoriza por su cuenta. Los administradores deben confirmar el doble factor para usar el panel (`RequireTwoFactorForAdmins`); si lo pierden, `php artisan users:reset-two-factor {email}` (solo consola, pide confirmación y deja registro en el log). Siempre queda al menos un administrador activo, y nadie cambia su propio rol ni se desactiva a sí mismo.
+- Usuarios desactivados (`deactivated_at`): no inician sesión, se borran sus sesiones y `EnsureUserIsActive` los saca en la siguiente petición, entren como entren (contraseña, passkey o "recordarme").
+- Fechas y pesos en pantalla con `App\Support\Format` (`dateTime`, `date`, `money`): convierte de UTC a `app.display_timezone` solo al mostrar y no depende de `intl`.
+- Proyectos: nunca se borran, se despublican. Desde el panel, el municipio siempre es obligatorio (solo los borradores importados pueden no tenerlo) y un borrador puede no tener financiación; publicar exige municipio, zona y financiación completa (`Project::missingForPublication()` y el CHECK `projects_published_is_complete` van a la par). El slug se fija al crear, nunca es solo dígitos (las URL viejas `/proyectos/{número}` redirigen por `legacy_id`) y no cambia al renombrar. Pesos en enteros (`unsignedBigInteger`). La descripción es Markdown y se muestra solo con `descriptionHtml()`, que quita todo HTML y los enlaces inseguros.
+- Ubicaciones: países, departamentos y municipios son datos de referencia. Colombia se carga por migración desde `database/data/divipola.csv` (DIVIPOLA del DANE; origen y licencia en `database/data/README.md`). El selector de país solo aparece si hay más de uno.
 - Producción: hosting compartido con cPanel, sin procesos permanentes, sin SSH garantizado, sin Node.
 
 ## Reglas obligatorias de base de datos
@@ -36,7 +41,7 @@ Resumen de los riesgos de MariaDB 10.11; el detalle está en `docs/specs/fase-0b
 - Una sola separación activa por lote: columna generada (`storedAs`: el lote si está activa, NULL si no) con índice único. No hay índices parciales ni funcionales.
 - Nada de `LOCK TABLES`: el usuario de la aplicación no tiene ese permiso.
 - Fechas del negocio con `date` o `dateTime`, en UTC desde la aplicación. Nunca `TIMESTAMP`: llega solo hasta 2038-01-19. `timestamps()` solo para auditoría.
-- JSON solo para metadatos opacos (en MariaDB es `LONGTEXT` con `JSON_VALID`). Lo que se consulte o se restrinja va en columnas.
+- JSON solo para metadatos opacos (en MariaDB es `LONGTEXT` en `utf8mb4_bin` con `JSON_VALID`; es la única colación distinta de `utf8mb4_unicode_ci` que acepta `DatabaseServerTest`). Lo que se consulte o se restrinja va en columnas.
 - `GROUP BY` completos: con `ONLY_FULL_GROUP_BY`, MariaDB no detecta dependencias funcionales.
 - Tareas programadas de vencimientos con `->timezone('America/Bogota')`: `schedule:run` usa UTC.
 
@@ -50,7 +55,8 @@ Resumen de los riesgos de MariaDB 10.11; el detalle está en `docs/specs/fase-0b
 **MariaDB**
 - En local, `DB_HOST=127.0.0.1` y nunca `localhost`: con `localhost`, PHP usa el socket Unix y llega al MySQL 8.0 de otro proyecto (puerto 3306), no al contenedor. Ese MySQL no se toca.
 - Un `REVOKE` a nivel de tabla no resta un permiso dado a nivel de base. Si una tabla debe ser de solo inserción (por ejemplo, un historial), se protege con triggers que rechacen UPDATE y DELETE, no con permisos.
-- Registro binario y triggers: MariaDB no activa el registro binario por defecto, y en local y en el CI está apagado. Si está activo, crear triggers exige `SUPER` o `log_bin_trust_function_creators=1`; sin eso ni el dueño puede (error 1419). En cPanel no se pueden cambiar variables globales: **antes de la Fase 1 el dueño del producto verifica en producción el registro binario y si puede crear un trigger (B0 de `docs/specs/fase-0b-plan.md`)**. Si no se puede, el historial de solo inserción se protege desde la aplicación, con pruebas. Si producción tiene el registro binario activo, se activa también en local y en el CI.
+- Registro binario y triggers: apagado en producción y creación de triggers permitida (comprobado en B0); también apagado en local y en el CI. Los historiales de solo inserción se protegen con triggers. Si el hosting llegara a activarlo, crear triggers exigiría `SUPER` o `log_bin_trust_function_creators=1` (error 1419), que en cPanel no se pueden cambiar.
+- Producción tiene `sql_mode` vacío y `latin1` como juego de caracteres del servidor (y sus bases nacen en `latin1`). El modo estricto y `utf8mb4_unicode_ci` los pone la aplicación (`'strict' => true` y `charset`/`collation` de la conexión; lo verifica `DatabaseServerTest`): nunca quitar `strict` ni poner otro `DB_CHARSET`/`DB_COLLATION` en un `.env`.
 - `SHOW GRANTS` incluye el hash de la contraseña (`IDENTIFIED BY PASSWORD '*…'`): no pegar su salida en logs, issues ni chats. `users.sql` informa los permisos desde `information_schema`.
 - La conexión `mariadb` de `config/database.php` no se usa, pero no se puede quitar: Laravel vuelve a agregar las conexiones por defecto del framework. Por eso también fuerza `'+00:00'`.
 - La zona de la sesión es el desfase `'+00:00'`, no `'UTC'`, que depende de las tablas de zonas horarias del servidor. En phpMyAdmin de producción (sesión en -05:00), las columnas `TIMESTAMP` se ven convertidas y las `DATETIME` no.
@@ -58,7 +64,8 @@ Resumen de los riesgos de MariaDB 10.11; el detalle está en `docs/specs/fase-0b
 - `php artisan db:show` lista las tablas de todas las bases a las que el usuario tiene acceso, no solo la de la conexión. Para contar tablas de una base, consultar `information_schema` filtrando por `TABLE_SCHEMA`.
 
 **cPanel**
-- Nada de `queue:work` permanente: colas y tareas programadas por el cron de `schedule:run`.
+- Nada de `queue:work` permanente: colas y tareas programadas por el cron de `schedule:run`, que corre cada minuto.
+- El cron y todo comando de Artisan usan `/opt/alt/php83/usr/bin/php` (PHP 8.3 de consola): el `php` por defecto del hosting es php-cgi y no sirve para Artisan.
 - Los assets se compilan localmente (`npm run build`) y se suben ya construidos.
 - Boost escribe en sus guías que Laravel se despliega en Laravel Cloud: no aplica, aquí se despliega en cPanel.
 - Los menús de cPanel dicen "MySQL" aunque el motor es MariaDB. El nombre de la base se elige al desplegar (`CUENTA_<base>`): nunca dar por hecho uno.
@@ -77,7 +84,8 @@ Resumen de los riesgos de MariaDB 10.11; el detalle está en `docs/specs/fase-0b
 
 **CI**
 - El job se llama `tests` y es un check obligatorio de `main`: renombrarlo rompe la protección de la rama.
-- La imagen `mariadb:10.11.19` está fijada por etiqueta y digest, igual que producción y el contenedor local. Si producción cambia de versión, se actualizan los tres.
+- La imagen `mariadb:10.11.20` está fijada por etiqueta y digest, igual que producción y el contenedor local. Si producción cambia de versión, se actualizan los tres.
+- El CI imita a producción con root antes de migrar: `sql_mode` vacío, servidor en `latin1` y la base de pruebas en `latin1` (el peor caso: una base a la que nadie le hizo el `ALTER DATABASE`).
 - Los servicios del CI no aceptan argumentos del servidor: para activar el registro binario allí, la base se levanta con `docker run` en un paso propio.
 - `users.sql` se ejecuta con el cliente del contenedor (`docker exec -i … mariadb -uroot`) y `@user_host = '%'`.
 

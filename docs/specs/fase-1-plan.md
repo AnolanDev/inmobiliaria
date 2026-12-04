@@ -1,0 +1,286 @@
+# Fase 1 — MVP (plan aprobado)
+
+Inmobiliaria de venta de lotes individuales dentro de proyectos (parcelaciones, condominios), flexible para casas y apartamentos. Modelo de dos niveles: proyecto → unidades. Al terminar esta fase se sale a producción.
+
+Stack y reglas: `CLAUDE.md` (MariaDB 10.11, UTC al guardar y `America/Bogota` al mostrar, dos usuarios de base de datos, reglas obligatorias de base de datos). Repositorio público: nunca dominio, proveedor, prefijo real de cPanel ni datos reales en archivos ni commits. La base de la página anterior se nombra solo por su variable (`LEGACY_DB_DATABASE`).
+
+Rama `fase-1`, un commit por entregable (Conventional Commits), PR en borrador hacia `main` sin squash. Un entregable a la vez: al terminar se muestran pruebas, Pint y Larastan, se hace commit, se resume y se espera "continúa". Push solo con aprobación. `revisor-cumplimiento` al terminar E4a, E6, E7 y la fase.
+
+## Decisiones del dueño del producto
+
+- **Financiación sin intereses, por proyecto:** valor de la separación (COP), cuota inicial mínima (%), plazo máximo de la cuota inicial en meses (1 = un solo pago) y plazo máximo del saldo en meses. Simulador en el sitio (ver E5b).
+- **Separaciones:** las registra el asesor. Plazo por proyecto, 8 días por defecto; vence al final de ese día en hora de Bogotá. Al vencer, la unidad vuelve a estar disponible. El asesor libera sus separaciones; prórroga y "vendida" solo el admin; el admin también puede separar.
+- **Datos del cliente en la separación:** nombre, tipo y número de documento, teléfono, correo, valor recibido, fecha y consentimiento. Sin comprobantes en la Fase 1.
+- **Privacidad entre asesores:** la disponibilidad es visible para todos; los datos personales de clientes e interesados, solo los propios. El admin ve todo.
+- **Estados de unidad guardados:** `available`, `blocked` (retenida por el desarrollador: no se puede separar ni vender y no se muestra como disponible) y `sold`. "Separada" se calcula a partir de las separaciones vigentes. Se permite la venta directa (de `available` a `sold` sin separación). Todo cambio del estado guardado queda en un historial de solo inserción (quién, cuándo, estado anterior, estado nuevo y nota obligatoria), protegido con triggers.
+- **Roles:** administrador, editor de contenido y asesor comercial. El editor no cambia precios ni estados de unidades. Doble factor obligatorio para administradores.
+- **Ubicación:** solo Colombia (DIVIPOLA); el filtro de país aparece cuando haya más de un país. Zonas: rural, urbano, turístico ("campestre" de la página anterior = rural). Tipo de inmueble solo por unidad: lote, casa, apartamento.
+- **Sitio público:** el catálogo lista proyectos ("N disponibles desde $X"). Las unidades vendidas y bloqueadas se muestran con su insignia y sin precio. WhatsApp: número de cada asesor del proyecto, con un número general de respaldo configurable.
+- **Interesados:** el aviso llega al asesor asignado; si no hay asesor, a un correo general configurable. Se conservan 2 años desde su último movimiento; un comando programado elimina los vencidos y el admin puede eliminar antes (solicitudes de supresión).
+- **Política de tratamiento de datos (Ley 1581 de 2012):** la consigue el dueño del producto (abogado). El sistema publica el texto que carga el admin, con versión. El formulario de contacto no se habilita mientras no exista una versión publicada.
+- **Video del proyecto:** enlace de YouTube/Vimeo **o** archivo `.mp4` subido (máximo 50 MB por defecto, configurable), con imagen de portada y carga solo al hacer clic.
+- **Migración:** desde la página anterior se migran proyectos y asesores, con sus fotos y videos. Los interesados no se migran. Las URLs antiguas `/proyectos/{id}` redirigen con 301 a las nuevas.
+- **Producción:** la página anterior se apaga al cambiar el dominio; su base y sus archivos se conservan unas semanas como respaldo, con un usuario de solo lectura.
+- **Fuera de la Fase 1:** plano interactivo (Fase 2).
+
+## Resultado de B0 (verificación de producción)
+
+MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, creación de triggers permitida, `sql_mode` vacío, `character_set_server = latin1`, `innodb_lock_wait_timeout = 50`. El cron corre cada minuto y el PHP de consola es `/opt/alt/php83/usr/bin/php` (8.3 CLI); el `php` por defecto es php-cgi y no sirve para Artisan.
+
+## Entregables
+
+| # | Entregable | Depende de | Commit |
+|---|---|---|---|
+| P | Este plan | — | `docs: add phase 1 plan` |
+| E0 | Ajustes por la verificación de producción | — | `chore(db): align local and CI with production MariaDB 10.11.20 settings` |
+| E1 | Roles, usuarios, invitaciones y doble factor | E0 | `feat(auth): add roles, user management and email invitations` |
+| E2a | Ubicaciones, proyectos y financiación | E1 | `feat(projects): add projects with location, zone and financing terms` |
+| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas | E1 | `chore(deploy): add release package, environment check and deployment guide` |
+| E2b | Medios del proyecto y perfiles de asesor | E2a | `feat(projects): add project media, video, map and advisor profiles` |
+| E3 | Unidades, historial de estados y carga masiva desde CSV | E2a | `feat(units): add units with append-only status history and CSV bulk import` |
+| E4a | Separaciones: núcleo atómico, historial y concurrencia | E3 | `feat(reservations): reserve units atomically with append-only history` |
+| E4b | Separaciones: panel y vencimientos | E4a | `feat(reservations): add reservation panel and scheduled expiry` |
+| E5a | Sitio público: catálogo y fichas | E2b, E3, E4a | `feat(site): add public catalog with filters and project pages` |
+| E5b | Simulador, WhatsApp, ajustes del sitio, SEO y política | E5a | `feat(site): add installment simulator, WhatsApp contact and SEO pages` |
+| E6 | Interesados | E5b | `feat(leads): add contact form with consent, spam protection and lead management` |
+| E7 | Migración desde la página anterior y redirecciones | E2b | `feat(import): add read-only legacy import and legacy URL redirects` |
+| E8b | Despliegue completo en el subdominio de pruebas | todo lo anterior | `docs: record production deployment checks` |
+| E8c | Cambio de dominio y apagado de la página anterior | E8b | `docs: record domain cutover` |
+
+E8a va temprano a propósito: los problemas del hosting (extensiones, `proc_open`, `symlink`, límites de subida, protección del subdominio) aparecen al principio y no al final.
+
+Cambio de orden (aprobado al cerrar E1): E2a se hace antes que E8a, porque E8a necesita las respuestas de "Verificar en el hosting", que el dueño del producto aún está revisando. E8a sigue dependiendo solo de E1 y va inmediatamente después de E2a.
+
+### E0 — Ajustes por la verificación de producción
+
+- Imagen `mariadb:10.11.20` fijada por etiqueta y digest en el CI y en las instrucciones del contenedor local. El usuario confirma el digest con `docker pull`.
+- Local y CI imitan los ajustes de producción, para que las pruebas nuevas detecten algo (igual que `TZ` en la Fase 0b):
+  - Local: el contenedor arranca con `--sql-mode= --character-set-server=latin1 --collation-server=latin1_swedish_ci` (la colación por defecto de `latin1`).
+  - CI: un paso con root, antes de migrar, ejecuta `SET GLOBAL sql_mode=''`, `SET GLOBAL character_set_server='latin1'`, `SET GLOBAL collation_server='latin1_swedish_ci'` y `ALTER DATABASE inmobiliaria_test` a latin1: el peor caso, una base que nació en latin1 y a la que nadie le hizo el `ALTER`.
+- Pruebas nuevas en `DatabaseServerTest`:
+  0. El servidor está configurado como producción: `@@global.sql_mode` vacío y `@@global.character_set_server = latin1` (junto a la comprobación de `-05` que ya existe). Sin esto, las dos pruebas siguientes pasarían aunque faltara la configuración.
+  1. La sesión de la aplicación incluye `STRICT_TRANS_TABLES` y `ONLY_FULL_GROUP_BY`, y toda conexión `mariadb` de la configuración tiene `strict => true`.
+  2. Todas las tablas y todas las columnas de texto del esquema (consulta a `information_schema` filtrada por la base actual) están en `utf8mb4_unicode_ci`, y la sesión usa `utf8mb4`.
+- `CLAUDE.md`: el hosting cambia la versión de parche sin avisar y la versión se revisa al inicio de cada fase (el dueño del producto, con `SELECT VERSION()` en phpMyAdmin); la trampa de registro binario pasa a "apagado en producción y triggers permitidos (comprobado en B0)"; en cPanel, el cron usa `/opt/alt/php83/usr/bin/php`; en CI, que el CI imita `sql_mode` vacío y latin1.
+- `docs/pendientes.md`: se cierra B0 (el historial se protege con triggers) y se agrega el requisito antes de producción: **política de tratamiento de datos** redactada por un abogado, cargada y publicada por el admin, incluyendo la regla de conservación de interesados (2 años desde el último movimiento).
+- Riesgo cubierto: si se quita `strict`, MariaDB aceptaría datos truncados en silencio; si el `.env` de producción trae otro `DB_COLLATION`, las tablas nacerían en otra colación.
+
+**Usuario:** recrea el contenedor (los datos siguen en el volumen):
+
+```bash
+IMAGE='mariadb:10.11.20@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738'
+SERVER_ARGS='--sql-mode= --character-set-server=latin1 --collation-server=latin1_swedish_ci'
+docker pull "$IMAGE"
+docker rm -f inmobiliaria-mariadb
+docker run -d --name inmobiliaria-mariadb --network inmobiliaria-net --restart unless-stopped \
+  -p 127.0.0.1:3307:3306 -v inmobiliaria-mariadb-data:/var/lib/mysql \
+  -e MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1 -e MARIADB_ROOT_HOST=localhost \
+  -e MARIADB_AUTO_UPGRADE=1 -e TZ=America/Bogota "$IMAGE" $SERVER_ARGS
+until docker exec inmobiliaria-mariadb healthcheck.sh --connect --innodb_initialized; do sleep 2; done
+docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode, @@character_set_server, @@collation_server, @@log_bin, @@system_time_zone"
+```
+
+`MARIADB_AUTO_UPGRADE=1` ejecuta `mariadb-upgrade` si el volumen viene de 10.11.19.
+
+### E1 — Roles, usuarios, invitaciones y doble factor
+
+- **Tablas:** `users` + `role` (enum `Role`: `admin`, `editor`, `advisor`; uno por usuario; los usuarios locales existentes pasan a `admin`) + `deactivated_at` (dateTime). Sin paquete de permisos: Gates y Policies.
+- Un usuario desactivado no inicia sesión y se borran sus sesiones abiertas (tabla `sessions`).
+- **Invitación:** el admin crea el usuario sin contraseña y el sistema envía por la cola un enlace para definirla (broker de contraseñas `invitations`, vigencia 72 horas).
+- **Doble factor obligatorio para administradores:** un admin sin doble factor confirmado solo puede entrar a configurarlo.
+- **`users:reset-two-factor {email}`**, para recuperar el acceso si se pierden el dispositivo y los códigos. Existe **solo como comando de consola** (nunca en el panel), pide confirmación (por defecto "no") y deja un registro en el log (correo afectado y momento; nunca secretos ni códigos). Necesita una consola interactiva: en producción, la Terminal de cPanel.
+- **Comandos:** `users:invite {email} {--role=} {--name=}`, no interactivo (sirve desde un cron, sin contraseña en el historial); `users:create` pide además el rol.
+- **Presentación:** formateo de fechas (UTC → `app.display_timezone`) y de pesos (`$ 1.250.000`, sin depender de la extensión `intl`).
+- **Pantallas:** panel en `/panel` con barra lateral por rol; Usuarios (solo admin): lista, invitar, cambiar rol, desactivar/reactivar, reenviar invitación.
+- **Pruebas:** cada pantalla con los tres roles y un invitado; el admin no se desactiva a sí mismo ni quita al último admin; desactivado no entra y pierde la sesión; invitación por la cola (`Notification::fake`), enlace que vence, definición de contraseña; admin sin doble factor es redirigido y editor/asesor no; `users:invite`; `users:reset-two-factor` borra el doble factor solo si se confirma, no cambia nada si se rechaza, escribe en el log y no tiene ninguna ruta web; un instante UTC fijo se muestra en hora de Bogotá.
+- **Riesgos:** Flux gratuito no trae carga de archivos (se arma con Livewire y Tailwind). Corrección al implementar E1: tabla, modal, insignia, menú y select sí están en la versión gratuita de Flux 2.
+
+### E8a — Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas
+
+- **Paquete de publicación** construido por el CI (manual o con etiqueta `v*`): zip con `composer install --no-dev -o` y assets compilados, sin `tests/`, `.git`, `node_modules` ni `.env*`. Sin Node ni Composer en el servidor y sin secretos en el CI.
+- **`app:doctor`**, ejecutado con el PHP de consola:
+  - versión de PHP y extensiones que exige Laravel, más `gd` y `fileinfo`;
+  - `proc_open` y `symlink` disponibles; carpetas escribibles; `storage:link`;
+  - sesión de base de datos (UTC, `sql_mode` estricto, `utf8mb4`) y codificación de la base;
+  - última ejecución del programador de tareas;
+  - límites de subida suficientes para el máximo de video;
+  - con `APP_ENV=staging`: que `APP_URL` responda 401 sin credenciales (protección del subdominio). Si el servidor no puede consultarse a sí mismo por HTTP, lo informa como "no comprobable", no como correcto.
+- **Entorno de pruebas:** `robots.txt` y cabecera `X-Robots-Tag: noindex` con `APP_ENV=staging`, y protección con usuario y contraseña ("Privacidad de directorios" de cPanel o equivalente) **hasta el cambio de dominio**, porque tendrá proyectos y asesores reales después de la migración.
+- **`.github/dependabot.yml`:** composer, npm y github-actions, semanal y agrupado.
+- **`docs/despliegue.md`**, guía con marcadores (`CUENTA_<base>`, `<ruta>`, `<subdominio>`):
+  - Código: zip por el Administrador de archivos, aplicación fuera de `public_html`, raíz del documento del subdominio en `<ruta>/public`.
+  - Protección del subdominio con "Privacidad de directorios". Aviso: esa herramienta escribe en `.htaccess`; si una subida reemplaza `public/.htaccess`, la protección se pierde. Después de cada subida, `app:doctor` y una prueba en el navegador.
+  - Migraciones y comandos: Terminal de cPanel si existe; si no, una tarea cron de un solo uso que escribe en un log y se borra después. Nunca una ruta web. `DB_OWNER_*` en el `.env` solo mientras se migra.
+  - Al crear la base: `ALTER DATABASE CUENTA_<base> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` (nace en latin1).
+  - Cron: `/opt/alt/php83/usr/bin/php <ruta>/artisan schedule:run` cada minuto. La cola se procesa desde el programador (`queue:work --stop-when-empty --max-time=50`, `withoutOverlapping`).
+  - Tras cada subida: `storage:link`, permisos de `storage/` y `bootstrap/cache`, `optimize`.
+  - Nota para el editor: comprimir los videos antes de subirlos (HandBrake, preset "Fast 720p30").
+- **Pruebas:** cada chequeo de `app:doctor` con su caso de falla (incluida la respuesta 401 simulada con `Http::fake`); `noindex` en staging.
+- **Riesgos:** `Schedule::command` lanza un subproceso con `proc_open`; si está deshabilitado, se pasa a `Schedule::call`/`Schedule::job`. Por eso se comprueba aquí.
+- **Usuario:** responde "Verificar en el hosting", crea el subdominio con su protección, la base y los usuarios; edita el `.env`; sube el zip y ejecuta `app:doctor`, las migraciones y `users:invite`.
+
+### E2a — Ubicaciones, proyectos y financiación
+
+- **Tablas:**
+  - `countries`, `departments`, `municipalities`. Colombia se carga desde DIVIPOLA del DANE (datos públicos, no personales) con una migración desde un CSV en `database/data/`, para que exista en todos los entornos.
+  - `projects`: `name`, `slug` (único, con al menos una letra: nunca solo números, para no chocar con las URLs antiguas `/proyectos/{id}`), `municipality_id` (nullable solo en borradores importados), `zone` (`rural`, `urban`, `tourist`), `description` (Markdown seguro: sin HTML ni enlaces `javascript:`), `reservation_amount` (COP), `min_down_payment_percent` (0–100), `max_down_payment_installments` (≥ 1; 1 = un solo pago), `max_balance_installments` (≥ 1), `reservation_days` (por defecto 8), `published_at` (dateTime nullable), `legacy_id` (único), `timestamps()`.
+- Montos en `unsignedBigInteger`: un lote de 3.000 millones de COP no cabe en `INT`.
+- Para publicar: municipio y financiación completos.
+- **Pantallas:** proyectos (lista, crear, editar, publicar/despublicar). Admin y editor editan; el asesor consulta.
+- **Pruebas:** permisos por rol; no se publica sin municipio o financiación; límites de la financiación; slug único, estable al renombrar y nunca solo numérico; la descripción no deja pasar HTML; departamento → municipio dependientes; el filtro de país se oculta con un solo país.
+- **Riesgos:** borrar un proyecto con unidades: no se borra, se despublica.
+
+### E2b — Medios del proyecto, video y perfiles de asesor
+
+- **Tablas:**
+  - `project_media`: `project_id`, `path`, `alt`, `sort_order`, `is_cover`, `legacy_path`.
+  - En `projects`: `video_source` (`none`, `link`, `upload`), `video_url` (YouTube/Vimeo, guardado como proveedor + id), `video_path`, `video_poster_path` (nullable: por defecto, la portada del proyecto), `legacy_video_path`, `latitude` y `longitude` `decimal(10,7)`.
+  - `advisors`: `name`, `email`, `phone`, `whatsapp`, `photo_path`, `social_links` (JSON opaco), `is_public`, `sort_order`, `user_id` (único, nullable), `legacy_id`.
+  - `advisor_project`: qué asesores atienden cada proyecto.
+- **Fotos** con `intervention/image` (aprobada): versión web y miniatura, sin metadatos EXIF/GPS.
+- **Video subido:** solo `.mp4`, tamaño máximo configurable (`config/media.php`, 50 MB por defecto), validación del tipo real del archivo por su contenido (no por la extensión), reproductor `<video preload="none" poster="…">` que no descarga nada hasta que se hace clic. **Video por enlace:** `youtube-nocookie` o Vimeo, cargado solo al hacer clic.
+- **Mapa** con Leaflet desde npm (sin CDN): un clic marca el punto.
+- **Pantallas:** galería ordenable, video (enlace o archivo y portada), mapa; asesores (lista y formulario).
+- **Pruebas:** tipos y tamaños aceptados (`Storage::fake`); la foto guardada no conserva EXIF; un `.mp4` falso (otro contenido con extensión `.mp4`) se rechaza; un video sobre el máximo se rechaza; sin portada propia se usa la del proyecto; solo enlaces de YouTube o Vimeo; coordenadas en rango; un asesor no público no sale en el sitio.
+- **Riesgos:** cuota de disco y transferencia mensual del hosting con videos subidos; `upload_max_filesize`, `post_max_size` y la regla de subida temporal de Livewire (12 MB por defecto) deben admitir el máximo de video; tiempo de subida en conexiones lentas.
+
+### E3 — Unidades, historial de estados y carga masiva
+
+- **Tabla `units`:** `project_id`, `code` (único por proyecto), `type` (`lot`, `house`, `apartment`), `area_m2` `decimal(12,2)`, `price` (COP, `unsignedBigInteger`), `status` (`available`, `blocked`, `sold`), `description`, `timestamps()`. "Separada" se calcula (E4a).
+- **Tabla `unit_events`** (historial de solo inserción): `unit_id`, `user_id` (no nulo: el estado guardado solo lo cambia una persona; los vencimientos no lo tocan porque "separada" se calcula), `from_status` (nullable: NULL en la creación), `to_status`, `note` (obligatoria), `reservation_id` (nullable: la venta que viene de una separación, E4b), `occurred_at` (dateTime). Claves foráneas con `restrict`.
+- **Triggers** `BEFORE UPDATE` y `BEFORE DELETE … SIGNAL SQLSTATE '45000'`, creados con `DB::unprepared` en la migración; el `down()` los elimina. Se escribe aquí un ayudante de migración que crea el par de triggers para una tabla, y E4a lo reutiliza para `reservation_events`.
+- **Por qué dos historiales y no uno común:** registran cosas distintas con columnas obligatorias distintas (`from_status`/`to_status`/`note` aquí; el evento de la separación y su `reservation_id` obligatorio allá). Una tabla común obligaría a columnas nullable y a claves foráneas opcionales, y la base dejaría de garantizar que cada fila esté completa. Lo compartido, los triggers, va en el ayudante.
+- **Cambios de estado** (solo admin), como acciones aparte y nunca desde el campo del formulario: bloquear, desbloquear y **venta directa** (`available` → `sold`). Cada uno pide una nota y, en una sola transacción, bloquea la unidad (`FOR UPDATE NOWAIT`, mismo mapeo del error 1205 que E4a), comprueba el estado anterior, actualiza y registra su evento. No se puede bloquear ni vender directamente una unidad con una separación vigente: primero se libera, o se convierte en venta (E4b).
+- **Creación:** crear una unidad (formulario o CSV) registra un evento con `from_status` NULL y una nota automática ("Creación" o "Carga masiva CSV").
+- Solo el admin crea unidades y cambia precio y estado; el editor solo edita la descripción; el asesor consulta.
+- **Carga masiva desde CSV (solo admin):** plantilla descargable con filas de ejemplo inventadas; columnas `code`, `type`, `area_m2`, `price`, `status` (opcional: `available` o `blocked`), `description`. Vista previa con los errores por fila antes de guardar; se guarda todo o nada (una transacción). Acepta UTF-8 con o sin BOM y separador `,` o `;` (Excel en español usa `;`). Detecta códigos repetidos dentro del archivo y contra las unidades existentes. Límite de filas por archivo.
+- **Pantallas:** unidades dentro del proyecto (lista con estado calculado, crear, editar, cargar CSV).
+- **Pruebas:** código único por proyecto; precio y área positivos; permisos por rol (el editor no cambia precio ni estado); la venta directa registra su evento (quién, estado anterior y nuevo, nota); bloquear y desbloquear registran el suyo; sin nota no hay cambio; un cambio desde un estado que ya no corresponde falla sin evento; con el usuario de la aplicación, `UPDATE` y `DELETE` sobre `unit_events` fallan con el mensaje del trigger; crear (formulario y CSV) registra el evento inicial; CSV válido crea todo; un error en una fila no crea nada y se informa con su número de fila; separador `;` y BOM; códigos repetidos; solo datos inventados.
+- **Riesgos:** formatos de número del CSV (`1.250.000`, `1250000`): se define y documenta uno en la plantilla; cambiar el precio con una separación vigente: la separación guarda el precio acordado.
+
+### E4a — Separaciones: núcleo atómico, historial y concurrencia
+
+- **Tablas:**
+  - `reservations`: `unit_id`, `user_id` (asesor), `client_name`, `client_document_type`, `client_document_number`, `client_phone`, `client_email`, `client_consent_at`, `agreed_price`, `amount_received`, `received_on` (date), `reserved_at`, `expires_at` (dateTime, UTC), `status` (`active`, `released`, `expired`, `converted`), `active_unit_id` `storedAs("IF(status = 'active', unit_id, NULL)")` con índice **único**, `timestamps()`.
+  - `reservation_events` (historial de solo inserción): `reservation_id`, `unit_id`, `event`, `user_id` (nullable: NULL = el sistema), `occurred_at` (dateTime), `notes`. Triggers `BEFORE UPDATE` y `BEFORE DELETE … SIGNAL SQLSTATE '45000'` con el ayudante de migración de E3 (el `down()` los elimina). Claves foráneas hacia el historial con `restrict`: las acciones en cascada no disparan triggers.
+- **Fecha límite:** `expires_at` = final del día (23:59:59 en hora de Bogotá) del día `reserved_at + reservation_days`, guardado en UTC.
+- **Separar** (una acción y una transacción corta, sin correos dentro):
+  1. `SET SESSION innodb_lock_wait_timeout = 3` (producción tiene 50 s; red de seguridad).
+  2. `SELECT … FROM units WHERE id = ? FOR UPDATE NOWAIT` (`->lock('for update nowait')`).
+  3. La unidad debe estar `available` (no `blocked` ni `sold`).
+  4. Si hay una separación `active` ya vencida, pasa a `expired` con su evento.
+  5. Inserta la separación y el evento `created`.
+- **Mapeo de errores a mensajes:**
+  - **1205** (NOWAIT de MariaDB o espera de bloqueo agotada) → "Otro asesor está separando esta unidad en este momento. Intenta de nuevo en unos segundos." Sin reintento.
+  - **1062** (índice único) → "Esta unidad ya está separada."
+  - Unidad bloqueada o vendida → mensaje propio.
+- **Vigencia:** scope `Reservation::current()` (`status = 'active'` y `expires_at > now()`). El sitio y el panel leen la disponibilidad solo desde ahí: una separación vencida se trata como vencida aunque el cron no haya corrido.
+- **Pruebas:**
+  - separar una unidad disponible; segunda separación rechazada; unidad bloqueada o vendida rechazada;
+  - una separación vencida pero aún `active` no bloquea, y separar encima la cierra con su evento;
+  - el precio acordado no cambia si cambia el precio de la unidad;
+  - la fecha límite cae al final del día en Bogotá (`Carbon::setTestNow`, incluido un caso cerca de la medianoche UTC);
+  - con el usuario de la aplicación, `UPDATE` y `DELETE` sobre `reservation_events` fallan con el mensaje del trigger;
+  - el índice único rechaza una segunda separación activa insertada directamente;
+  - una `QueryException` con código 1205 se convierte en el mensaje de "otro asesor" (prueba del mapeo);
+  - **concurrencia con dos conexiones reales**, fuera de `DatabaseTransactions` (suite `tests/Concurrency/`, agregada a `phpunit.xml` y al CI): la conexión A bloquea la unidad; la acción real en la conexión B falla en menos de 2 s con el mensaje de "otro asesor" (error 1205 real de MariaDB) y sin escribir nada. Los datos creados se borran en un bloque `finally`, aunque la prueba falle; como B no llega a escribir historial, todo es borrable.
+- **Riesgos:** `DEFINER` de los triggers al restaurar copias (E8b); `DB::transaction` reintenta interbloqueos (1213), pero un 1205 no se reintenta.
+
+### E4b — Separaciones: panel y vencimientos
+
+- **Acciones**, todas con `UPDATE` condicional sobre la fila y su evento en la misma transacción:
+  - liberar (el asesor las suyas; el admin cualquiera);
+  - prorrogar (solo admin);
+  - convertir en venta (solo admin, nota obligatoria): con la unidad bloqueada (`FOR UPDATE NOWAIT`), la separación vigente pasa a `converted` con su evento en `reservation_events`, y la unidad pasa a `sold` con su evento en `unit_events` (`reservation_id` de la separación), todo en la misma transacción. La venta directa, bloquear y desbloquear están en E3.
+- **`reservations:expire`:** solo `UPDATE … SET status = 'expired' WHERE status = 'active' AND expires_at <= ?` y su evento si la fila cambió. Programado `->dailyAt('00:05')->timezone('America/Bogota')`, más un barrido cada hora por si el diario falló.
+- **Pantallas:** separaciones (lista con filtros por estado, asesor y proyecto, tiempo restante en hora de Bogotá; un asesor ve la disponibilidad de todos pero los datos del cliente solo de las suyas), detalle con su historial, acción "Separar" desde la unidad.
+- **Pruebas:** permisos por rol y por dueño; un asesor no ve los datos del cliente de otro; convertir en venta registra los dos eventos (separación y unidad) y, si falla uno, no queda ninguno; no se convierte una separación vencida; liberar o prorrogar una separación vencida o convertida falla; el comando vence solo lo vencido y es idempotente; la programación usa la zona de Bogotá (prueba sobre el `Schedule`).
+
+### E5a — Sitio público: catálogo y fichas
+
+- `/proyectos`: componente Livewire con filtros en la URL (`#[Url]`) y paginación. Lista proyectos con "N disponibles desde $X".
+- Filtros: país (solo con más de un país), departamento, municipio, zona, tipo de unidad y rango de precio.
+- `/proyectos/{slug}`: galería, video, mapa, unidades con su estado y asesores. Ficha de unidad. Vendidas y bloqueadas con su insignia y sin precio.
+- Solo proyectos publicados; uno sin publicar da 404.
+- Índices compuestos para los filtros y carga anticipada (sin N+1).
+- **Pruebas:** cada filtro; sin publicar no aparece y da 404; una unidad con separación vencida (sin cron) aparece disponible; vendidas y bloqueadas no muestran precio ni cuentan como disponibles; los textos escapan HTML; número de consultas del catálogo acotado.
+- **Riesgos:** las teselas de OpenStreetMap exigen atribución y uso moderado; el mapa y los videos por enlace envían la IP del visitante a terceros: se menciona en la política.
+
+### E5b — Simulador, WhatsApp, ajustes del sitio, SEO y política
+
+- **Ajustes del sitio** (`site_settings`, una fila, solo admin): número general de WhatsApp y correo general de avisos.
+- **`InstallmentPlan`** (clase pura, enteros en COP). Datos: precio `P`, separación `S` del proyecto, porcentaje elegido `p` (mínimo ≤ `p` ≤ 100), cuotas de la inicial `n_i` (1..máximo) y cuotas del saldo `n_s` (1..máximo).
+  - Cuota inicial `I = ⌈P × p / 100⌉` (hacia arriba, para no quedar bajo el mínimo).
+  - La separación se descuenta de la inicial: se dividen `I − S` pesos en `n_i` cuotas.
+  - Si `S ≥ I`, la inicial queda cubierta y no tiene cuotas; la inicial efectiva es `S`.
+  - Saldo `P − max(I, S)` en `n_s` cuotas mensuales iguales sin intereses. Empieza el mes siguiente a la última cuota de la inicial (o el mes 1 si la inicial no tiene cuotas). Si el saldo es 0, no tiene cuotas.
+  - En cada tramo, cuota = división entera y la última absorbe el redondeo. Separación + cuotas de la inicial + cuotas del saldo = `P` exactamente.
+  - Precondición `S < P`; si no se cumple, el simulador no se muestra.
+- **Simulador** en la ficha de unidad (solo unidades disponibles): cronograma por número de mes.
+- **WhatsApp:** enlace `wa.me` con el número de cada asesor del proyecto (o el general si no hay) y mensaje prellenado con proyecto y unidad.
+- **SEO:** etiquetas meta y Open Graph, `sitemap.xml` con lo publicado.
+- **Política de tratamiento de datos:** tabla `privacy_policies` (`version`, `body`, `published_at`); el admin carga versiones y publica una; una versión publicada no se edita (se crea otra). Página pública con la versión vigente.
+- **Pruebas:** `InstallmentPlan` con pruebas unitarias (inicial en un pago, en varias cuotas, separación que cubre toda la inicial, separación mayor que la inicial, 100 % de inicial sin saldo, redondeo en ambos tramos, suma exacta, límites de `p`, `n_i` y `n_s`); el simulador respeta los límites del proyecto; el enlace de WhatsApp lleva el número y el texto correctos; sitemap solo con lo publicado; una versión publicada no se puede editar.
+
+### E6 — Interesados
+
+- **Tabla `leads`:** `name`, `email`, `phone`, `message`, `project_id` y `unit_id` (nullable), `status`, `assigned_user_id`, `notes`, `privacy_policy_id` (versión aceptada), `privacy_accepted_at`, `ip`, `last_activity_at` (dateTime), `timestamps()`.
+- **Formulario** en las fichas, deshabilitado mientras no haya una versión de la política publicada. Casilla obligatoria con enlace a la política.
+- **Antispam sin servicios externos de pago:** campo trampa, tiempo mínimo de llenado con marca firmada, límite de envíos por IP (`RateLimiter`).
+- **Asignación y avisos:** al crearse, si el proyecto tiene un solo asesor con cuenta de usuario, se le asigna; el aviso va al asesor asignado o, si no hay, al correo general de los ajustes. Al asignar desde el panel, aviso al asesor. Correos con `ShouldQueue`, procesados por la cola desde `schedule:run`.
+- **Conservación:** `last_activity_at` se actualiza con cada cambio (estado, notas, asignación). `leads:purge` diario (`->timezone('America/Bogota')`) elimina los que llevan 2 años sin movimiento. El admin puede eliminar antes.
+- **Pantallas:** panel de interesados (lista, filtros, asignar, estado, notas, eliminar). El asesor ve solo los suyos.
+- **Pruebas:** casilla obligatoria y se guardan versión y fecha; formulario deshabilitado sin política publicada; campo trampa y envío demasiado rápido se descartan sin error visible; límite por IP; el correo va a la cola (`Queue::fake`) al asesor o al correo general; asignación automática con un solo asesor; un asesor no ve interesados de otro; `leads:purge` borra solo los vencidos (`Carbon::setTestNow`) y cualquier movimiento reinicia el plazo.
+
+### E7 — Migración desde la página anterior y redirecciones
+
+- **Comando** `legacy:import {--dry-run} {--only=projects|advisors}`.
+- **Conexión `legacy`** (`LEGACY_DB_*` en `.env`), de solo lectura por partida doble: usuario de base con solo `SELECT` (lo crea el usuario) y `SET SESSION TRANSACTION READ ONLY` al conectar.
+- **Archivos:** disco `legacy` de solo lectura (`LEGACY_STORAGE_PATH`, la carpeta pública de la página anterior en el mismo servidor). Carpeta opcional `LEGACY_VIDEO_OVERRIDES_PATH`: si existe un archivo con la misma ruta relativa, se usa en lugar del original (para videos comprimidos, sin tocar los archivos de la página anterior).
+- **Idempotente:** `legacy_id` en proyectos y asesores, `legacy_path` en fotos y `legacy_video_path` en videos. Una segunda ejecución no duplica nada y reporta lo que ya existía.
+- **Proyectos:**
+  - No se importan los borrados lógicamente (`deleted_at` no nulo).
+  - Entran como **borrador**.
+  - Tipo → zona comparando sin tildes ni mayúsculas y aceptando plurales ("Turísticos" → `tourist`, "Campestre(s)" → `rural`, "Urbano(s)" → `urban`); un valor desconocido queda en el reporte.
+  - Ciudad y departamento en texto → municipio por nombre normalizado; los que no coinciden, al reporte.
+  - Descripción tal cual; la financiación no se adivina del texto: el reporte lista qué proyectos deben completarla antes de publicar.
+  - **Portada:** se acepta una ruta en texto simple o un arreglo JSON de rutas (se toma la primera). **Fotos:** arreglo JSON de rutas. Las rutas repetidas entre portada y fotos se importan una vez.
+  - **Videos `.mp4`:** se copian (decisión del dueño). El reporte lista cada uno con su peso y marca los que superan el máximo; esos **no** se importan hasta que el dueño del producto los comprima y los deje en la carpeta de reemplazo, y la siguiente ejecución los toma. Si un proyecto tenía varios videos, se importa el primero y los demás van al reporte. Portada del video: la del proyecto.
+  - Fotos con el mismo procesamiento de E2b. Un archivo que falta no detiene la importación: va al reporte.
+- **Asesores:** perfiles públicos con foto, redes y visibilidad. No se crean cuentas ni se envían invitaciones; el admin invita después a quien registre separaciones y vincula el perfil.
+- **Redirecciones:** `/proyectos/{id}` con `id` numérico → 301 a `/proyectos/{slug}` del proyecto con ese `legacy_id`; si no existe o no está publicado, 404. Activas desde este entregable.
+- **Pruebas:** contra una base falsa `inmobiliaria_legacy_test` con esquema y datos **inventados** (`tests/Fixtures/legacy/*.sql`, cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`):
+  - `--dry-run` no escribe nada; una segunda ejecución no duplica;
+  - portada en texto y en JSON; borrados lógicos excluidos; "Turísticos" con tilde y plural; municipio sin coincidencia;
+  - foto que falta; video sobre el máximo marcado y no importado; video tomado de la carpeta de reemplazo;
+  - la conexión `legacy` rechaza escrituras;
+  - redirección 301 por `legacy_id`, 404 si no existe; un slug numérico no se puede crear.
+- **Riesgos:** cuota de disco y transferencia con los `.mp4` copiados; la base anterior nunca se nombra en el repositorio.
+- **Usuario:** crea el usuario de solo lectura; ejecuta `--dry-run` en el subdominio de pruebas y revisa el reporte; comprime los videos marcados (HandBrake, "Fast 720p30") y los deja en la carpeta de reemplazo.
+
+### E8b — Despliegue completo en el subdominio de pruebas
+
+- Subida de la versión final, migraciones con el dueño, importación real, invitación de usuarios, revisión de contenido y publicación por el editor. El subdominio sigue protegido con usuario y contraseña.
+- **Copias de seguridad:** herramienta del hosting (frecuencia y retención definidas) y restauración de prueba en una base desechable: los triggers existen y su `DEFINER` es `CUENTA_inmobiliaria_owner@localhost`.
+- La migración de E4a confirma que el usuario dueño puede crear triggers en producción (falla si no).
+- Correo saliente: SPF y DKIM ("Email Deliverability" de cPanel).
+- Política de tratamiento de datos publicada (requisito de `docs/pendientes.md`).
+- El commit solo registra hallazgos en `docs/`, sin datos reales.
+
+### E8c — Cambio de dominio y apagado de la página anterior
+
+- La raíz del documento del dominio principal pasa a `<ruta>/public`; se quitan la protección con contraseña y `noindex`; `APP_ENV=production`.
+- **La página anterior se apaga:** no queda en línea en ningún subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo con el usuario de solo lectura; después el dueño del producto decide eliminarlos.
+- Se comprueban las redirecciones 301 de `/proyectos/{id}` y el `sitemap.xml`.
+
+## Verificar en el hosting (antes de E8a)
+
+Ya se sabe: el cron corre cada minuto y el PHP de consola es `/opt/alt/php83/usr/bin/php` (8.3 CLI).
+
+1. ¿Hay Terminal en cPanel? ¿Y "Git Version Control"?
+2. ¿`proc_open`, `exec` o `symlink` están en `disable_functions`? Revisar en el PHP de consola y en el PHP web.
+3. Extensiones en **los dos** PHP (`/opt/alt/php83/usr/bin/php -m` y el PHP 8.3 web de MultiPHP): `pdo_mysql`, `mbstring`, `gd`, `fileinfo`, `openssl`, `tokenizer`, `xml`, `dom`, `ctype`, `curl`, `zip`.
+4. `upload_max_filesize` y `post_max_size` (al menos el máximo de video, 50 MB), cuota de disco y transferencia mensual.
+5. ¿Se puede crear un subdominio con la raíz del documento fuera de `public_html`? ¿Está disponible "Privacidad de directorios"?
+6. Copias de seguridad que ofrece el hosting: frecuencia y retención.
+7. Cuenta de correo y SMTP para el remitente del sitio.

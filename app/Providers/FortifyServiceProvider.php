@@ -3,12 +3,15 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Models\User;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 use Livewire\Livewire;
 
@@ -49,6 +52,30 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureActions(): void
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+        Fortify::authenticateUsing($this->authenticate(...));
+    }
+
+    /**
+     * Password login. A user with a pending invitation has no password yet,
+     * and a deactivated user is told so only after a correct password, so
+     * the message never reveals which addresses exist.
+     */
+    private function authenticate(Request $request): ?User
+    {
+        $user = User::query()->where('email', $request->string(Fortify::username())->toString())->first();
+        $password = $request->string('password')->toString();
+
+        if ($user === null || $user->password === null || ! Hash::check($password, $user->password)) {
+            return null;
+        }
+
+        if (! $user->isActive()) {
+            throw ValidationException::withMessages([
+                Fortify::username() => __('This account has been deactivated.'),
+            ]);
+        }
+
+        return $user;
     }
 
     /**
