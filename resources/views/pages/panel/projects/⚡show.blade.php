@@ -194,6 +194,10 @@ new class extends Component {
 
     <flux:separator />
 
+    <livewire:projects.advisors :$project />
+
+    <flux:separator />
+
     <livewire:projects.gallery :$project />
 
     <flux:separator />

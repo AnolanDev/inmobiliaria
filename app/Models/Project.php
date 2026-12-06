@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
@@ -47,6 +48,7 @@ use Illuminate\Support\Str;
  * @property-read Municipality|null $municipality
  * @property-read Collection<int, ProjectMedia> $photos
  * @property-read ProjectMedia|null $cover
+ * @property-read Collection<int, Advisor> $advisors
  */
 class Project extends Model
 {
@@ -107,6 +109,18 @@ class Project extends Model
     public function cover(): HasOne
     {
         return $this->hasOne(ProjectMedia::class)->where('is_cover', true);
+    }
+
+    /**
+     * Advisors who attend the project, in display order. The public site
+     * uses Advisor::forPublicSite($project) instead: it leaves out the
+     * advisors who are not public.
+     *
+     * @return BelongsToMany<Advisor, $this>
+     */
+    public function advisors(): BelongsToMany
+    {
+        return $this->belongsToMany(Advisor::class)->orderBy('sort_order')->orderBy('name');
     }
 
     /**

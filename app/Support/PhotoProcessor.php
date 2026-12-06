@@ -6,6 +6,7 @@ use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\Encoders\WebpEncoder;
 use Intervention\Image\Exceptions\ImageException;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
 
 /**
  * Turns an uploaded photo into WebP versions for the web. GD re-encodes the
@@ -26,6 +27,47 @@ final class PhotoProcessor
      * @throws InvalidPhoto
      */
     public function process(string $path, array $widths): array
+    {
+        return $this->transform($path, function (ImageInterface $image) use ($widths): array {
+            $outputs = [];
+
+            foreach ($widths as $width) {
+                $image->scaleDown(width: $width);
+                $outputs[] = $this->encode($image);
+            }
+
+            return $outputs;
+        });
+    }
+
+    /**
+     * A centered square of $size pixels (smaller if the photo is smaller;
+     * never enlarged), for portraits.
+     *
+     * @return array{bytes: string, width: int, height: int}
+     *
+     * @throws InvalidPhoto
+     */
+    public function processSquare(string $path, int $size): array
+    {
+        return $this->transform($path, function (ImageInterface $image) use ($size): array {
+            $side = min($size, $image->width(), $image->height());
+
+            return $this->encode($image->cover($side, $side));
+        });
+    }
+
+    /**
+     * Checks the file, decodes it upright and hands it to $transform.
+     *
+     * @template TResult
+     *
+     * @param  \Closure(ImageInterface): TResult  $transform
+     * @return TResult
+     *
+     * @throws InvalidPhoto
+     */
+    private function transform(string $path, \Closure $transform): mixed
     {
         $type = FileType::detect($path);
 
@@ -52,22 +94,21 @@ final class PhotoProcessor
         }
 
         try {
-            $image = (new ImageManager(Driver::class, autoOrientation: true, decodeAnimation: false))->decodePath($path);
-            $quality = config()->integer('media.photos.webp_quality');
-            $outputs = [];
-
-            foreach ($widths as $width) {
-                $image->scaleDown(width: $width);
-                $outputs[] = [
-                    'bytes' => (string) $image->encode(new WebpEncoder(quality: $quality)),
-                    'width' => $image->width(),
-                    'height' => $image->height(),
-                ];
-            }
+            return $transform((new ImageManager(Driver::class, autoOrientation: true, decodeAnimation: false))->decodePath($path));
         } catch (ImageException) {
             throw new InvalidPhoto(__('The file is not a valid image.'));
         }
+    }
 
-        return $outputs;
+    /**
+     * @return array{bytes: string, width: int, height: int}
+     */
+    private function encode(ImageInterface $image): array
+    {
+        return [
+            'bytes' => (string) $image->encode(new WebpEncoder(quality: config()->integer('media.photos.webp_quality'))),
+            'width' => $image->width(),
+            'height' => $image->height(),
+        ];
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Advisor;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -33,6 +34,17 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
         ->whereNumber('project')
         ->can('update', 'project')
         ->name('projects.edit');
+
+    Route::livewire('asesores', 'pages::panel.advisors.index')
+        ->can('viewAny', Advisor::class)
+        ->name('advisors.index');
+    Route::livewire('asesores/crear', 'pages::panel.advisors.form')
+        ->can('create', Advisor::class)
+        ->name('advisors.create');
+    Route::livewire('asesores/{advisor}/editar', 'pages::panel.advisors.form')
+        ->whereNumber('advisor')
+        ->can('update', 'advisor')
+        ->name('advisors.edit');
 });
 
 require __DIR__.'/settings.php';

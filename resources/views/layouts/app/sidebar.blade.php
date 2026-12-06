@@ -20,6 +20,11 @@
                             {{ __('Projects') }}
                         </flux:sidebar.item>
                     @endcan
+                    @can('viewAny', \App\Models\Advisor::class)
+                        <flux:sidebar.item icon="user-group" :href="route('advisors.index')" :current="request()->routeIs('advisors.*')" wire:navigate data-test="nav-advisors">
+                            {{ __('Advisors') }}
+                        </flux:sidebar.item>
+                    @endcan
                 </flux:sidebar.group>
 
                 @can('viewAny', \App\Models\User::class)

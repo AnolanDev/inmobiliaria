@@ -23,24 +23,6 @@ function uploadPhoto(Testable $gallery, UploadedFile $file): Testable
     return $gallery->set('photo', $file)->call('savePhoto');
 }
 
-/**
- * A JPEG carrying an EXIF ImageDescription with $marker, built by hand:
- * APP1 "Exif" segment with a one-entry TIFF directory, right after SOI.
- */
-function jpegWithExif(string $marker): string
-{
-    $text = $marker."\0";
-    $tiff = 'II*'."\0".pack('V', 8)
-        .pack('v', 1)
-        .pack('vvVV', 0x010E, 2, strlen($text), 26)
-        .pack('V', 0)
-        .$text;
-    $app1 = "Exif\0\0".$tiff;
-    $jpeg = fakeImageBytes(640, 480);
-
-    return substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($app1) + 2).$app1.substr($jpeg, 2);
-}
-
 describe('uploading', function () {
     it('saves a web version and a thumbnail in WebP', function (string $format, string $name) {
         $project = Project::factory()->create();

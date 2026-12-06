@@ -157,13 +157,16 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 ### E2b-2 — Perfiles de asesor y su asignación a proyectos
 
 - **Tablas:**
-  - `advisors`: `name`, `email`, `phone`, `whatsapp`, `photo_path`, `social_links` (JSON opaco), `is_public`, `public_authorized_at` (dateTime: cuándo se marcó la casilla de autorización del asesor), `sort_order`, `user_id` (único, nullable), `legacy_id`.
-  - `advisor_project`: qué asesores atienden cada proyecto.
-- **Datos personales (Ley 1581):** teléfono, WhatsApp, correo y redes de un asesor solo aparecen en el sitio público si `is_public` es verdadero, y para marcarlo hay que confirmar la casilla "El asesor autorizó publicar sus datos de contacto" (queda la fecha en `public_authorized_at`).
-- **Permisos:** admin y editor crean y editan perfiles y los asignan a proyectos; el asesor solo consulta (Policy).
-- **Foto del asesor** con el mismo procesamiento de las fotos de E2b-1.
-- **Pantallas:** asesores (lista y formulario) y asignación de asesores en el proyecto.
-- **Pruebas:** permisos por rol; un asesor no público no muestra sus datos de contacto; no se marca público sin la casilla de autorización; asignación a proyectos.
+  - `advisors`: `name`, `email`, `phone`, `whatsapp`, `photo_path`, `social_links` (JSON opaco: red → URL), `is_public`, `public_authorized_at` (dateTime: la última vez que se registró la autorización del asesor), `sort_order`, `user_id` (único, nullable: la cuenta del panel), `legacy_id`. CHECK: público solo con autorización registrada; teléfono y WhatsApp en formato `+57`.
+  - `advisor_project`: qué asesores atienden cada proyecto (al borrar un perfil se borran sus asignaciones; los proyectos nunca se borran).
+- **Teléfonos** (`ColombianPhone`), guardados como `+57` y diez dígitos: el teléfono acepta celular (3…) o fijo (60 y el dígito de la región); WhatsApp, solo celular. Se escriben con o sin `+57`, espacios, guiones o paréntesis.
+- **Redes sociales:** Facebook, Instagram, TikTok, LinkedIn, YouTube y X; cada enlace debe ser `https` y apuntar a un perfil de esa misma red.
+- **Datos personales (Ley 1581):** teléfono, WhatsApp, correo y redes de un asesor solo aparecen en el sitio público si `is_public` es verdadero. Para marcarlo hay que confirmar la casilla "El asesor autorizó publicar sus datos de contacto en el sitio"; al pasar a público se guarda la fecha en `public_authorized_at`. Al desmarcar `is_public` se conserva la fecha de la última autorización.
+- **`Advisor::forPublicSite()`** es el único acceso del sitio público (E5a) a los asesores: entrega solo los públicos, solo sus columnas públicas (nunca la cuenta del panel, el id de importación ni el registro de autorización) y, con un proyecto, solo los que lo atienden.
+- **Permisos:** admin y editor crean y editan perfiles y los asignan a proyectos; el asesor solo consulta (Policy). Eliminar un perfil (borra para siempre sus datos y su foto) es solo del administrador.
+- **Foto del asesor** con el mismo `PhotoProcessor` de E2b-1: cuadrada (480 px, sin agrandar), WebP, sin EXIF, nombre aleatorio, una por petición. Se agrega después de guardar el perfil.
+- **Pantallas:** asesores (lista con búsqueda y formulario) y "Elegir asesores" en la ficha del proyecto.
+- **Pruebas:** permisos por rol (incluida la autorización de cada acción); teléfonos válidos e inválidos (fijo para WhatsApp rechazado); enlaces de redes ajenos rechazados; no se marca público sin la casilla y se registra la fecha; al desmarcar se conserva la fecha; `forPublicSite()` no entrega un asesor no público ni sus datos de contacto; foto cuadrada WebP sin metadatos; eliminar borra foto y asignaciones; CHECK de la base.
 - **Riesgos:** cuando existan separaciones (E4a), borrar un asesor que tiene separaciones no puede dejarlas huérfanas: E4a decide entre impedir el borrado o anonimizar el perfil.
 
 ### E3 — Unidades, historial de estados y carga masiva

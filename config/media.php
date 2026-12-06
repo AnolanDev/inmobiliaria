@@ -30,6 +30,14 @@ return [
         'webp_quality' => 80,
     ],
 
+    /*
+     * Advisor portraits: one square WebP, same size and megapixel limits
+     * as the photos.
+     */
+    'advisors' => [
+        'photo_size' => 480,
+    ],
+
     'video' => [
         'max_kilobytes' => (int) env('MEDIA_VIDEO_MAX_KB', 50 * 1024),
 
