@@ -2,6 +2,7 @@
 
 use App\Models\Advisor;
 use App\Models\Project;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,27 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
         ->whereNumber('project')
         ->can('update', 'project')
         ->name('projects.edit');
+
+    Route::livewire('proyectos/{project}/unidades', 'pages::panel.units.index')
+        ->whereNumber('project')
+        ->can('viewAny', Unit::class)
+        ->name('units.index');
+    Route::livewire('proyectos/{project}/unidades/crear', 'pages::panel.units.form')
+        ->whereNumber('project')
+        ->can('create', Unit::class)
+        ->name('units.create');
+    Route::livewire('proyectos/{project}/unidades/cargar', 'pages::panel.units.import')
+        ->whereNumber('project')
+        ->can('import', Unit::class)
+        ->name('units.import');
+    Route::livewire('unidades/{unit}', 'pages::panel.units.show')
+        ->whereNumber('unit')
+        ->can('view', 'unit')
+        ->name('units.show');
+    Route::livewire('unidades/{unit}/editar', 'pages::panel.units.form')
+        ->whereNumber('unit')
+        ->can('update', 'unit')
+        ->name('units.edit');
 
     Route::livewire('asesores', 'pages::panel.advisors.index')
         ->can('viewAny', Advisor::class)

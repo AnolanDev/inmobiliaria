@@ -272,11 +272,11 @@ describe('creating and editing', function () {
     ]);
 });
 
-describe('reservation rules', function () {
+describe('internal rules', function () {
     it('shows them to administrators, with eight days by default', function () {
         projectForm(User::factory()->admin()->create())
             ->assertSet('reservation_days', '8')
-            ->assertSeeHtml('data-test="reservation-rules"')
+            ->assertSeeHtml('data-test="internal-rules"')
             ->assertSee(__('Reservation validity (days)'));
     });
 
@@ -285,7 +285,7 @@ describe('reservation rules', function () {
 
         projectForm(User::factory()->editor()->create(), $project)
             ->assertSet('reservation_days', '')
-            ->assertDontSeeHtml('data-test="reservation-rules"')
+            ->assertDontSeeHtml('data-test="internal-rules"')
             ->assertDontSee(__('Reservation validity (days)'));
     });
 
@@ -324,13 +324,51 @@ describe('reservation rules', function () {
             ->and(Project::query()->where('name', 'Proyecto Nuevo')->sole()->reservation_days)->toBe(Project::DEFAULT_RESERVATION_DAYS);
     });
 
+    it('lets administrators set and clear the reference value per m²', function (string $typed, ?int $stored, bool $valid) {
+        $project = Project::factory()->create(['reference_price_per_m2' => 300_000]);
+
+        $form = projectForm(User::factory()->admin()->create(), $project)
+            ->assertSet('reference_price_per_m2', '300.000')
+            ->set('reference_price_per_m2', $typed)
+            ->call('save');
+
+        if ($valid) {
+            $form->assertHasNoErrors();
+            expect($project->fresh()?->reference_price_per_m2)->toBe($stored);
+        } else {
+            $form->assertHasErrors(['reference_price_per_m2']);
+            expect($project->fresh()?->reference_price_per_m2)->toBe(300_000);
+        }
+    })->with([
+        'with thousands dots' => ['350.000', 350_000, true],
+        'without dots' => ['350000', 350_000, true],
+        'cleared' => ['', null, true],
+        'under $ 1.000' => ['999', null, false],
+        'with decimals' => ['350.000,50', null, false],
+        'letters' => ['mucho', null, false],
+    ]);
+
+    it('ignores a reference value sent by an editor', function () {
+        $project = Project::factory()->create(['reference_price_per_m2' => 300_000]);
+
+        projectForm(User::factory()->editor()->create(), $project)
+            ->assertSet('reference_price_per_m2', '')
+            ->set('reference_price_per_m2', '1.000')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($project->fresh()?->reference_price_per_m2)->toBe(300_000);
+    });
+
     it('shows them on the project page only to administrators', function (string $role, bool $visible) {
         $response = $this->actingAs(User::factory()->{$role}()->create())
             ->get(route('projects.show', Project::factory()->create()));
 
         $visible
-            ? $response->assertSee('data-test="reservation-rules"', escape: false)
-            : $response->assertDontSee('data-test="reservation-rules"', escape: false)->assertDontSee(__('Reservation validity (days)'));
+            ? $response->assertSee('data-test="internal-rules"', escape: false)
+            : $response->assertDontSee('data-test="internal-rules"', escape: false)
+                ->assertDontSee(__('Reservation validity (days)'))
+                ->assertDontSee(__('Reference value per m²'));
     })->with([
         'admin' => ['admin', true],
         'editor' => ['editor', false],

@@ -5,6 +5,7 @@ namespace App\Actions\Projects;
 use App\Enums\Zone;
 use App\Models\Project;
 use App\Support\MoneyInput;
+use App\Support\UnitPrice;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -31,8 +32,9 @@ class SaveProject
      *                                       reservation_amount ("5.000.000" or "5000000"),
      *                                       down_payment_percent, down_payment_installments,
      *                                       balance_installments and, only when the caller may
-     *                                       change the reservation rules, reservation_days
-     *                                       (left out, the current value or the default stays)
+     *                                       change the internal rules, reservation_days and
+     *                                       reference_price_per_m2 (left out, the current value
+     *                                       or the default stays)
      *
      * @throws ValidationException
      */
@@ -41,7 +43,7 @@ class SaveProject
         $input = array_map(fn (mixed $value): mixed => $value === '' ? null : $value, $input);
         $completeIfPublished = ($project?->isPublished() ?? false) ? 'required' : 'nullable';
 
-        /** @var array{name: string, municipality_id: int|string, zone: string, description: string|null, reservation_amount: string|null, down_payment_percent: int|string|null, down_payment_installments: int|string|null, balance_installments: int|string|null, reservation_days?: int|string} $validated */
+        /** @var array{name: string, municipality_id: int|string, zone: string, description: string|null, reservation_amount: string|null, down_payment_percent: int|string|null, down_payment_installments: int|string|null, balance_installments: int|string|null, reservation_days?: int|string, reference_price_per_m2?: string|null} $validated */
         $validated = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'municipality_id' => ['required', 'integer', Rule::exists('municipalities', 'id')],
@@ -52,6 +54,13 @@ class SaveProject
             'down_payment_installments' => [$completeIfPublished, 'integer', 'between:1,120'],
             'balance_installments' => [$completeIfPublished, 'integer', 'between:1,360'],
             'reservation_days' => ['sometimes', 'required', 'integer', 'between:1,60'],
+            'reference_price_per_m2' => ['sometimes', 'nullable', 'string', function (string $attribute, mixed $value, \Closure $fail): void {
+                $pesos = is_string($value) ? MoneyInput::parse($value) : null;
+
+                if ($pesos === null || $pesos < UnitPrice::MIN_PRICE_PER_M2 || $pesos > UnitPrice::MAX_PRICE_PER_M2) {
+                    $fail(__('Write the value per m² in whole pesos, between $ 1.000 and $ 100.000.000.'));
+                }
+            }],
         ], [
             'reservation_amount.regex' => __('Write the amount in whole pesos, for example 5.000.000.'),
         ])->validate();
@@ -64,6 +73,11 @@ class SaveProject
 
         if (array_key_exists('reservation_days', $validated)) {
             $project->reservation_days = (int) $validated['reservation_days'];
+        }
+
+        // Never reprices existing units: ApplyReferencePriceToUnits does, when asked.
+        if (array_key_exists('reference_price_per_m2', $validated)) {
+            $project->reference_price_per_m2 = MoneyInput::parse($validated['reference_price_per_m2']);
         }
 
         $project->forceFill([

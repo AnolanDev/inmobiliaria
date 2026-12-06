@@ -39,10 +39,11 @@ class ProjectPolicy
     }
 
     /**
-     * Reservation rules (how many days a reservation holds a unit) are an
-     * internal business rule: only administrators see and change them.
+     * Internal business rules: how many days a reservation holds a unit and
+     * the reference value per m² of the units. Only administrators see and
+     * change them, and they never reach the public site.
      */
-    public function manageReservationRules(User $user): bool
+    public function manageInternalRules(User $user): bool
     {
         return $user->role === Role::Admin;
     }

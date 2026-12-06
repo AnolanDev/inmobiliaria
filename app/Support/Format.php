@@ -46,6 +46,17 @@ final class Format
         return $sign.'$ '.number_format(abs($pesos), 0, ',', '.');
     }
 
+    /**
+     * A stored area ("1250.50") → "1.250,5 m²"; "212.35" → "212,35 m²".
+     */
+    public static function area(string $decimal): string
+    {
+        $hundredths = AreaInput::hundredthsFromDecimal($decimal);
+        $decimals = $hundredths % 100 === 0 ? 0 : ($hundredths % 10 === 0 ? 1 : 2);
+
+        return number_format($hundredths / 100, $decimals, ',', '.').' m²';
+    }
+
     private static function toDisplayTimezone(DateTimeInterface $value): Carbon
     {
         return Carbon::instance($value)->setTimezone(config()->string('app.display_timezone'));

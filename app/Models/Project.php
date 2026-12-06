@@ -33,6 +33,7 @@ use Illuminate\Support\Str;
  * @property int|null $down_payment_installments monthly; 1 = a single payment
  * @property int|null $balance_installments monthly, start after the down payment
  * @property int $reservation_days how long a reservation holds a unit (internal rule)
+ * @property int|null $reference_price_per_m2 whole COP, new units take it (internal rule)
  * @property VideoSource $video_source
  * @property string|null $video_provider youtube or vimeo, for a link
  * @property string|null $video_external_id the video's id at its provider
@@ -48,6 +49,7 @@ use Illuminate\Support\Str;
  * @property-read Municipality|null $municipality
  * @property-read Collection<int, ProjectMedia> $photos
  * @property-read ProjectMedia|null $cover
+ * @property-read Collection<int, Unit> $units
  * @property-read Collection<int, Advisor> $advisors
  */
 class Project extends Model
@@ -77,6 +79,7 @@ class Project extends Model
             'down_payment_installments' => 'integer',
             'balance_installments' => 'integer',
             'reservation_days' => 'integer',
+            'reference_price_per_m2' => 'integer',
             'published_at' => 'datetime',
             'legacy_id' => 'integer',
             'video_source' => VideoSource::class,
@@ -91,6 +94,14 @@ class Project extends Model
     public function municipality(): BelongsTo
     {
         return $this->belongsTo(Municipality::class);
+    }
+
+    /**
+     * @return HasMany<Unit, $this>
+     */
+    public function units(): HasMany
+    {
+        return $this->hasMany(Unit::class);
     }
 
     /**

@@ -23,8 +23,8 @@ use Livewire\Component;
  * required (only imported drafts may lack it until someone edits them).
  *
  * The financing terms are fixed per project. An example price, never saved,
- * previews the resulting plan. The reservation rules are internal: only
- * administrators see and change them.
+ * previews the resulting plan. The internal rules (reservation validity and
+ * reference value per m²) are only seen and changed by administrators.
  */
 new class extends Component {
     /** Null while creating. Livewire keeps model properties tamper-proof. */
@@ -53,6 +53,9 @@ new class extends Component {
     /** Only filled and saved for administrators. */
     public string $reservation_days = '';
 
+    /** Only filled and saved for administrators. Changing it never reprices existing units. */
+    public string $reference_price_per_m2 = '';
+
     /** Preview only: never saved. */
     public string $example_price = '';
 
@@ -66,8 +69,9 @@ new class extends Component {
             $this->fillFrom($project);
         }
 
-        if ($this->canManageReservationRules()) {
+        if ($this->canManageInternalRules()) {
             $this->reservation_days = (string) ($project?->reservation_days ?? Project::DEFAULT_RESERVATION_DAYS);
+            $this->reference_price_per_m2 = $project?->reference_price_per_m2 === null ? '' : MoneyInput::format($project->reference_price_per_m2);
         }
 
         if ($this->country_id === '' && $this->countries->count() === 1) {
@@ -114,8 +118,9 @@ new class extends Component {
         ];
 
         // Checked on every save, not trusted from what the form showed.
-        if ($this->canManageReservationRules()) {
+        if ($this->canManageInternalRules()) {
             $input['reservation_days'] = $this->reservation_days;
+            $input['reference_price_per_m2'] = $this->reference_price_per_m2;
         }
 
         $project = $saveProject->handle($this->project, $input);
@@ -151,9 +156,9 @@ new class extends Component {
     }
 
     #[Computed]
-    public function canManageReservationRules(): bool
+    public function canManageInternalRules(): bool
     {
-        return Gate::allows('manageReservationRules', Project::class);
+        return Gate::allows('manageInternalRules', Project::class);
     }
 
     /**
@@ -361,10 +366,10 @@ new class extends Component {
             </div>
         </div>
 
-        @if ($this->canManageReservationRules)
-            <div class="space-y-6" data-test="reservation-rules">
+        @if ($this->canManageInternalRules)
+            <div class="space-y-6" data-test="internal-rules">
                 <div>
-                    <flux:heading size="lg">{{ __('Reservation rules (internal use)') }}</flux:heading>
+                    <flux:heading size="lg">{{ __('Internal rules (administrators only)') }}</flux:heading>
                     <flux:text class="mt-1">{{ __('Only administrators see these rules. They never appear on the public site.') }}</flux:text>
                 </div>
 
@@ -377,6 +382,14 @@ new class extends Component {
                     max="60"
                     class="max-w-xs"
                     required
+                />
+
+                <flux:input
+                    wire:model="reference_price_per_m2"
+                    :label="__('Reference value per m²')"
+                    :description:trailing="__('Whole pesos, for example 350.000. New units take it unless you write another value. Changing it does not change the price of existing units.')"
+                    inputmode="numeric"
+                    class="max-w-xs"
                 />
             </div>
         @endif

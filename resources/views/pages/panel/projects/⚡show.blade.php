@@ -2,20 +2,32 @@
 
 use App\Actions\Projects\PublishProject;
 use App\Actions\Projects\UnpublishProject;
+use App\Actions\Units\ApplyReferencePriceToUnits;
+use App\Enums\UnitStatus;
 use App\Models\Project;
 use App\Support\Format;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
 /*
  * A project's details. Every role may view; administrators and editors may
  * publish and unpublish. Projects are never deleted, only unpublished.
+ * Administrators see the internal rules and may apply the reference value
+ * per m² to the available units, after a preview.
  */
 new class extends Component {
     public Project $project;
+
+    /** The preview of the bulk action is only computed while its modal is open. */
+    public bool $previewingReferencePrice = false;
+
+    /** The reference value shown in the preview: applying refuses another one. */
+    public ?int $previewedReference = null;
 
     public function mount(Project $project): void
     {
@@ -44,6 +56,65 @@ new class extends Component {
 
         $unpublishProject->handle($this->project);
         Flux::toast(variant: 'success', text: __('Project unpublished.'));
+    }
+
+    public function previewReferencePrice(): void
+    {
+        $this->authorize('manageInternalRules', Project::class);
+
+        $this->previewingReferencePrice = true;
+        $this->previewedReference = $this->project->reference_price_per_m2;
+        Flux::modal('apply-reference-price')->show();
+    }
+
+    public function applyReferencePrice(ApplyReferencePriceToUnits $applyReferencePrice): void
+    {
+        $this->authorize('manageInternalRules', Project::class);
+
+        try {
+            if ($this->previewedReference === null) {
+                throw ValidationException::withMessages(['project' => __('The project has no reference value per m².')]);
+            }
+
+            $changed = $applyReferencePrice->handle($this->project, $this->previewedReference, Auth::user() ?? abort(403));
+        } catch (ValidationException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->validator->errors()->first());
+
+            return;
+        }
+
+        $this->previewingReferencePrice = false;
+        unset($this->referencePricePreview);
+        Flux::modal('apply-reference-price')->close();
+        Flux::toast(variant: 'success', text: trans_choice('{0} No unit changed.|{1} One unit changed its price.|[2,*] :count units changed their price.', $changed));
+    }
+
+    /**
+     * @return array{count: int, total_before: int, total_after: int, sample: list<array{code: string, before: int, after: int}>}|null
+     */
+    #[Computed]
+    public function referencePricePreview(): ?array
+    {
+        return $this->previewingReferencePrice
+            ? app(ApplyReferencePriceToUnits::class)->preview($this->project)
+            : null;
+    }
+
+    /**
+     * @return array<string, int> status value => units
+     */
+    #[Computed]
+    public function unitCounts(): array
+    {
+        /** @var array<string, int> $counts */
+        $counts = $this->project->units()
+            ->selectRaw('status, COUNT(*) AS total')
+            ->groupBy('status')
+            ->pluck('total', 'status')
+            ->map(fn (mixed $total): int => (int) $total)
+            ->all();
+
+        return $counts;
     }
 
     /**
@@ -159,21 +230,91 @@ new class extends Component {
         </dl>
     </div>
 
-    @can('manageReservationRules', \App\Models\Project::class)
+    @can('manageInternalRules', \App\Models\Project::class)
         <flux:separator />
 
-        <div class="space-y-4" data-test="reservation-rules">
-            <flux:heading size="lg">{{ __('Reservation rules (internal use)') }}</flux:heading>
+        <div class="space-y-4" data-test="internal-rules">
+            <flux:heading size="lg">{{ __('Internal rules (administrators only)') }}</flux:heading>
 
-            <dl>
-                <dt><flux:text size="sm">{{ __('Reservation validity (days)') }}</flux:text></dt>
-                <dd>
-                    <flux:heading>{{ $project->reservation_days }}</flux:heading>
-                    <flux:text size="sm" class="mt-1">{{ __('Days the lot stays reserved. When they run out, it becomes available again.') }}</flux:text>
-                </dd>
+            <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+                <div>
+                    <dt><flux:text size="sm">{{ __('Reservation validity (days)') }}</flux:text></dt>
+                    <dd>
+                        <flux:heading>{{ $project->reservation_days }}</flux:heading>
+                        <flux:text size="sm" class="mt-1">{{ __('Days the lot stays reserved. When they run out, it becomes available again.') }}</flux:text>
+                    </dd>
+                </div>
+                <div>
+                    <dt><flux:text size="sm">{{ __('Reference value per m²') }}</flux:text></dt>
+                    <dd>
+                        <flux:heading data-test="reference-price">{{ $project->reference_price_per_m2 === null ? '—' : Format::money($project->reference_price_per_m2) }}</flux:heading>
+                        @if ($project->reference_price_per_m2 !== null)
+                            <flux:button size="sm" variant="subtle" class="mt-1" wire:click="previewReferencePrice" data-test="apply-reference-price-button">
+                                {{ __('Apply the new value to the available units') }}
+                            </flux:button>
+                        @endif
+                    </dd>
+                </div>
             </dl>
         </div>
+
+        <flux:modal name="apply-reference-price" class="md:w-[32rem]" wire:close="$set('previewingReferencePrice', false)">
+            <div class="space-y-6">
+                <div>
+                    <flux:heading size="lg">{{ __('Apply the new value to the available units') }}</flux:heading>
+                    <flux:text class="mt-2">
+                        {{ __('Only available units that use the reference value change. Sold, blocked and custom-value units keep their price. Each change stays in the history.') }}
+                    </flux:text>
+                </div>
+
+                @if ($this->referencePricePreview !== null)
+                    @php($preview = $this->referencePricePreview)
+                    <div data-test="reference-price-preview">
+                        @if ($preview['count'] === 0)
+                            <flux:text>{{ __('No unit would change: every available unit already uses :value.', ['value' => Format::money((int) $project->reference_price_per_m2)]) }}</flux:text>
+                        @else
+                            <flux:heading>{{ trans_choice('{1} One unit changes its price.|[2,*] :count units change their price.', $preview['count']) }}</flux:heading>
+                            <flux:text class="mt-1">{{ __('Sum of prices: :before → :after', ['before' => Format::money($preview['total_before']), 'after' => Format::money($preview['total_after'])]) }}</flux:text>
+
+                            <ul class="mt-3 space-y-1 text-sm">
+                                @foreach ($preview['sample'] as $item)
+                                    <li wire:key="sample-{{ $item['code'] }}">{{ $item['code'] }}: {{ Format::money($item['before']) }} → {{ Format::money($item['after']) }}</li>
+                                @endforeach
+                                @if ($preview['count'] > count($preview['sample']))
+                                    <li>{{ __('… and :count more.', ['count' => $preview['count'] - count($preview['sample'])]) }}</li>
+                                @endif
+                            </ul>
+                        @endif
+                    </div>
+                @endif
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+                    @if (($this->referencePricePreview['count'] ?? 0) > 0)
+                        <flux:button variant="primary" wire:click="applyReferencePrice" data-test="confirm-apply-reference-price-button">{{ __('Apply') }}</flux:button>
+                    @endif
+                </div>
+            </div>
+        </flux:modal>
     @endcan
+
+    <flux:separator />
+
+    <div class="flex flex-wrap items-center justify-between gap-4" data-test="project-units">
+        <div>
+            <flux:heading size="lg">{{ __('Units') }}</flux:heading>
+            <flux:text class="mt-1">
+                {{ __(':available available · :blocked blocked · :sold sold', [
+                    'available' => $this->unitCounts[UnitStatus::Available->value] ?? 0,
+                    'blocked' => $this->unitCounts[UnitStatus::Blocked->value] ?? 0,
+                    'sold' => $this->unitCounts[UnitStatus::Sold->value] ?? 0,
+                ]) }}
+            </flux:text>
+        </div>
+        <flux:button icon="squares-2x2" :href="route('units.index', $project)" wire:navigate data-test="project-units-button">{{ __('See units') }}</flux:button>
+    </div>
 
     <flux:separator />
 
