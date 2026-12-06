@@ -35,21 +35,24 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E0 | Ajustes por la verificación de producción | — | `chore(db): align local and CI with production MariaDB 10.11.20 settings` |
 | E1 | Roles, usuarios, invitaciones y doble factor | E0 | `feat(auth): add roles, user management and email invitations` |
 | E2a | Ubicaciones, proyectos y financiación | E1 | `feat(projects): add projects with location, zone and financing terms` |
+| E2b-1 | Fotos, video y ubicación en el mapa del proyecto | E2a | `feat(projects): add project photos, video and map location` |
+| E2b-2 | Perfiles de asesor y su asignación a proyectos | E2a | `feat(advisors): add advisor profiles and assign them to projects` |
 | E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas | E1 | `chore(deploy): add release package, environment check and deployment guide` |
-| E2b | Medios del proyecto y perfiles de asesor | E2a | `feat(projects): add project media, video, map and advisor profiles` |
 | E3 | Unidades, historial de estados y carga masiva desde CSV | E2a | `feat(units): add units with append-only status history and CSV bulk import` |
 | E4a | Separaciones: núcleo atómico, historial y concurrencia | E3 | `feat(reservations): reserve units atomically with append-only history` |
 | E4b | Separaciones: panel y vencimientos | E4a | `feat(reservations): add reservation panel and scheduled expiry` |
-| E5a | Sitio público: catálogo y fichas | E2b, E3, E4a | `feat(site): add public catalog with filters and project pages` |
+| E5a | Sitio público: catálogo y fichas | E2b-1, E2b-2, E3, E4a | `feat(site): add public catalog with filters and project pages` |
 | E5b | Simulador, WhatsApp, ajustes del sitio, SEO y política | E5a | `feat(site): add installment simulator, WhatsApp contact and SEO pages` |
 | E6 | Interesados | E5b | `feat(leads): add contact form with consent, spam protection and lead management` |
-| E7 | Migración desde la página anterior y redirecciones | E2b | `feat(import): add read-only legacy import and legacy URL redirects` |
+| E7 | Migración desde la página anterior y redirecciones | E2b-1, E2b-2 | `feat(import): add read-only legacy import and legacy URL redirects` |
 | E8b | Despliegue completo en el subdominio de pruebas | todo lo anterior | `docs: record production deployment checks` |
 | E8c | Cambio de dominio y apagado de la página anterior | E8b | `docs: record domain cutover` |
 
 E8a va temprano a propósito: los problemas del hosting (extensiones, `proc_open`, `symlink`, límites de subida, protección del subdominio) aparecen al principio y no al final.
 
 Cambio de orden (aprobado al cerrar E1): E2a se hace antes que E8a, porque E8a necesita las respuestas de "Verificar en el hosting", que el dueño del producto aún está revisando. E8a sigue dependiendo solo de E1 y va inmediatamente después de E2a.
+
+Cambio de orden del 2026-12-06 (aprobado al cerrar E2a): E2b va antes que E8a y se divide en dos commits, E2b-1 (fotos, video y mapa) y E2b-2 (asesores). E8a va después de E2b-2: así su `app:doctor` y su guía cubren también los medios (enlace de `storage`, WebP, límites de subida).
 
 ### E0 — Ajustes por la verificación de producción
 
@@ -103,7 +106,8 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - `proc_open` y `symlink` disponibles; carpetas escribibles; `storage:link`;
   - sesión de base de datos (UTC, `sql_mode` estricto, `utf8mb4`) y codificación de la base;
   - última ejecución del programador de tareas;
-  - límites de subida suficientes para el máximo de video;
+  - límites de subida: el límite efectivo (`UploadLimit`: el menor entre `config/media.php`, `upload_max_filesize` y `post_max_size`) comparado con el configurado para fotos y video, con advertencia si el servidor admite menos;
+  - medios: `gd` con soporte WebP (`imagewebp`), `exif` (sin ella, las fotos del celular no se enderezan), `memory_limit` suficiente para procesar una foto del máximo de megapíxeles, y el enlace `public/storage` (o la alternativa: el disco de medios apuntando a `public/media` con `MEDIA_DISK`);
   - con `APP_ENV=staging`: que `APP_URL` responda 401 sin credenciales (protección del subdominio). Si el servidor no puede consultarse a sí mismo por HTTP, lo informa como "no comprobable", no como correcto.
 - **Entorno de pruebas:** `robots.txt` y cabecera `X-Robots-Tag: noindex` con `APP_ENV=staging`, y protección con usuario y contraseña ("Privacidad de directorios" de cPanel o equivalente) **hasta el cambio de dominio**, porque tendrá proyectos y asesores reales después de la migración.
 - **`.github/dependabot.yml`:** composer, npm y github-actions, semanal y agrupado.
@@ -114,6 +118,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - Al crear la base: `ALTER DATABASE CUENTA_<base> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` (nace en latin1).
   - Cron: `/opt/alt/php83/usr/bin/php <ruta>/artisan schedule:run` cada minuto. La cola se procesa desde el programador (`queue:work --stop-when-empty --max-time=50`, `withoutOverlapping`).
   - Tras cada subida: `storage:link`, permisos de `storage/` y `bootstrap/cache`, `optimize`.
+  - Medios: la subida de una versión nueva **no** reemplaza `storage/app/public` (ni `public/media`, si se usa la alternativa): ahí están las fotos y videos. Esas carpetas entran en las copias de seguridad. `Options -Indexes` en `public/.htaccess` para que no se listen las carpetas.
   - Nota para el editor: comprimir los videos antes de subirlos (HandBrake, preset "Fast 720p30").
 - **Pruebas:** cada chequeo de `app:doctor` con su caso de falla (incluida la respuesta 401 simulada con `Http::fake`); `noindex` en staging.
 - **Riesgos:** `Schedule::command` lanza un subproceso con `proc_open`; si está deshabilitado, se pasa a `Schedule::call`/`Schedule::job`. Por eso se comprueba aquí.
@@ -126,26 +131,40 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - `projects`: `name`, `slug` (único, con al menos una letra: nunca solo números, para no chocar con las URLs antiguas `/proyectos/{id}`), `municipality_id` (nullable solo en borradores importados), `zone` (`rural`, `urban`, `tourist`), `description` (Markdown seguro: sin HTML ni enlaces `javascript:`; cada salto de línea se respeta), `reservation_amount` (COP), `down_payment_percent` (1–100), `down_payment_installments` (≥ 1; 1 = un solo pago), `balance_installments` (≥ 1), `reservation_days` (por defecto 8), `published_at` (dateTime nullable), `legacy_id` (único), `timestamps()`.
   - Cambio de decisión del 2026-12-03 (condiciones fijas): una migración nueva renombra `min_down_payment_percent`, `max_down_payment_installments` y `max_balance_installments` a los nombres de arriba y ajusta sus CHECK (las migraciones ya aplicadas no se editan).
 - Montos en `unsignedBigInteger`: un lote de 3.000 millones de COP no cabe en `INT`.
-- Para publicar: municipio y financiación completos.
+- Para publicar: municipio y financiación completos (y, desde E2b-1, una foto de portada).
 - **Pantallas:** proyectos (lista, crear, editar, publicar/despublicar). Admin y editor editan; el asesor consulta.
   - Formulario en secciones: "Condiciones de financiación" (separación, cuota inicial %, número de cuotas de la inicial y del saldo) y "Reglas de separación (uso interno)" con la vigencia de la separación (días que el lote queda separado). La vigencia solo la ven y la cambian los administradores (ni el editor ni el asesor), y nunca se muestra en el sitio público.
   - Vista previa del plan: un "Precio de ejemplo" que no se guarda muestra al instante la separación, cada cuota de la inicial, el saldo a financiar y cada cuota del saldo, calculados con `InstallmentPlan` (adelantada de E5b; reglas en E5b).
 - **Pruebas:** permisos por rol; no se publica sin municipio o financiación; límites de la financiación; slug único, estable al renombrar y nunca solo numérico; la descripción no deja pasar HTML; departamento → municipio dependientes; el filtro de país se oculta con un solo país. La vigencia de la separación solo la ven y la guardan los administradores (un valor enviado por un editor se ignora); la vista previa muestra el plan correcto y no se guarda; `InstallmentPlan` con pruebas unitarias (ver E5b).
 - **Riesgos:** borrar un proyecto con unidades: no se borra, se despublica.
 
-### E2b — Medios del proyecto, video y perfiles de asesor
+### E2b-1 — Fotos, video y ubicación en el mapa del proyecto
+
+- **Paquetes:** `intervention/image` 4 (MIT, con `intervention/gif`, MIT) y `leaflet` 1.9 desde npm (BSD-2-Clause, sin dependencias, sin CDN).
+- **Configuración:** `config/media.php` con el disco de medios (`MEDIA_DISK`, por defecto `public`), los límites (foto 10 MB y 40 megapíxeles, 40 fotos por proyecto; video 50 MB y 15 minutos de subida) y el servidor de teselas (OpenStreetMap estándar, con su URL y atribución). El límite real es el menor entre lo configurado y lo que acepta PHP (`UploadLimit`): Livewire 4.4 envía cada archivo en una sola petición, así que `upload_max_filesize` y `post_max_size` aplican completos. Los mensajes muestran ese límite real, nunca 50 MB por supuesto.
+- **Tablas:**
+  - `project_media`: `project_id` (`restrict`), `path_web`, `path_thumb`, `width`, `height`, `alt`, `sort_order`, `is_cover`, `cover_project_id` `storedAs('IF(is_cover, project_id, NULL)')` con índice **único** (una sola portada por proyecto), `legacy_path`, `timestamps()`.
+  - En `projects`: `video_source` (`none`, `link`, `upload`), `video_provider` y `video_external_id` (el enlace de YouTube/Vimeo se guarda como proveedor + id, nunca la URL pegada), `video_path`, `video_poster_path` (nullable: por defecto, la portada del proyecto), `legacy_video_path`, `latitude` y `longitude` `decimal(10,7)`. CHECK: fuente y proveedor válidos, un enlace con proveedor e id, un video subido con archivo, y las coordenadas las dos o ninguna, en rango.
+- **Fotos** (`PhotoProcessor`, GD): se aceptan JPG, PNG y WebP según el **contenido** del archivo (no la extensión); HEIC se rechaza con un mensaje que pide convertirla a JPG. Se valida el tamaño y los megapíxeles **antes** de decodificar (quedarse sin memoria no se puede atrapar). Se guardan una versión web (1920 px de ancho) y una miniatura (480 px) en WebP; GD no escribe metadatos, así que no queda EXIF ni GPS. Las fotos del celular se enderezan antes (extensión `exif`).
+- **Subida secuencial:** cada foto se sube y se procesa en su propia petición, una tras otra, con el avance visible ("3 de 10 listas"). Si una falla (formato, tamaño, memoria), las demás quedan guardadas y la pantalla dice cuál falló y por qué. El navegador rechaza antes de enviar los archivos que superan el límite real.
+- **Portada:** la primera foto es la portada; se puede elegir otra; al borrar la portada, la siguiente toma su lugar. **Publicar exige al menos una foto (la portada)** (`Project::missingForPublication()`); esa regla es solo de la aplicación (un CHECK no ve otra tabla). Un proyecto publicado no puede quedarse sin fotos: hay que despublicarlo antes de borrar la última.
+- **Video:** el enlace de YouTube o Vimeo es la opción recomendada (no ocupa espacio en el servidor); el `.mp4` subido es la alternativa, validado por contenido y extensión, con el límite real. Reproductor `<video preload="none">` y, para enlaces, `youtube-nocookie`/Vimeo con `dnt=1`, creados solo al hacer clic. Portada propia opcional; sin ella, la del proyecto.
+- **Mapa:** Leaflet cargado solo en las páginas que lo usan (importación dinámica). Un clic marca el punto; también se pueden escribir las coordenadas. Abre en el punto del proyecto, si no en su municipio, si no en el centro de Colombia.
+- **Pantallas:** en la ficha del proyecto del panel: galería ordenable (arrastrar), portada, descripción de cada foto; video (enlace o archivo, portada); mapa. Admin y editor cambian; el asesor solo ve.
+- **Pruebas:** JPG, PNG y WebP aceptados con su versión web y miniatura (`Storage::fake`); GIF, HEIC y un texto llamado `.jpg` rechazados; tamaño y megapíxeles sobre el límite; la foto guardada no conserva EXIF; en un lote, una foto inválida no impide guardar las válidas; límite de fotos por proyecto; una sola portada (también en la base) y su sucesión; orden; no se publica sin portada; no se borra la última foto de un proyecto publicado; un `.mp4` falso se rechaza; video sobre el límite; sin portada propia se usa la del proyecto; solo enlaces de YouTube o Vimeo (dominios parecidos rechazados); la página no carga nada de YouTube antes del clic; coordenadas las dos o ninguna y en rango (también en la base); el asesor recibe 403 en cada acción; la regla temporal de Livewire sale de `config/media.php`.
+- **Riesgos:** cuota de disco y transferencia mensual con videos subidos; `upload_max_filesize`, `post_max_size`, el límite del servidor web para el cuerpo de la petición y el tiempo de subida en conexiones lentas (por eso el enlace es lo recomendado); las teselas de OpenStreetMap exigen atribución y uso moderado (en el panel cargan al abrir la ficha; en el sitio, solo tras un clic, ver E5a). Una versión futura de Livewire con subida por partes quitaría el tope de PHP.
+
+### E2b-2 — Perfiles de asesor y su asignación a proyectos
 
 - **Tablas:**
-  - `project_media`: `project_id`, `path`, `alt`, `sort_order`, `is_cover`, `legacy_path`.
-  - En `projects`: `video_source` (`none`, `link`, `upload`), `video_url` (YouTube/Vimeo, guardado como proveedor + id), `video_path`, `video_poster_path` (nullable: por defecto, la portada del proyecto), `legacy_video_path`, `latitude` y `longitude` `decimal(10,7)`.
-  - `advisors`: `name`, `email`, `phone`, `whatsapp`, `photo_path`, `social_links` (JSON opaco), `is_public`, `sort_order`, `user_id` (único, nullable), `legacy_id`.
+  - `advisors`: `name`, `email`, `phone`, `whatsapp`, `photo_path`, `social_links` (JSON opaco), `is_public`, `public_authorized_at` (dateTime: cuándo se marcó la casilla de autorización del asesor), `sort_order`, `user_id` (único, nullable), `legacy_id`.
   - `advisor_project`: qué asesores atienden cada proyecto.
-- **Fotos** con `intervention/image` (aprobada): versión web y miniatura, sin metadatos EXIF/GPS.
-- **Video subido:** solo `.mp4`, tamaño máximo configurable (`config/media.php`, 50 MB por defecto), validación del tipo real del archivo por su contenido (no por la extensión), reproductor `<video preload="none" poster="…">` que no descarga nada hasta que se hace clic. **Video por enlace:** `youtube-nocookie` o Vimeo, cargado solo al hacer clic.
-- **Mapa** con Leaflet desde npm (sin CDN): un clic marca el punto.
-- **Pantallas:** galería ordenable, video (enlace o archivo y portada), mapa; asesores (lista y formulario).
-- **Pruebas:** tipos y tamaños aceptados (`Storage::fake`); la foto guardada no conserva EXIF; un `.mp4` falso (otro contenido con extensión `.mp4`) se rechaza; un video sobre el máximo se rechaza; sin portada propia se usa la del proyecto; solo enlaces de YouTube o Vimeo; coordenadas en rango; un asesor no público no sale en el sitio.
-- **Riesgos:** cuota de disco y transferencia mensual del hosting con videos subidos; `upload_max_filesize`, `post_max_size` y la regla de subida temporal de Livewire (12 MB por defecto) deben admitir el máximo de video; tiempo de subida en conexiones lentas.
+- **Datos personales (Ley 1581):** teléfono, WhatsApp, correo y redes de un asesor solo aparecen en el sitio público si `is_public` es verdadero, y para marcarlo hay que confirmar la casilla "El asesor autorizó publicar sus datos de contacto" (queda la fecha en `public_authorized_at`).
+- **Permisos:** admin y editor crean y editan perfiles y los asignan a proyectos; el asesor solo consulta (Policy).
+- **Foto del asesor** con el mismo procesamiento de las fotos de E2b-1.
+- **Pantallas:** asesores (lista y formulario) y asignación de asesores en el proyecto.
+- **Pruebas:** permisos por rol; un asesor no público no muestra sus datos de contacto; no se marca público sin la casilla de autorización; asignación a proyectos.
+- **Riesgos:** cuando existan separaciones (E4a), borrar un asesor que tiene separaciones no puede dejarlas huérfanas: E4a decide entre impedir el borrado o anonimizar el perfil.
 
 ### E3 — Unidades, historial de estados y carga masiva
 
@@ -167,6 +186,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - `reservations`: `unit_id`, `user_id` (asesor), `client_name`, `client_document_type`, `client_document_number`, `client_phone`, `client_email`, `client_consent_at`, `agreed_price`, `amount_received`, `received_on` (date), `reserved_at`, `expires_at` (dateTime, UTC), `status` (`active`, `released`, `expired`, `converted`), `active_unit_id` `storedAs("IF(status = 'active', unit_id, NULL)")` con índice **único**, `timestamps()`.
   - `reservation_events` (historial de solo inserción): `reservation_id`, `unit_id`, `event`, `user_id` (nullable: NULL = el sistema), `occurred_at` (dateTime), `notes`. Triggers `BEFORE UPDATE` y `BEFORE DELETE … SIGNAL SQLSTATE '45000'` con el ayudante de migración de E3 (el `down()` los elimina). Claves foráneas hacia el historial con `restrict`: las acciones en cascada no disparan triggers.
 - **Condiciones negociadas:** si un asesor negocia condiciones distintas de las fijas del proyecto, se registran en la separación (campos por definir al empezar E4a); el proyecto no cambia.
+- **Asesores con separaciones:** borrar un perfil de asesor (E2b-2) que tiene separaciones no puede dejarlas huérfanas. Al empezar E4a se decide entre impedir el borrado o anonimizar el perfil.
 - **Fecha límite:** `expires_at` = final del día (23:59:59 en hora de Bogotá) del día `reserved_at + reservation_days`, guardado en UTC.
 - **Separar** (una acción y una transacción corta, sin correos dentro):
   1. `SET SESSION innodb_lock_wait_timeout = 3` (producción tiene 50 s; red de seguridad).
@@ -208,6 +228,8 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 - Solo proyectos publicados; uno sin publicar da 404.
 - Índices compuestos para los filtros y carga anticipada (sin N+1).
 - **Pruebas:** cada filtro; sin publicar no aparece y da 404; una unidad con separación vencida (sin cron) aparece disponible; vendidas y bloqueadas no muestran precio ni cuentan como disponibles; los textos escapan HTML; número de consultas del catálogo acotado.
+- **Mapa y video por enlace solo tras un clic:** la ficha no pide nada a OpenStreetMap, YouTube ni Vimeo hasta que el visitante hace clic ("Ver mapa", "Reproducir"). Cabecera `Referrer-Policy: strict-origin-when-cross-origin`.
+- **Pruebas** (además): la ficha inicial no contiene peticiones a teselas ni a reproductores externos.
 - **Riesgos:** las teselas de OpenStreetMap exigen atribución y uso moderado; el mapa y los videos por enlace envían la IP del visitante a terceros: se menciona en la política.
 
 ### E5b — Simulador, WhatsApp, ajustes del sitio, SEO y política
@@ -250,7 +272,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - Descripción tal cual; la financiación no se adivina del texto: el reporte lista qué proyectos deben completarla antes de publicar.
   - **Portada:** se acepta una ruta en texto simple o un arreglo JSON de rutas (se toma la primera). **Fotos:** arreglo JSON de rutas. Las rutas repetidas entre portada y fotos se importan una vez.
   - **Videos `.mp4`:** se copian (decisión del dueño). El reporte lista cada uno con su peso y marca los que superan el máximo; esos **no** se importan hasta que el dueño del producto los comprima y los deje en la carpeta de reemplazo, y la siguiente ejecución los toma. Si un proyecto tenía varios videos, se importa el primero y los demás van al reporte. Portada del video: la del proyecto.
-  - Fotos con el mismo procesamiento de E2b. Un archivo que falta no detiene la importación: va al reporte.
+  - Fotos con el mismo procesamiento de E2b-1. Un archivo que falta no detiene la importación: va al reporte.
 - **Asesores:** perfiles públicos con foto, redes y visibilidad. No se crean cuentas ni se envían invitaciones; el admin invita después a quien registre separaciones y vincula el perfil.
 - **Redirecciones:** `/proyectos/{id}` con `id` numérico → 301 a `/proyectos/{slug}` del proyecto con ese `legacy_id`; si no existe o no está publicado, 404. Activas desde este entregable.
 - **Pruebas:** contra una base falsa `inmobiliaria_legacy_test` con esquema y datos **inventados** (`tests/Fixtures/legacy/*.sql`, cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`):
@@ -284,7 +306,9 @@ Ya se sabe: el cron corre cada minuto y el PHP de consola es `/opt/alt/php83/usr
 1. ¿Hay Terminal en cPanel? ¿Y "Git Version Control"?
 2. ¿`proc_open`, `exec` o `symlink` están en `disable_functions`? Revisar en el PHP de consola y en el PHP web.
 3. Extensiones en **los dos** PHP (`/opt/alt/php83/usr/bin/php -m` y el PHP 8.3 web de MultiPHP): `pdo_mysql`, `mbstring`, `gd`, `fileinfo`, `openssl`, `tokenizer`, `xml`, `dom`, `ctype`, `curl`, `zip`.
-4. `upload_max_filesize` y `post_max_size` (al menos el máximo de video, 50 MB), cuota de disco y transferencia mensual.
+4. `upload_max_filesize` y `post_max_size` (al menos el máximo de video, 50 MB), `max_input_time` y `max_execution_time` (una subida lenta), `memory_limit` (procesar una foto de 40 megapíxeles), el límite del servidor web para el cuerpo de la petición, cuota de disco y transferencia mensual.
+   - Extensión `exif` en el PHP web (para enderezar las fotos del celular) y `gd` con WebP.
+   - ¿`FollowSymLinks` (o `SymLinksIfOwnerMatch`) permitido? Lo necesita el enlace `public/storage`; si no, los medios van a `public/media`.
 5. ¿Se puede crear un subdominio con la raíz del documento fuera de `public_html`? ¿Está disponible "Privacidad de directorios"?
 6. Copias de seguridad que ofrece el hosting: frecuencia y retención.
 7. Cuenta de correo y SMTP para el remitente del sitio.

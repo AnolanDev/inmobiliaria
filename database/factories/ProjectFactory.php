@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\Zone;
 use App\Models\Municipality;
 use App\Models\Project;
+use App\Models\ProjectMedia;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -16,7 +17,8 @@ use Illuminate\Support\Str;
 class ProjectFactory extends Factory
 {
     /**
-     * A complete draft: ready to be published.
+     * A draft with location, zone and financing. Add withCover() to make it
+     * ready to be published.
      *
      * @return array<string, mixed>
      */
@@ -40,9 +42,20 @@ class ProjectFactory extends Factory
         ];
     }
 
+    /**
+     * Published projects always have a cover photo.
+     */
     public function published(): static
     {
-        return $this->state(fn (array $attributes) => ['published_at' => now()]);
+        return $this->withCover()->state(fn (array $attributes) => ['published_at' => now()]);
+    }
+
+    /**
+     * With a cover photo row (no real file behind it).
+     */
+    public function withCover(): static
+    {
+        return $this->has(ProjectMedia::factory()->cover(), 'photos');
     }
 
     /**

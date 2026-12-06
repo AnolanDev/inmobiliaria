@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Municipality;
+use App\Models\Project;
+use App\Models\ProjectMedia;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -59,7 +61,31 @@ it('rejects invalid rows', function (array $overrides) {
     'published without down payment percent' => [['down_payment_percent' => null]],
     'published without down payment installments' => [['down_payment_installments' => null]],
     'published without balance installments' => [['balance_installments' => null]],
+    'unknown video source' => [['video_source' => 'tiktok']],
+    'video link without id' => [['video_source' => 'link', 'video_provider' => 'youtube']],
+    'video link of an unknown provider' => [['video_source' => 'link', 'video_provider' => 'tiktok', 'video_external_id' => 'x8abc']],
+    'uploaded video without file' => [['video_source' => 'upload']],
+    'latitude without longitude' => [['latitude' => 6.25]],
+    'longitude without latitude' => [['longitude' => -75.56]],
+    'latitude out of range' => [['latitude' => 90.5, 'longitude' => -75.56]],
+    'longitude out of range' => [['latitude' => 6.25, 'longitude' => 180.5]],
 ]);
+
+it('accepts a video link, an uploaded video and a point on the map', function () {
+    insertProjectRow(['video_source' => 'link', 'video_provider' => 'vimeo', 'video_external_id' => '123456789/abcdef12']);
+    insertProjectRow(['video_source' => 'upload', 'video_path' => 'projects/1/video/recorrido.mp4', 'latitude' => -4.2, 'longitude' => -69.94]);
+
+    expect(DB::table('projects')->count())->toBe(2);
+});
+
+it('allows a single cover photo per project', function () {
+    $project = Project::factory()->create();
+    ProjectMedia::factory()->for($project)->cover()->create();
+    ProjectMedia::factory()->for($project)->create();
+
+    expect(fn () => ProjectMedia::factory()->for($project)->cover()->create())->toThrow(QueryException::class)
+        ->and(ProjectMedia::factory()->cover()->create()->is_cover)->toBeTrue();
+});
 
 it('rejects a repeated slug', function () {
     insertProjectRow(['slug' => 'mismo-slug']);

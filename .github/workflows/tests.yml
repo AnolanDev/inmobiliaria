@@ -68,7 +68,8 @@ jobs:
         with:
           # Same version as production.
           php-version: '8.3'
-          extensions: pdo_mysql
+          # gd (with WebP), exif and fileinfo: photo processing and type checks.
+          extensions: pdo_mysql, gd, exif, fileinfo
           tools: composer:v2
           coverage: none
 

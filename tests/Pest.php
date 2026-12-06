@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /*
@@ -45,7 +46,27 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * An invented image of the given size, drawn with GD (plain colors, no
+ * metadata). $format: jpeg, png, webp or gif.
+ */
+function fakePhoto(string $name, int $width = 800, int $height = 600, string $format = 'jpeg'): UploadedFile
 {
-    // ..
+    return UploadedFile::fake()->createWithContent($name, fakeImageBytes($width, $height, $format));
+}
+
+function fakeImageBytes(int $width, int $height, string $format = 'jpeg'): string
+{
+    $image = imagecreatetruecolor($width, $height);
+    imagefilledrectangle($image, 0, 0, intdiv($width, 2), $height, (int) imagecolorallocate($image, 34, 139, 34));
+
+    ob_start();
+    match ($format) {
+        'jpeg' => imagejpeg($image),
+        'png' => imagepng($image),
+        'webp' => imagewebp($image),
+        'gif' => imagegif($image),
+    };
+
+    return (string) ob_get_clean();
 }

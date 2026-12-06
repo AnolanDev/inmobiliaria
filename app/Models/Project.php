@@ -2,14 +2,20 @@
 
 namespace App\Models;
 
+use App\Enums\VideoSource;
 use App\Enums\Zone;
+use App\Support\VideoLink;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -26,11 +32,21 @@ use Illuminate\Support\Str;
  * @property int|null $down_payment_installments monthly; 1 = a single payment
  * @property int|null $balance_installments monthly, start after the down payment
  * @property int $reservation_days how long a reservation holds a unit (internal rule)
+ * @property VideoSource $video_source
+ * @property string|null $video_provider youtube or vimeo, for a link
+ * @property string|null $video_external_id the video's id at its provider
+ * @property string|null $video_path uploaded .mp4 on the media disk
+ * @property string|null $video_poster_path null: the cover photo
+ * @property string|null $legacy_video_path
+ * @property float|null $latitude
+ * @property float|null $longitude
  * @property Carbon|null $published_at
  * @property int|null $legacy_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Municipality|null $municipality
+ * @property-read Collection<int, ProjectMedia> $photos
+ * @property-read ProjectMedia|null $cover
  */
 class Project extends Model
 {
@@ -44,6 +60,7 @@ class Project extends Model
      */
     protected $attributes = [
         'reservation_days' => self::DEFAULT_RESERVATION_DAYS,
+        'video_source' => 'none',
     ];
 
     /**
@@ -60,6 +77,9 @@ class Project extends Model
             'reservation_days' => 'integer',
             'published_at' => 'datetime',
             'legacy_id' => 'integer',
+            'video_source' => VideoSource::class,
+            'latitude' => 'float',
+            'longitude' => 'float',
         ];
     }
 
@@ -71,6 +91,60 @@ class Project extends Model
         return $this->belongsTo(Municipality::class);
     }
 
+    /**
+     * Photos in gallery order.
+     *
+     * @return HasMany<ProjectMedia, $this>
+     */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ProjectMedia::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasOne<ProjectMedia, $this>
+     */
+    public function cover(): HasOne
+    {
+        return $this->hasOne(ProjectMedia::class)->where('is_cover', true);
+    }
+
+    /**
+     * The YouTube/Vimeo video, when the video is a link.
+     */
+    public function videoLink(): ?VideoLink
+    {
+        if ($this->video_source !== VideoSource::Link || $this->video_provider === null || $this->video_external_id === null) {
+            return null;
+        }
+
+        return new VideoLink($this->video_provider, $this->video_external_id);
+    }
+
+    public function videoUrl(): ?string
+    {
+        return $this->video_source === VideoSource::Upload && $this->video_path !== null
+            ? Storage::disk(config()->string('media.disk'))->url($this->video_path)
+            : null;
+    }
+
+    /**
+     * The video's own poster or, without one, the cover photo.
+     */
+    public function videoPosterUrl(): ?string
+    {
+        if ($this->video_poster_path !== null) {
+            return Storage::disk(config()->string('media.disk'))->url($this->video_poster_path);
+        }
+
+        return $this->cover?->webUrl();
+    }
+
+    public function hasMapLocation(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
+    }
+
     public function isPublished(): bool
     {
         return $this->published_at !== null;
@@ -79,7 +153,8 @@ class Project extends Model
     /**
      * What a project still lacks before it can be published (empty when it
      * is complete). Kept in step with the projects_published_is_complete
-     * CHECK constraint.
+     * CHECK constraint, except the cover photo: photos live in another
+     * table, so that rule is enforced by the application only.
      *
      * @return list<string> translated field names
      */
@@ -94,11 +169,17 @@ class Project extends Model
             'balance_installments' => __('Number of balance installments'),
         ];
 
-        return array_values(array_filter(
+        $missing = array_values(array_filter(
             $required,
             fn (string $field): bool => $this->getAttribute($field) === null,
             ARRAY_FILTER_USE_KEY,
         ));
+
+        if (! $this->cover()->exists()) {
+            $missing[] = __('Cover photo');
+        }
+
+        return $missing;
     }
 
     /**

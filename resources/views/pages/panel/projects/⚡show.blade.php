@@ -7,6 +7,7 @@ use App\Support\Format;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /*
@@ -43,6 +44,16 @@ new class extends Component {
 
         $unpublishProject->handle($this->project);
         Flux::toast(variant: 'success', text: __('Project unpublished.'));
+    }
+
+    /**
+     * Photos changed in the gallery: re-render, so the list of what is
+     * missing before publishing stays current.
+     */
+    #[On('project-media-changed')]
+    public function refreshMedia(): void
+    {
+        $this->project->unsetRelation('cover');
     }
 
     public function render(): View
@@ -180,4 +191,16 @@ new class extends Component {
             <flux:text>{{ __('No description yet.') }}</flux:text>
         @endif
     </div>
+
+    <flux:separator />
+
+    <livewire:projects.gallery :$project />
+
+    <flux:separator />
+
+    <livewire:projects.video :$project />
+
+    <flux:separator />
+
+    <livewire:projects.map-location :$project />
 </section>

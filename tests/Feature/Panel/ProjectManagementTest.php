@@ -164,6 +164,7 @@ describe('creating and editing', function () {
                 __('Down payment (%)'),
                 __('Number of down payment installments'),
                 __('Number of balance installments'),
+                __('Cover photo'),
             ]);
     });
 
@@ -499,7 +500,7 @@ describe('location', function () {
 
 describe('publishing', function () {
     it('publishes a complete draft', function (string $role) {
-        $project = Project::factory()->create();
+        $project = Project::factory()->withCover()->create();
 
         projectPage(User::factory()->{$role}()->create(), $project)->call('publish');
 
@@ -508,7 +509,7 @@ describe('publishing', function () {
     })->with(['admin', 'editor']);
 
     it('does not publish without location, zone or financing', function (string $field) {
-        $project = Project::factory()->create([$field => null]);
+        $project = Project::factory()->withCover()->create([$field => null]);
 
         projectPage(User::factory()->editor()->create(), $project)->call('publish');
 
@@ -522,6 +523,15 @@ describe('publishing', function () {
         'balance_installments',
     ]);
 
+    it('does not publish without a cover photo', function () {
+        $project = Project::factory()->create();
+
+        projectPage(User::factory()->editor()->create(), $project)->call('publish');
+
+        expect($project->fresh()?->isPublished())->toBeFalse()
+            ->and($project->missingForPublication())->toBe([__('Cover photo')]);
+    });
+
     it('tells what is missing before publishing', function () {
         $project = Project::factory()->incomplete()->create();
 
@@ -529,7 +539,8 @@ describe('publishing', function () {
             ->get(route('projects.show', $project))
             ->assertSee(__('Not ready to publish'))
             ->assertSee(__('Municipality'))
-            ->assertSee(__('Number of balance installments'));
+            ->assertSee(__('Number of balance installments'))
+            ->assertSee(__('Cover photo'));
     });
 
     it('unpublishes without deleting the project', function () {
