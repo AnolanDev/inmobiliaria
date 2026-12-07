@@ -28,6 +28,9 @@ new class extends Component {
     #[Url(as: 'estado', except: '')]
     public string $status = '';
 
+    /** The status filter for available units with a current reservation. */
+    public const RESERVED = 'reserved';
+
     #[Url(as: 'tipo', except: '')]
     public string $type = '';
 
@@ -55,9 +58,13 @@ new class extends Component {
         $search = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($this->search));
 
         return $this->project->units()
+            // "Reserved" is not stored: an available unit with a current reservation.
+            ->when($this->status === self::RESERVED, fn ($query) => $query->where('status', UnitStatus::Available)->whereHas('currentReservation'))
+            ->when($status === UnitStatus::Available, fn ($query) => $query->whereDoesntHave('currentReservation'))
             ->when($status !== null, fn ($query) => $query->where('status', $status))
             ->when($type !== null, fn ($query) => $query->where('type', $type))
             ->when($search !== '', fn ($query) => $query->where('code', 'like', '%'.$search.'%'))
+            ->with('currentReservation')
             ->orderBy('code')
             ->paginate(50);
     }
@@ -73,20 +80,12 @@ new class extends Component {
     }
 
     /**
-     * @return array<string, int> status value => units
+     * @return array{available: int, reserved: int, blocked: int, sold: int}
      */
     #[Computed]
     public function counts(): array
     {
-        /** @var array<string, int> $counts */
-        $counts = $this->project->units()
-            ->selectRaw('status, COUNT(*) AS total')
-            ->groupBy('status')
-            ->pluck('total', 'status')
-            ->map(fn (mixed $total): int => (int) $total)
-            ->all();
-
-        return $counts;
+        return $this->project->unitCounts();
     }
 
     public function render(): View
@@ -109,11 +108,7 @@ new class extends Component {
             </flux:breadcrumbs>
             <flux:heading size="xl" level="1">{{ __('Units') }}</flux:heading>
             <flux:subheading data-test="unit-counts">
-                {{ __(':available available · :blocked blocked · :sold sold', [
-                    'available' => $this->counts[UnitStatus::Available->value] ?? 0,
-                    'blocked' => $this->counts[UnitStatus::Blocked->value] ?? 0,
-                    'sold' => $this->counts[UnitStatus::Sold->value] ?? 0,
-                ]) }}
+                {{ __(':available available · :reserved reserved · :blocked blocked · :sold sold', $this->counts) }}
             </flux:subheading>
         </div>
 
@@ -138,6 +133,9 @@ new class extends Component {
             <flux:select.option value="">{{ __('All statuses') }}</flux:select.option>
             @foreach (UnitStatus::options() as $value => $label)
                 <flux:select.option :value="$value" wire:key="status-{{ $value }}">{{ $label }}</flux:select.option>
+                @if ($value === UnitStatus::Available->value)
+                    <flux:select.option :value="$this::RESERVED" wire:key="status-reserved">{{ __('Reserved') }}</flux:select.option>
+                @endif
             @endforeach
         </flux:select>
 
@@ -175,7 +173,12 @@ new class extends Component {
                     </flux:table.cell>
                     <flux:table.cell align="end">{{ Format::money($unit->price) }}</flux:table.cell>
                     <flux:table.cell>
-                        <flux:badge size="sm" :color="$unit->status->color()">{{ $unit->status->label() }}</flux:badge>
+                        {{-- A reserved unit is stored as available: it shows only "Reserved", as the summary counts it. --}}
+                        @if ($unit->currentReservation !== null)
+                            <flux:badge size="sm" color="sky" data-test="unit-reserved-{{ $unit->id }}">{{ __('Reserved') }}</flux:badge>
+                        @else
+                            <flux:badge size="sm" :color="$unit->status->color()" data-test="unit-status-{{ $unit->id }}">{{ $unit->status->label() }}</flux:badge>
+                        @endif
                     </flux:table.cell>
                 </flux:table.row>
             @empty

@@ -70,6 +70,10 @@ new #[Title('Advisors')] class extends Component {
         @endcan
     </div>
 
+    @error('advisor')
+        <flux:callout variant="danger" icon="exclamation-triangle" :heading="$message" data-test="advisor-error" />
+    @enderror
+
     <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" :placeholder="__('Search by name')" class="max-w-sm" />
 
     <flux:table :paginate="$this->advisors">

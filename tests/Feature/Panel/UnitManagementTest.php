@@ -4,6 +4,7 @@ use App\Actions\Units\LockUnit;
 use App\Enums\UnitStatus;
 use App\Enums\UnitType;
 use App\Models\Project;
+use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\UnitCorrection;
 use App\Models\UnitEvent;
@@ -694,5 +695,107 @@ describe('payment plan', function () {
 
         unitPage($admin, $unit->fresh() ?? $unit)
             ->assertSee(Format::money(InstallmentPlan::for(200_000_000, 5_000_000, 30, 6, 48)->balance));
+    });
+});
+
+describe('units with a current reservation', function () {
+    it('cannot be blocked or sold directly, and the page offers neither', function (string $target) {
+        $reservation = Reservation::factory()->create();
+        $unit = $reservation->unit;
+
+        unitPage(User::factory()->admin()->create(), $unit)
+            ->assertDontSeeHtml('data-test="block-unit-button"')
+            ->assertDontSeeHtml('data-test="sell-unit-button"')
+            ->set('targetStatus', $target)
+            ->set('note', 'Intento')
+            ->call('changeStatus')
+            ->assertHasErrors(['unit']);
+
+        expect($unit->fresh()?->status)->toBe(UnitStatus::Available)
+            ->and($unit->events()->count())->toBe(0);
+    })->with(['blocked', 'sold']);
+
+    it('can be blocked or sold directly once the reservation is past its deadline', function (string $target) {
+        $unit = Reservation::factory()->pastDeadline()->create()->unit;
+
+        unitPage(User::factory()->admin()->create(), $unit)
+            ->set('targetStatus', $target)
+            ->set('note', 'Cambio después del vencimiento')
+            ->call('changeStatus')
+            ->assertHasNoErrors();
+
+        expect($unit->fresh()?->status->value)->toBe($target);
+    })->with(['blocked', 'sold']);
+
+    it('count as reserved, not available, in the project and the unit list, which can filter them', function () {
+        $project = Project::factory()->create();
+        $free = Unit::factory()->for($project)->create(['code' => 'L-01']);
+        $reserved = Unit::factory()->for($project)->create(['code' => 'L-02']);
+        $stale = Unit::factory()->for($project)->create(['code' => 'L-03']);
+        Unit::factory()->for($project)->blocked()->create(['code' => 'L-04']);
+        Reservation::factory()->create(['unit_id' => $reserved->id]);
+        Reservation::factory()->pastDeadline()->create(['unit_id' => $stale->id]);
+        $admin = User::factory()->admin()->create();
+        $summary = '2 disponibles · 1 separadas · 1 bloqueadas · 0 vendidas';
+
+        expect($project->unitCounts())->toBe(['available' => 2, 'reserved' => 1, 'blocked' => 1, 'sold' => 0]);
+
+        Livewire::actingAs($admin)->test('pages::panel.projects.show', ['project' => $project])->assertSee($summary);
+
+        $list = Livewire::actingAs($admin)->test('pages::panel.units.index', ['project' => $project])->assertSee($summary);
+
+        expect($list->set('status', 'reserved')->instance()->units->pluck('code')->all())->toBe(['L-02'])
+            ->and($list->set('status', 'available')->instance()->units->pluck('code')->all())->toBe(['L-01', 'L-03']);
+    });
+
+    it('show every role that they are reserved and until when, never the client', function (string $role) {
+        $reservation = Reservation::factory()->create(['client_name' => 'Cliente Reservado Inventado']);
+        $unit = $reservation->unit;
+
+        unitPage(User::factory()->{$role}()->create(), $unit)
+            ->assertSee(__('Reserved until :date', ['date' => Format::date($reservation->expires_at)]))
+            ->assertDontSeeHtml('data-test="unit-status"')
+            ->assertDontSee('Cliente Reservado Inventado');
+
+        Livewire::actingAs(User::factory()->{$role}()->create())->test('pages::panel.units.index', ['project' => $unit->project])
+            ->assertSeeHtml('data-test="unit-reserved-'.$unit->id.'"')
+            ->assertDontSeeHtml('data-test="unit-status-'.$unit->id.'"')
+            ->assertDontSee('Cliente Reservado Inventado');
+    })->with(['admin', 'editor', 'advisor']);
+
+    it('are left out when the new reference value is applied', function () {
+        $project = projectWithReference(300_000);
+        $free = Unit::factory()->for($project)->create(['code' => 'A-01', 'area_m2' => '100.00', 'price_per_m2' => 300_000]);
+        $reserved = Unit::factory()->for($project)->create(['code' => 'A-02', 'area_m2' => '100.00', 'price_per_m2' => 300_000]);
+        $stale = Unit::factory()->for($project)->create(['code' => 'A-03', 'area_m2' => '100.00', 'price_per_m2' => 300_000]);
+        Reservation::factory()->create(['unit_id' => $reserved->id]);
+        Reservation::factory()->pastDeadline()->create(['unit_id' => $stale->id]);
+        $project->forceFill(['reference_price_per_m2' => 350_000])->save();
+
+        Livewire::actingAs(User::factory()->admin()->create())->test('pages::panel.projects.show', ['project' => $project])
+            ->call('previewReferencePrice')
+            ->assertSet('referencePricePreview.count', 2)
+            ->call('applyReferencePrice');
+
+        expect($free->fresh()?->price)->toBe(35_000_000)
+            ->and($stale->fresh()?->price)->toBe(35_000_000)
+            ->and($reserved->fresh()?->price)->toBe(30_000_000)
+            ->and($reserved->priceChanges()->count())->toBe(0);
+    });
+
+    // The race itself (a reservation committed while the action waits for the units' locks) is
+    // covered by its plain read after the locks; a single connection cannot reproduce it.
+    it('are left out by the action itself, not only by the preview', function () {
+        $project = projectWithReference(300_000);
+        $unit = Unit::factory()->for($project)->create(['area_m2' => '100.00', 'price_per_m2' => 300_000]);
+        $project->forceFill(['reference_price_per_m2' => 350_000])->save();
+        $page = Livewire::actingAs(User::factory()->admin()->create())->test('pages::panel.projects.show', ['project' => $project])
+            ->call('previewReferencePrice')
+            ->assertSet('referencePricePreview.count', 1);
+
+        Reservation::factory()->create(['unit_id' => $unit->id]);
+        $page->call('applyReferencePrice');
+
+        expect($unit->fresh()?->price)->toBe(30_000_000);
     });
 });

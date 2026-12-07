@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UnitStatus;
 use App\Enums\VideoSource;
 use App\Enums\Zone;
 use App\Support\InstallmentPlan;
@@ -120,6 +121,28 @@ class Project extends Model
     public function units(): HasMany
     {
         return $this->hasMany(Unit::class);
+    }
+
+    /**
+     * Units by status as people read them: an available unit with a current
+     * reservation counts as reserved, not as available.
+     *
+     * @return array{available: int, reserved: int, blocked: int, sold: int}
+     */
+    public function unitCounts(): array
+    {
+        $stored = $this->units()
+            ->selectRaw('status, COUNT(*) AS total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+        $reserved = $this->units()->where('status', UnitStatus::Available)->whereHas('currentReservation')->count();
+
+        return [
+            'available' => (int) ($stored[UnitStatus::Available->value] ?? 0) - $reserved,
+            'reserved' => $reserved,
+            'blocked' => (int) ($stored[UnitStatus::Blocked->value] ?? 0),
+            'sold' => (int) ($stored[UnitStatus::Sold->value] ?? 0),
+        ];
     }
 
     /**

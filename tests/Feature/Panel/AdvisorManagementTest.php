@@ -2,9 +2,12 @@
 
 use App\Models\Advisor;
 use App\Models\Project;
+use App\Models\Reservation;
 use App\Models\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -293,4 +296,68 @@ it('deletes a profile with its photo and project assignments', function () {
     expect($advisor->fresh())->toBeNull()
         ->and($project->advisors()->count())->toBe(0)
         ->and(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+describe('advisors with reservations', function () {
+    it('cannot be deleted, and the page suggests making the profile private', function (string $state) {
+        $account = User::factory()->advisor()->create();
+        $advisor = Advisor::factory()->create(['user_id' => $account->id]);
+        Reservation::factory()->{$state}()->create(['user_id' => $account->id]);
+
+        advisorsList(User::factory()->admin()->create())
+            ->call('delete', $advisor->id)
+            ->assertHasErrors(['advisor'])
+            ->assertSee(__('This advisor has registered reservations and cannot be deleted. You can make the profile private to take it off the site.'));
+
+        expect($advisor->fresh())->not->toBeNull();
+    })->with(['released', 'pastDeadline']);
+
+    it('can be deleted when their account has no reservations', function () {
+        $account = User::factory()->advisor()->create();
+        $advisor = Advisor::factory()->create(['user_id' => $account->id]);
+        Reservation::factory()->create();
+
+        advisorsList(User::factory()->admin()->create())->call('delete', $advisor->id)->assertHasNoErrors();
+
+        expect($advisor->fresh())->toBeNull();
+    });
+
+    it('cannot have their account unlinked or changed, but can be edited and made private', function () {
+        $account = User::factory()->advisor()->create();
+        $advisor = Advisor::factory()->create(['user_id' => $account->id, 'name' => 'Asesor Inventado']);
+        Reservation::factory()->create(['user_id' => $account->id]);
+        $admin = User::factory()->admin()->create();
+
+        advisorForm($admin, $advisor)->set('user_id', '')->call('save')->assertHasErrors(['user_id']);
+        advisorForm($admin, $advisor)->set('user_id', (string) User::factory()->advisor()->create()->id)->call('save')->assertHasErrors(['user_id']);
+        advisorForm($admin, $advisor)->set('name', 'Asesor Renombrado')->set('is_public', false)->call('save')->assertHasNoErrors();
+
+        expect($advisor->fresh()?->user_id)->toBe($account->id)
+            ->and($advisor->fresh()?->name)->toBe('Asesor Renombrado');
+    });
+
+    // A reservation registered meanwhile checks its foreign key against the
+    // account's row, so it cannot slip in between the lock and the delete.
+    it('are looked up with the account locked when the profile is deleted or unlinked', function (string $change) {
+        $account = User::factory()->advisor()->create();
+        $advisor = Advisor::factory()->create(['user_id' => $account->id]);
+        $admin = User::factory()->admin()->create();
+        $queries = [];
+
+        DB::listen(function (QueryExecuted $query) use (&$queries): void {
+            if (preg_match('/from `(users|reservations)`/', $query->sql, $table) === 1) {
+                $queries[] = $table[1].(str_contains($query->sql, 'for update') ? ':lock' : ':read');
+            }
+        });
+
+        $change === 'delete'
+            ? advisorsList($admin)->call('delete', $advisor->id)->assertHasNoErrors()
+            : advisorForm($admin, $advisor)->set('user_id', '')->call('save')->assertHasNoErrors();
+
+        $lock = array_search('users:lock', $queries, true);
+        $lastRead = array_search('reservations:read', array_reverse($queries, true), true);
+
+        expect($lock)->not->toBeFalse()
+            ->and($lastRead)->toBeGreaterThan($lock);
+    })->with(['delete', 'unlink']);
 });

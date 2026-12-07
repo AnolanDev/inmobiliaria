@@ -3,7 +3,6 @@
 use App\Actions\Projects\PublishProject;
 use App\Actions\Projects\UnpublishProject;
 use App\Actions\Units\ApplyReferencePriceToUnits;
-use App\Enums\UnitStatus;
 use App\Models\Project;
 use App\Support\Format;
 use Flux\Flux;
@@ -102,20 +101,12 @@ new class extends Component {
     }
 
     /**
-     * @return array<string, int> status value => units
+     * @return array{available: int, reserved: int, blocked: int, sold: int}
      */
     #[Computed]
     public function unitCounts(): array
     {
-        /** @var array<string, int> $counts */
-        $counts = $this->project->units()
-            ->selectRaw('status, COUNT(*) AS total')
-            ->groupBy('status')
-            ->pluck('total', 'status')
-            ->map(fn (mixed $total): int => (int) $total)
-            ->all();
-
-        return $counts;
+        return $this->project->unitCounts();
     }
 
     /**
@@ -307,11 +298,7 @@ new class extends Component {
         <div>
             <flux:heading size="lg">{{ __('Units') }}</flux:heading>
             <flux:text class="mt-1">
-                {{ __(':available available · :blocked blocked · :sold sold', [
-                    'available' => $this->unitCounts[UnitStatus::Available->value] ?? 0,
-                    'blocked' => $this->unitCounts[UnitStatus::Blocked->value] ?? 0,
-                    'sold' => $this->unitCounts[UnitStatus::Sold->value] ?? 0,
-                ]) }}
+                {{ __(':available available · :reserved reserved · :blocked blocked · :sold sold', $this->unitCounts) }}
             </flux:text>
         </div>
         <flux:button icon="squares-2x2" :href="route('units.index', $project)" wire:navigate data-test="project-units-button">{{ __('See units') }}</flux:button>

@@ -224,7 +224,13 @@ new class extends Component {
                 <flux:breadcrumbs.item>{{ $unit->code }}</flux:breadcrumbs.item>
             </flux:breadcrumbs>
             <flux:heading size="xl" level="1">{{ __('Unit :code', ['code' => $unit->code]) }}</flux:heading>
-            <flux:badge size="sm" :color="$unit->status->color()" data-test="unit-status">{{ $unit->status->label() }}</flux:badge>
+            @php($currentReservation = $unit->currentReservation)
+            @if ($currentReservation !== null)
+                {{-- In place of "Available" (how it is stored). Every role sees that the unit is reserved and until when; never the client's data. --}}
+                <flux:badge size="sm" color="sky" data-test="unit-reserved">{{ __('Reserved until :date', ['date' => Format::date($currentReservation->expires_at)]) }}</flux:badge>
+            @else
+                <flux:badge size="sm" :color="$unit->status->color()" data-test="unit-status">{{ $unit->status->label() }}</flux:badge>
+            @endif
         </div>
 
         <div class="flex flex-wrap gap-2">
@@ -232,7 +238,7 @@ new class extends Component {
                 <flux:button icon="pencil-square" :href="route('units.edit', $unit)" wire:navigate data-test="edit-unit-button">{{ __('Edit') }}</flux:button>
             @endcan
             @can('changeStatus', $unit)
-                @if ($unit->status === UnitStatus::Available)
+                @if ($unit->status === UnitStatus::Available && $currentReservation === null)
                     <flux:button icon="lock-closed" wire:click="startStatusChange('blocked')" data-test="block-unit-button">{{ __('Block') }}</flux:button>
                     <flux:button icon="check-badge" wire:click="startStatusChange('sold')" data-test="sell-unit-button">{{ __('Mark as sold') }}</flux:button>
                 @elseif ($unit->status === UnitStatus::Blocked)

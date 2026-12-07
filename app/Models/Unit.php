@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -18,6 +19,9 @@ use Illuminate\Support\Carbon;
  * mistake is blocked with a note. The price is always area × value per m²,
  * rounded to the thousand (App\Support\UnitPrice and a CHECK). Every change
  * of status, price or identity is written to its append-only history.
+ *
+ * "Reserved" is not a stored status: it comes from the current reservations
+ * (Reservation::current()).
  *
  * Not mass assignable: the actions in App\Actions\Units set every attribute.
  *
@@ -37,6 +41,8 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, UnitEvent> $events
  * @property-read Collection<int, UnitPriceChange> $priceChanges
  * @property-read Collection<int, UnitCorrection> $corrections
+ * @property-read Collection<int, Reservation> $reservations
+ * @property-read Reservation|null $currentReservation
  */
 class Unit extends Model
 {
@@ -96,6 +102,34 @@ class Unit extends Model
     public function corrections(): HasMany
     {
         return $this->hasMany(UnitCorrection::class);
+    }
+
+    /**
+     * @return HasMany<Reservation, $this>
+     */
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class);
+    }
+
+    /**
+     * The reservation holding the unit now, if any (at most one: the unique
+     * index on reservations.active_unit_id).
+     *
+     * @return HasOne<Reservation, $this>
+     */
+    public function currentReservation(): HasOne
+    {
+        return $this->hasOne(Reservation::class)->current();
+    }
+
+    /**
+     * Whether a current reservation holds the unit. "Reserved" is never
+     * stored: it is read from the reservations.
+     */
+    public function isReserved(): bool
+    {
+        return $this->currentReservation !== null;
     }
 
     public function areaHundredths(): int

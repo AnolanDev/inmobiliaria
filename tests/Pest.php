@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Http\UploadedFile;
+use Tests\ConcurrencyTestCase;
 use Tests\TestCase;
 
 /*
@@ -19,6 +20,9 @@ use Tests\TestCase;
 // connection; never use RefreshDatabase or DatabaseMigrations here.
 pest()->extend(TestCase::class)
     ->in('Feature');
+
+pest()->extend(ConcurrencyTestCase::class)
+    ->in('Concurrency');
 
 /*
 |--------------------------------------------------------------------------

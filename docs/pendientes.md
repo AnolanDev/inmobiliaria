@@ -1,6 +1,5 @@
 # Pendientes
 
-- **Doble separación simultánea (Fase 1):** la prueba necesita dos conexiones reales y no funciona dentro de `DatabaseTransactions`. Resolverla en la Fase 1.
 - **Producción sin SSH:** definir cómo ejecutar las migraciones (con el usuario dueño) y `php artisan users:create` antes del primer despliegue.
 - **Copias de seguridad (antes de producción):** definir copias de seguridad automáticas de la base de datos en cPanel (frecuencia, retención y dónde se guardan) y probar una restauración completa antes de salir a producción. Si hay triggers, revisar su `DEFINER` al restaurar: apunta al usuario dueño de la cuenta original.
 - **Dependabot:** antes de producción, configurar `.github/dependabot.yml` para actualizaciones de versión. El kit traía uno solo para GitHub Actions; se retiró en E0 para configurarlo completo en su momento.

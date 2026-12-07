@@ -4,6 +4,7 @@ namespace App\Actions\Units;
 
 use App\Enums\UnitStatus;
 use App\Models\Project;
+use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\UnitPriceChange;
 use App\Models\User;
@@ -19,7 +20,8 @@ use Illuminate\Validation\ValidationException;
  * available, without a custom value, and whose value differs from it. Each
  * new price goes to the price history.
  *
- * From E4a, units with a current reservation are left out as well.
+ * Units with a current reservation are left out as well: their reservation
+ * keeps its agreed price anyway, but their list price stays as it was.
  */
 class ApplyReferencePriceToUnits
 {
@@ -78,7 +80,18 @@ class ApplyReferencePriceToUnits
             }
 
             /** @var Collection<int, Unit> $units */
-            $units = $this->affected($locked->units(), $reference)->orderBy('id')->lockForUpdate()->get();
+            // Units first (locking read, without the reservations subquery:
+            // a plain read inside it would fix the snapshot before the locks
+            // are held), then their current reservations with a plain read.
+            // Every write to a unit's reservations locks the unit first, so
+            // that read sees the latest ones and takes no gap locks.
+            $units = $this->candidates($locked->units(), $reference)->orderBy('id')->lockForUpdate()->get();
+            $reserved = Reservation::query()
+                ->current()
+                ->whereIn('unit_id', $units->modelKeys())
+                ->pluck('unit_id')
+                ->all();
+            $units = $units->reject(fn (Unit $unit): bool => in_array($unit->id, $reserved, true))->values();
             // The reference is an internal rule: the note, seen by every role, does not carry it.
             $note = __('New general value per m² applied');
 
@@ -108,11 +121,21 @@ class ApplyReferencePriceToUnits
      */
     private function affected(HasMany $units, int $reference): HasMany
     {
+        return $this->candidates($units, $reference)->whereDoesntHave('currentReservation');
+    }
+
+    /**
+     * The units that follow the reference, before looking at reservations.
+     *
+     * @param  HasMany<Unit, Project>  $units
+     * @return HasMany<Unit, Project>
+     */
+    private function candidates(HasMany $units, int $reference): HasMany
+    {
         return $units
             ->where('status', UnitStatus::Available)
             ->where('price_per_m2_is_custom', false)
             ->where('price_per_m2', '<>', $reference);
-        // E4a: and without a current reservation.
     }
 
     /**
