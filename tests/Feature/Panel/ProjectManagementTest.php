@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Amenity;
 use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
@@ -45,6 +46,18 @@ function fillProjectForm(Testable $form, Municipality $municipality, array $over
     }
 
     return $form;
+}
+
+/**
+ * The project's amenities as saved: name and status, in the project's order.
+ *
+ * @return list<array{0: string, 1: string}>
+ */
+function projectFormSavedAmenities(Project $project): array
+{
+    return $project->amenities()->get()
+        ->map(fn (Amenity $amenity): array => [$amenity->name, (string) $amenity->pivot?->status->value])
+        ->all();
 }
 
 describe('access', function () {
@@ -593,5 +606,182 @@ describe('description', function () {
             ->assertOk()
             ->assertSee("<p>🌳 Lotes desde 1.000 m²<br>\n💧 Agua  y luz<br>\n🛣️ Vía pavimentada</p>", escape: false)
             ->assertDontSee('onerror', escape: false);
+    });
+});
+
+describe('amenities in the form', function () {
+    it('creates a project with its marked amenities, new ones in the catalog order', function (string $role) {
+        $pool = Amenity::factory()->create(['name' => 'Piscina de prueba', 'sort_order' => 901]);
+        $park = Amenity::factory()->create(['name' => 'Parque de prueba', 'sort_order' => 902]);
+        Amenity::factory()->create(['name' => 'Gimnasio de prueba', 'sort_order' => 903]);
+
+        fillProjectForm(projectForm(User::factory()->{$role}()->create()), Municipality::factory()->create())
+            ->set('amenityIds', [(string) $park->id, (string) $pool->id])
+            ->set("amenityStatuses.{$pool->id}", 'planned')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(projectFormSavedAmenities(Project::query()->sole()))->toBe([
+            ['Piscina de prueba', 'planned'],
+            ['Parque de prueba', 'ready'],
+        ]);
+    })->with(['admin', 'editor']);
+
+    it('edits them: the ones kept keep their order, a removed one goes, new ones follow in the catalog order', function () {
+        $pool = Amenity::factory()->create(['name' => 'Piscina de prueba', 'sort_order' => 901]);
+        $lake = Amenity::factory()->create(['name' => 'Lago de prueba', 'sort_order' => 902]);
+        $park = Amenity::factory()->create(['name' => 'Parque de prueba', 'sort_order' => 903]);
+        $sauna = Amenity::factory()->create(['name' => 'Sauna de prueba', 'sort_order' => 904]);
+        $gym = Amenity::factory()->create(['name' => 'Gimnasio de prueba', 'sort_order' => 905]);
+        $project = Project::factory()->create();
+        // The project's own order is the reverse of the catalog's.
+        $project->amenities()->attach([
+            $park->id => ['status' => 'ready', 'sort_order' => 1],
+            $sauna->id => ['status' => 'ready', 'sort_order' => 2],
+            $lake->id => ['status' => 'under_construction', 'sort_order' => 3],
+        ]);
+
+        projectForm(User::factory()->editor()->create(), $project)
+            ->assertSet('amenityIds', [(string) $park->id, (string) $sauna->id, (string) $lake->id])
+            ->assertSet("amenityStatuses.{$lake->id}", 'under_construction')
+            ->set('amenityIds', [(string) $gym->id, (string) $lake->id, (string) $park->id, (string) $pool->id])
+            ->set("amenityStatuses.{$lake->id}", 'ready')
+            ->set("amenityStatuses.{$gym->id}", 'planned')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(projectFormSavedAmenities($project))->toBe([
+            ['Parque de prueba', 'ready'],
+            ['Lago de prueba', 'ready'],
+            ['Piscina de prueba', 'ready'],
+            ['Gimnasio de prueba', 'planned'],
+        ]);
+    });
+
+    it('keeps an inactive amenity the project has marked, and does not offer other inactive ones', function () {
+        $kept = Amenity::factory()->create(['name' => 'Antigua de prueba']);
+        $retired = Amenity::factory()->inactive()->create(['name' => 'Retirada de prueba']);
+        $project = Project::factory()->create();
+        $project->amenities()->attach($kept, ['status' => 'ready', 'sort_order' => 1]);
+        $kept->forceFill(['is_active' => false])->save();
+
+        projectForm(User::factory()->editor()->create(), $project)
+            ->assertSet('amenityIds', [(string) $kept->id])
+            ->assertSee('Antigua de prueba')
+            ->assertDontSee('Retirada de prueba')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(projectFormSavedAmenities($project))->toBe([['Antigua de prueba', 'ready']])
+            ->and($retired->projects()->count())->toBe(0);
+    });
+
+    it('saves nothing of the project when its amenities are refused', function () {
+        $retired = Amenity::factory()->inactive()->create(['name' => 'Retirada de prueba']);
+        $project = Project::factory()->create(['name' => 'Nombre original']);
+
+        projectForm(User::factory()->editor()->create(), $project)
+            ->set('name', 'Nombre cambiado')
+            ->set('amenityIds', [(string) $retired->id])
+            ->call('save')
+            ->assertHasErrors('amenities')
+            ->assertNoRedirect();
+
+        expect($project->fresh()?->name)->toBe('Nombre original')
+            ->and($project->amenities()->count())->toBe(0);
+    });
+
+    it('lets administrators add an amenity to the catalog and marks it', function () {
+        $form = fillProjectForm(projectForm(User::factory()->admin()->create()), Municipality::factory()->create())
+            ->assertSeeHtml('data-test="add-amenity-to-catalog-button"')
+            ->call('startAddingAmenity')
+            ->set('newAmenityName', '  Mirador de prueba ')
+            ->set('newAmenityIcon', 'mountain')
+            ->call('addAmenity')
+            ->assertHasNoErrors();
+
+        $amenity = Amenity::query()->where('name', 'Mirador de prueba')->sole();
+
+        $form->assertSet('amenityIds', [(string) $amenity->id])
+            ->assertSee('Mirador de prueba')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($amenity->icon->value)->toBe('mountain')
+            ->and($amenity->is_active)->toBeTrue()
+            ->and(projectFormSavedAmenities(Project::query()->sole()))->toBe([['Mirador de prueba', 'ready']]);
+    });
+
+    it('marks the amenity with that name instead of duplicating it, regardless of case and accents', function () {
+        $existing = Amenity::factory()->create(['name' => 'Piscina de prueba', 'icon' => 'waves-ladder']);
+
+        projectForm(User::factory()->admin()->create())
+            ->call('startAddingAmenity')
+            ->set('newAmenityName', 'PISCINÁ DE PRUEBA')
+            ->set('newAmenityIcon', 'fish')
+            ->call('addAmenity')
+            ->assertHasNoErrors()
+            ->assertSet('amenityIds', [(string) $existing->id]);
+
+        expect(Amenity::query()->where('name', 'Piscina de prueba')->count())->toBe(1)
+            ->and($existing->fresh()?->icon->value)->toBe('waves-ladder');
+    });
+
+    it('activates again an inactive amenity with that name and marks it, keeping its icon', function () {
+        $existing = Amenity::factory()->inactive()->create(['name' => 'Retirada de prueba', 'icon' => 'fish']);
+
+        projectForm(User::factory()->admin()->create())
+            ->assertDontSee('Retirada de prueba')
+            ->call('startAddingAmenity')
+            ->set('newAmenityName', 'retirada de prueba')
+            ->set('newAmenityIcon', 'tent')
+            ->call('addAmenity')
+            ->assertHasNoErrors()
+            ->assertSet('amenityIds', [(string) $existing->id])
+            ->assertSee('Retirada de prueba');
+
+        expect($existing->fresh()?->is_active)->toBeTrue()
+            ->and($existing->fresh()?->icon->value)->toBe('fish')
+            ->and(Amenity::query()->where('name', 'Retirada de prueba')->count())->toBe(1);
+    });
+
+    it('validates the new amenity on its own fields', function (string $name, string $icon, string $field) {
+        $before = Amenity::query()->count();
+
+        projectForm(User::factory()->admin()->create())
+            ->set('name', 'Proyecto de prueba')
+            ->call('startAddingAmenity')
+            ->set('newAmenityName', $name)
+            ->set('newAmenityIcon', $icon)
+            ->call('addAmenity')
+            ->assertHasErrors($field)
+            ->assertHasNoErrors('name')
+            ->assertSet('amenityIds', []);
+
+        expect(Amenity::query()->count())->toBe($before);
+    })->with([
+        'empty name' => ['', 'tent', 'newAmenityName'],
+        'name too long' => [str_repeat('a', 61), 'tent', 'newAmenityName'],
+        'no icon' => ['Mirador de prueba', '', 'newAmenityIcon'],
+        'icon off the list' => ['Mirador de prueba', 'shield-check', 'newAmenityIcon'],
+    ]);
+
+    it('lets editors mark amenities but not add them to the catalog', function () {
+        $editor = User::factory()->editor()->create();
+        $before = Amenity::query()->count();
+
+        projectForm($editor)
+            ->assertDontSeeHtml('data-test="add-amenity-to-catalog-button"')
+            ->assertSee(__('Missing an amenity? Ask an administrator to add it.'))
+            ->call('startAddingAmenity')
+            ->assertForbidden();
+
+        projectForm($editor)
+            ->set('newAmenityName', 'Mirador de prueba')
+            ->set('newAmenityIcon', 'mountain')
+            ->call('addAmenity')
+            ->assertForbidden();
+
+        expect(Amenity::query()->count())->toBe($before);
     });
 });

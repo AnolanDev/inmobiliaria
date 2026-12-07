@@ -1,16 +1,23 @@
 <?php
 
+use App\Actions\Amenities\FindOrCreateAmenity;
 use App\Actions\Projects\SaveProject;
+use App\Actions\Projects\SetProjectAmenities;
+use App\Enums\AmenityStatus;
 use App\Enums\Zone;
+use App\Models\Amenity;
 use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
 use App\Support\MoneyInput;
+use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
@@ -24,6 +31,12 @@ use Livewire\Component;
  * sale terms. The payment plan is calculated on each unit. Every role sees
  * the reference value; only administrators change it. The reservation
  * validity is an internal rule: only administrators see and change it.
+ *
+ * Amenities are marked here, each with its status, and saved in the same
+ * transaction as the project. Their order is set on the project page
+ * ("Choose amenities"): the ones the project had keep their order and new
+ * ones follow in the catalog's order. Only administrators add amenities to
+ * the catalog from here; an existing name is marked, never duplicated.
  */
 new class extends Component {
     /** Null while creating. Livewire keeps model properties tamper-proof. */
@@ -55,6 +68,16 @@ new class extends Component {
     /** Shown to every role, saved only for administrators. Changing it never reprices existing units. */
     public string $reference_price_per_m2 = '';
 
+    /** @var list<string> ids of the marked amenities */
+    public array $amenityIds = [];
+
+    /** @var array<int, string> status of each marked amenity, by id */
+    public array $amenityStatuses = [];
+
+    public string $newAmenityName = '';
+
+    public string $newAmenityIcon = '';
+
     public function mount(?Project $project = null): void
     {
         if ($project === null) {
@@ -84,7 +107,57 @@ new class extends Component {
         $this->reset('municipality_id');
     }
 
-    public function save(SaveProject $saveProject): void
+    public function updatedAmenityIds(): void
+    {
+        foreach ($this->markedAmenityIds() as $id) {
+            $this->amenityStatuses[$id] ??= AmenityStatus::Ready->value;
+        }
+    }
+
+    public function startAddingAmenity(): void
+    {
+        $this->authorize('create', Amenity::class);
+
+        $this->reset('newAmenityName', 'newAmenityIcon');
+        $this->resetErrorBag(['newAmenityName', 'newAmenityIcon']);
+        Flux::modal('new-amenity')->show();
+    }
+
+    /**
+     * Adds the amenity to the catalog, or finds the one with that name, and
+     * marks it in the form. Nothing of the project is saved here.
+     */
+    public function addAmenity(FindOrCreateAmenity $findOrCreateAmenity): void
+    {
+        $this->authorize('create', Amenity::class);
+
+        try {
+            $result = $findOrCreateAmenity->handle(['name' => $this->newAmenityName, 'icon' => $this->newAmenityIcon]);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages([
+                'newAmenityName' => $exception->errors()['name'] ?? [],
+                'newAmenityIcon' => $exception->errors()['icon'] ?? [],
+            ]);
+        }
+
+        $amenity = $result['amenity'];
+
+        if (! in_array($amenity->id, $this->markedAmenityIds(), true)) {
+            $this->amenityIds[] = (string) $amenity->id;
+        }
+
+        $this->amenityStatuses[$amenity->id] ??= AmenityStatus::Ready->value;
+        $this->reset('newAmenityName', 'newAmenityIcon');
+        unset($this->amenityCatalog);
+        Flux::modal('new-amenity')->close();
+        Flux::toast(variant: 'success', text: match ($result['outcome']) {
+            'created' => __('Amenity added to the catalog and marked.'),
+            'existing' => __('The amenity :name was already in the catalog: it is now marked.', ['name' => $amenity->name]),
+            'reactivated' => __('The amenity :name was inactive: it was activated again and marked.', ['name' => $amenity->name]),
+        });
+    }
+
+    public function save(SaveProject $saveProject, SetProjectAmenities $setProjectAmenities): void
     {
         if ($this->project === null) {
             $this->authorize('create', Project::class);
@@ -118,11 +191,36 @@ new class extends Component {
             $input['reference_price_per_m2'] = $this->reference_price_per_m2;
         }
 
-        $project = $saveProject->handle($this->project, $input);
+        // The project and its amenities are saved together, or neither is.
+        $project = DB::transaction(function () use ($saveProject, $setProjectAmenities, $input): Project {
+            $project = $saveProject->handle($this->project, $input);
+            $setProjectAmenities->handle($project, $this->amenityChoices());
+
+            return $project;
+        });
 
         session()->flash('status', __('Project saved.'));
 
         $this->redirectRoute('projects.show', ['project' => $project], navigate: true);
+    }
+
+    /**
+     * The amenities that can be marked: the active ones and the ones the
+     * project already has (even if deactivated since), in the catalog's order.
+     *
+     * @return Collection<int, Amenity>
+     */
+    #[Computed]
+    public function amenityCatalog(): Collection
+    {
+        $current = $this->project?->amenities()->pluck('amenities.id')->all() ?? [];
+
+        return Amenity::query()
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $current))
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->keyBy('id');
     }
 
     #[Computed]
@@ -180,6 +278,36 @@ new class extends Component {
         return $this->view()->title($this->project === null ? __('New project') : __('Edit project'));
     }
 
+    /**
+     * @return list<int>
+     */
+    private function markedAmenityIds(): array
+    {
+        return array_values(array_unique(array_map(intval(...), $this->amenityIds)));
+    }
+
+    /**
+     * The marked amenities in the project's order: the ones it had keep
+     * their order, new ones follow in the catalog's order, and any other id
+     * goes last so that SetProjectAmenities rejects it.
+     *
+     * @return list<array{amenity_id: int, status: string}>
+     */
+    private function amenityChoices(): array
+    {
+        $marked = $this->markedAmenityIds();
+        $current = $this->project?->amenities()->pluck('amenities.id')->all() ?? [];
+        $kept = array_values(array_intersect($current, $marked));
+        $added = array_values(array_diff(array_intersect($this->amenityCatalog->modelKeys(), $marked), $kept));
+        $ordered = array_merge($kept, $added);
+        $ordered = array_merge($ordered, array_values(array_diff($marked, $ordered)));
+
+        return array_map(fn (int $id): array => [
+            'amenity_id' => $id,
+            'status' => $this->amenityStatuses[$id] ?? AmenityStatus::Ready->value,
+        ], $ordered);
+    }
+
     private function fillFrom(Project $project): void
     {
         $municipality = $project->municipality;
@@ -195,6 +323,11 @@ new class extends Component {
         $this->down_payment_installments = (string) $project->down_payment_installments;
         $this->balance_installments = (string) $project->balance_installments;
         $this->reference_price_per_m2 = $project->reference_price_per_m2 === null ? '' : MoneyInput::format($project->reference_price_per_m2);
+
+        foreach ($project->amenities as $amenity) {
+            $this->amenityIds[] = (string) $amenity->id;
+            $this->amenityStatuses[$amenity->id] = $amenity->pivot?->status->value ?? AmenityStatus::Ready->value;
+        }
     }
 }; ?>
 
@@ -255,6 +388,61 @@ new class extends Component {
                     @endforeach
                 </flux:select>
             </div>
+        </div>
+
+        <div class="space-y-6" data-test="amenities-fields">
+            <div>
+                <flux:heading size="lg">{{ __('Amenities') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('Mark the amenities of the project and the status of each one. Their order is set on the project page, in "Choose amenities".') }}</flux:text>
+            </div>
+
+            @php($markedIds = array_map(intval(...), $amenityIds))
+
+            <div class="grid gap-2 sm:grid-cols-2">
+                @foreach ($this->amenityCatalog as $amenity)
+                    <div wire:key="amenity-{{ $amenity->id }}" class="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-700">
+                        <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <input
+                                type="checkbox"
+                                wire:model.live="amenityIds"
+                                value="{{ $amenity->id }}"
+                                class="size-4 rounded border-zinc-300 accent-zinc-800 dark:accent-white"
+                                data-test="amenity-checkbox-{{ $amenity->id }}"
+                            />
+                            <flux:icon :icon="$amenity->icon->value" class="size-5 shrink-0 text-zinc-600 dark:text-zinc-300" />
+                            <span class="truncate text-sm text-zinc-800 dark:text-white">{{ $amenity->name }}</span>
+                            @unless ($amenity->is_active)
+                                <flux:badge size="sm" color="zinc">{{ __('Inactive amenity') }}</flux:badge>
+                            @endunless
+                        </label>
+
+                        @if (in_array($amenity->id, $markedIds, true))
+                            <flux:select
+                                wire:model="amenityStatuses.{{ $amenity->id }}"
+                                size="sm"
+                                class="w-44"
+                                :aria-label="__('Status of :name', ['name' => $amenity->name])"
+                                data-test="amenity-status-{{ $amenity->id }}"
+                            >
+                                @foreach (AmenityStatus::options() as $value => $label)
+                                    <flux:select.option :value="$value" wire:key="status-{{ $amenity->id }}-{{ $value }}">{{ $label }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            @php($amenitiesError = $errors->first('amenities') ?: $errors->first('amenities.*'))
+            @if ($amenitiesError !== '')
+                <flux:callout variant="danger" icon="exclamation-triangle" :heading="$amenitiesError" data-test="amenities-error" />
+            @endif
+
+            @can('create', Amenity::class)
+                <flux:button size="sm" variant="ghost" icon="plus" wire:click="startAddingAmenity" data-test="add-amenity-to-catalog-button">{{ __('Not on the list? Add an amenity') }}</flux:button>
+            @else
+                <flux:text data-test="ask-for-amenity">{{ __('Missing an amenity? Ask an administrator to add it.') }}</flux:text>
+            @endcan
         </div>
 
         <div class="space-y-6" data-test="sale-terms">
@@ -341,4 +529,26 @@ new class extends Component {
             <flux:button type="submit" variant="primary" data-test="save-project-button">{{ __('Save') }}</flux:button>
         </div>
     </form>
+
+    @can('create', Amenity::class)
+        <flux:modal name="new-amenity" class="md:w-[32rem]">
+            <form wire:submit="addAmenity" class="space-y-6">
+                <div>
+                    <flux:heading size="lg">{{ __('Add an amenity to the catalog') }}</flux:heading>
+                    <flux:text class="mt-1">{{ __('If one with that name already exists, it is marked instead of creating another.') }}</flux:text>
+                </div>
+
+                <flux:input wire:model="newAmenityName" :label="__('Name')" maxlength="60" required />
+
+                <x-amenities.icon-picker model="newAmenityIcon" />
+
+                <div class="flex justify-end gap-2">
+                    <flux:modal.close>
+                        <flux:button variant="ghost">{{ __('Cancel') }}</flux:button>
+                    </flux:modal.close>
+                    <flux:button type="submit" variant="primary" data-test="save-new-amenity-button">{{ __('Add and mark') }}</flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endcan
 </section>
