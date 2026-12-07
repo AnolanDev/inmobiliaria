@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\VideoSource;
 use App\Enums\Zone;
+use App\Support\InstallmentPlan;
 use App\Support\VideoLink;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * Not mass assignable: SaveProject sets every attribute explicitly.
@@ -205,6 +207,42 @@ class Project extends Model
         }
 
         return $missing;
+    }
+
+    /**
+     * Whether the fixed sale terms are all set, so a unit's payment plan can
+     * be calculated.
+     */
+    public function hasCompleteSaleTerms(): bool
+    {
+        return $this->reservation_amount !== null
+            && $this->down_payment_percent !== null
+            && $this->down_payment_installments !== null
+            && $this->balance_installments !== null;
+    }
+
+    /**
+     * The payment plan for a unit price under the project's sale terms, or
+     * null while they are incomplete or the reservation is not below the
+     * price.
+     */
+    public function installmentPlanFor(int $price): ?InstallmentPlan
+    {
+        if (! $this->hasCompleteSaleTerms()) {
+            return null;
+        }
+
+        try {
+            return InstallmentPlan::for(
+                $price,
+                (int) $this->reservation_amount,
+                (int) $this->down_payment_percent,
+                (int) $this->down_payment_installments,
+                (int) $this->balance_installments,
+            );
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Unit;
 use App\Models\UnitPriceChange;
 use App\Support\Format;
+use App\Support\InstallmentPlan;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +18,9 @@ use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 /*
- * A unit with its history (status, price and corrections, newest first).
+ * A unit with its payment plan (calculated from its price and the project's
+ * sale terms; not for sold units) and its history (status, price and
+ * corrections, newest first).
  * Every role may view. Administrators block, unblock and sell directly,
  * always with a note, and may return a custom value per m² to the project's
  * reference. Units are never deleted: one created by mistake is blocked
@@ -145,6 +148,17 @@ new class extends Component {
         return Gate::allows('manageInternalRules', Project::class);
     }
 
+    /**
+     * The payment plan for this unit's price under the project's sale terms.
+     * Null while the terms are incomplete or the reservation is not below
+     * the price; sold units show no plan.
+     */
+    #[Computed]
+    public function plan(): ?InstallmentPlan
+    {
+        return $this->unit->project->installmentPlanFor($this->unit->price);
+    }
+
     #[Computed]
     public function canResetPricePerM2(): bool
     {
@@ -164,7 +178,7 @@ new class extends Component {
         $this->unit->refresh();
         $this->shownStatus = $this->unit->status->value;
         $this->note = '';
-        unset($this->history, $this->canResetPricePerM2);
+        unset($this->history, $this->canResetPricePerM2, $this->plan);
 
         Flux::modal($modal)->close();
         Flux::toast(variant: 'success', text: $message);
@@ -265,6 +279,70 @@ new class extends Component {
             <flux:text class="mt-1 whitespace-pre-line">{{ $unit->description }}</flux:text>
         </div>
     @endif
+
+    @unless ($unit->isSold())
+        <flux:separator />
+
+        <div class="space-y-4" data-test="payment-plan">
+            <flux:heading size="lg">{{ __('Payment plan') }}</flux:heading>
+
+            @if (! $unit->project->hasCompleteSaleTerms())
+                <flux:text data-test="incomplete-sale-terms">{{ __('The project does not have complete sale terms yet.') }}</flux:text>
+            @elseif ($this->plan === null)
+                <flux:text>{{ __('The reservation of the project is not below the price of this unit.') }}</flux:text>
+            @else
+                @php($plan = $this->plan)
+                @php($lastDownPayment = $plan->downPaymentInstallments === [] ? null : $plan->downPaymentInstallments[array_key_last($plan->downPaymentInstallments)])
+                @php($lastBalance = $plan->balanceInstallments === [] ? null : $plan->balanceInstallments[array_key_last($plan->balanceInstallments)])
+                <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+                    <div>
+                        <dt><flux:text size="sm">{{ __('Reservation') }}</flux:text></dt>
+                        <dd><flux:heading data-test="plan-reservation">{{ Format::money($plan->reservation) }}</flux:heading></dd>
+                    </div>
+                    <div>
+                        <dt><flux:text size="sm">{{ __('Each down payment installment') }}</flux:text></dt>
+                        <dd data-test="plan-down-payment">
+                            @if ($plan->reservationCoversDownPayment())
+                                <flux:heading>{{ __('Covered by the reservation') }}</flux:heading>
+                            @else
+                                <flux:heading>{{ __(':count × :amount', ['count' => count($plan->downPaymentInstallments), 'amount' => Format::money($plan->downPaymentInstallments[0])]) }}</flux:heading>
+                                @if ($lastDownPayment !== $plan->downPaymentInstallments[0])
+                                    <flux:text size="sm">{{ __('The last one, :amount', ['amount' => Format::money((int) $lastDownPayment)]) }}</flux:text>
+                                @endif
+                            @endif
+                            <flux:text size="sm">{{ __('Down payment of :amount, minus the reservation', ['amount' => Format::money($plan->downPayment)]) }}</flux:text>
+                        </dd>
+                    </div>
+                    <div>
+                        <dt><flux:text size="sm">{{ __('Balance to finance') }}</flux:text></dt>
+                        <dd>
+                            <flux:heading data-test="plan-balance">{{ Format::money($plan->balance) }}</flux:heading>
+                            @if ($plan->reservationSurplus() > 0)
+                                <flux:text size="sm">{{ __('Includes a discount of :amount: the part of the reservation beyond the down payment.', ['amount' => Format::money($plan->reservationSurplus())]) }}</flux:text>
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt><flux:text size="sm">{{ __('Each balance installment') }}</flux:text></dt>
+                        <dd data-test="plan-balance-installments">
+                            @if ($plan->balanceInstallments === [])
+                                <flux:heading>{{ __('No balance') }}</flux:heading>
+                            @else
+                                <flux:heading>{{ __(':count × :amount', ['count' => count($plan->balanceInstallments), 'amount' => Format::money($plan->balanceInstallments[0])]) }}</flux:heading>
+                                @if ($lastBalance !== $plan->balanceInstallments[0])
+                                    <flux:text size="sm">{{ __('The last one, :amount', ['amount' => Format::money((int) $lastBalance)]) }}</flux:text>
+                                @endif
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt><flux:text size="sm">{{ __('Total months') }}</flux:text></dt>
+                        <dd><flux:heading data-test="plan-months">{{ count($plan->schedule()) }}</flux:heading></dd>
+                    </div>
+                </dl>
+            @endif
+        </div>
+    @endunless
 
     <flux:separator />
 

@@ -9,6 +9,8 @@ use App\Models\UnitCorrection;
 use App\Models\UnitEvent;
 use App\Models\UnitPriceChange;
 use App\Models\User;
+use App\Support\Format;
+use App\Support\InstallmentPlan;
 use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
@@ -613,4 +615,75 @@ describe('applying the reference value to the units', function () {
 
         expect($unit->fresh()?->price_per_m2)->toBe(300_000);
     })->with(['editor', 'advisor']);
+});
+
+/**
+ * @param  array<string, mixed>  $terms
+ */
+function unitWithTerms(array $terms = [], string $state = 'available'): Unit
+{
+    $project = Project::factory()->create(array_merge([
+        'reservation_amount' => 5_000_000,
+        'down_payment_percent' => 30,
+        'down_payment_installments' => 6,
+        'balance_installments' => 48,
+    ], $terms));
+
+    return Unit::factory()->for($project)->state(['status' => UnitStatus::from($state)])
+        ->create(['area_m2' => '100.00', 'price_per_m2' => 1_000_000]);
+}
+
+describe('payment plan', function () {
+    it('shows every role the plan for the unit price under the project terms', function (string $role) {
+        $unit = unitWithTerms();
+        $plan = InstallmentPlan::for(100_000_000, 5_000_000, 30, 6, 48);
+
+        $this->actingAs(User::factory()->{$role}()->create())
+            ->get(route('units.show', $unit))
+            ->assertOk()
+            ->assertSee(__('Payment plan'))
+            ->assertSee(Format::money($plan->reservation))
+            ->assertSee(__(':count × :amount', ['count' => 6, 'amount' => Format::money($plan->downPaymentInstallments[0])]))
+            ->assertSee(__('The last one, :amount', ['amount' => Format::money($plan->downPaymentInstallments[5])]))
+            ->assertSee(Format::money($plan->balance))
+            ->assertSee(__(':count × :amount', ['count' => 48, 'amount' => Format::money($plan->balanceInstallments[0])]))
+            ->assertSee(__('The last one, :amount', ['amount' => Format::money($plan->balanceInstallments[47])]))
+            ->assertSeeInOrder([__('Total months'), '54']);
+
+        expect($plan->downPaymentInstallments[0])->toBe(4_166_666)
+            ->and($plan->balance)->toBe(70_000_000);
+    })->with(['admin', 'editor', 'advisor']);
+
+    it('says when the reservation covers the whole down payment', function () {
+        $unit = unitWithTerms(['reservation_amount' => 40_000_000]);
+
+        unitPage(User::factory()->advisor()->create(), $unit)
+            ->assertSee(__('Covered by the reservation'))
+            ->assertSee(Format::money(60_000_000))
+            ->assertSee(Format::money(10_000_000));
+    });
+
+    it('warns when the project terms are incomplete', function (string $missing) {
+        $unit = unitWithTerms([$missing => null]);
+
+        unitPage(User::factory()->advisor()->create(), $unit)
+            ->assertSee(__('The project does not have complete sale terms yet.'))
+            ->assertDontSeeHtml('data-test="plan-reservation"');
+    })->with(['reservation_amount', 'down_payment_percent', 'down_payment_installments', 'balance_installments']);
+
+    it('is not shown for a sold unit', function () {
+        unitPage(User::factory()->admin()->create(), unitWithTerms(state: 'sold'))
+            ->assertDontSeeHtml('data-test="payment-plan"')
+            ->assertDontSee(__('Payment plan'));
+    });
+
+    it('follows the unit price after a correction', function () {
+        $admin = User::factory()->admin()->create();
+        $unit = unitWithTerms();
+
+        unitForm($admin, $unit)->set('area_m2', '200')->set('note', 'Plano actualizado')->call('save')->assertHasNoErrors();
+
+        unitPage($admin, $unit->fresh() ?? $unit)
+            ->assertSee(Format::money(InstallmentPlan::for(200_000_000, 5_000_000, 30, 6, 48)->balance));
+    });
 });

@@ -17,8 +17,9 @@ use Livewire\Component;
 /*
  * A project's details. Every role may view; administrators and editors may
  * publish and unpublish. Projects are never deleted, only unpublished.
- * Administrators see the internal rules and may apply the reference value
- * per m² to the available units, after a preview.
+ * Every role sees the reference value per m² and the sale terms;
+ * administrators see the internal rules and may apply the reference value
+ * to the available units, after a preview.
  */
 new class extends Component {
     public Project $project;
@@ -207,10 +208,23 @@ new class extends Component {
 
     <flux:separator />
 
-    <div class="space-y-4">
-        <flux:heading size="lg">{{ __('Financing terms') }}</flux:heading>
+    <div class="space-y-4" data-test="sale-terms">
+        <flux:heading size="lg">{{ __('Price and sale terms') }}</flux:heading>
 
         <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            <div>
+                <dt><flux:text size="sm">{{ __('Reference value per m²') }}</flux:text></dt>
+                <dd>
+                    <flux:heading data-test="reference-price">{{ $project->reference_price_per_m2 === null ? '—' : Format::money($project->reference_price_per_m2) }}</flux:heading>
+                    @can('manageInternalRules', \App\Models\Project::class)
+                        @if ($project->reference_price_per_m2 !== null)
+                            <flux:button size="sm" variant="subtle" class="mt-1" wire:click="previewReferencePrice" data-test="apply-reference-price-button">
+                                {{ __('Apply the new value to the available units') }}
+                            </flux:button>
+                        @endif
+                    @endcan
+                </dd>
+            </div>
             <div>
                 <dt><flux:text size="sm">{{ __('Reservation amount') }}</flux:text></dt>
                 <dd><flux:heading>{{ $project->reservation_amount === null ? '—' : Format::money($project->reservation_amount) }}</flux:heading></dd>
@@ -236,25 +250,12 @@ new class extends Component {
         <div class="space-y-4" data-test="internal-rules">
             <flux:heading size="lg">{{ __('Internal rules (administrators only)') }}</flux:heading>
 
-            <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                <div>
-                    <dt><flux:text size="sm">{{ __('Reservation validity (days)') }}</flux:text></dt>
-                    <dd>
-                        <flux:heading>{{ $project->reservation_days }}</flux:heading>
-                        <flux:text size="sm" class="mt-1">{{ __('Days the lot stays reserved. When they run out, it becomes available again.') }}</flux:text>
-                    </dd>
-                </div>
-                <div>
-                    <dt><flux:text size="sm">{{ __('Reference value per m²') }}</flux:text></dt>
-                    <dd>
-                        <flux:heading data-test="reference-price">{{ $project->reference_price_per_m2 === null ? '—' : Format::money($project->reference_price_per_m2) }}</flux:heading>
-                        @if ($project->reference_price_per_m2 !== null)
-                            <flux:button size="sm" variant="subtle" class="mt-1" wire:click="previewReferencePrice" data-test="apply-reference-price-button">
-                                {{ __('Apply the new value to the available units') }}
-                            </flux:button>
-                        @endif
-                    </dd>
-                </div>
+            <dl>
+                <dt><flux:text size="sm">{{ __('Reservation validity (days)') }}</flux:text></dt>
+                <dd>
+                    <flux:heading>{{ $project->reservation_days }}</flux:heading>
+                    <flux:text size="sm" class="mt-1">{{ __('Days the lot stays reserved. When they run out, it becomes available again.') }}</flux:text>
+                </dd>
             </dl>
         </div>
 

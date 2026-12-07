@@ -352,7 +352,7 @@ describe('internal rules', function () {
         $project = Project::factory()->create(['reference_price_per_m2' => 300_000]);
 
         projectForm(User::factory()->editor()->create(), $project)
-            ->assertSet('reference_price_per_m2', '')
+            ->assertSet('reference_price_per_m2', '300.000')
             ->set('reference_price_per_m2', '1.000')
             ->call('save')
             ->assertHasNoErrors();
@@ -367,8 +367,7 @@ describe('internal rules', function () {
         $visible
             ? $response->assertSee('data-test="internal-rules"', escape: false)
             : $response->assertDontSee('data-test="internal-rules"', escape: false)
-                ->assertDontSee(__('Reservation validity (days)'))
-                ->assertDontSee(__('Reference value per m²'));
+                ->assertDontSee(__('Reservation validity (days)'));
     })->with([
         'admin' => ['admin', true],
         'editor' => ['editor', false],
@@ -376,56 +375,34 @@ describe('internal rules', function () {
     ]);
 });
 
-describe('plan preview', function () {
-    it('shows the plan for an example price as the terms are typed', function () {
-        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), [
-            'reservation_amount' => '5.000.000',
-            'down_payment_percent' => '30',
-            'down_payment_installments' => '6',
-            'balance_installments' => '48',
-        ])
-            ->set('example_price', '100.000.000')
-            ->assertSee(Format::money(5_000_000))
-            ->assertSee(__(':count × :amount', ['count' => 6, 'amount' => Format::money(4_166_666)]))
-            ->assertSee(__('The last one, :amount', ['amount' => Format::money(4_166_670)]))
-            ->assertSee(Format::money(70_000_000))
-            ->assertSee(__(':count × :amount', ['count' => 48, 'amount' => Format::money(1_458_333)]))
-            ->assertSee(__('The last one, :amount', ['amount' => Format::money(1_458_349)]));
+describe('sale terms', function () {
+    it('no longer previews a plan in the project form: it is calculated on each unit', function () {
+        $form = projectForm(User::factory()->admin()->create(), Project::factory()->create())
+            ->assertSeeHtml('data-test="sale-terms"')
+            ->assertDontSeeHtml('data-test="plan-preview"');
+
+        expect(array_key_exists('example_price', get_object_vars($form->instance())))->toBeFalse();
     });
 
-    it('shows when the reservation covers the whole down payment', function () {
-        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), [
-            'reservation_amount' => '40.000.000',
-            'down_payment_percent' => '30',
-        ])
-            ->set('example_price', '100.000.000')
-            ->assertSee(__('Covered by the reservation'))
-            ->assertSee(Format::money(60_000_000))
-            ->assertSee(__('Includes a discount of :amount: the part of the reservation beyond the down payment.', [
-                'amount' => Format::money(10_000_000),
-            ]));
-    });
+    it('shows the reference value per m² to every role on the project page', function (string $role) {
+        $project = Project::factory()->create(['reference_price_per_m2' => 350_000]);
 
-    it('asks for valid terms instead of showing a wrong plan', function (array $overrides) {
-        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), $overrides)
-            ->set('example_price', $overrides['example_price'] ?? '100.000.000')
-            ->assertDontSeeHtml('data-test="plan-reservation"')
-            ->assertSee(__('Complete the financing terms and type an example price above the reservation to see the plan.'));
-    })->with([
-        'price not above the reservation' => [['example_price' => '5.000.000']],
-        'price with decimals' => [['example_price' => '100.000.000,50']],
-        'missing percent' => [['down_payment_percent' => '']],
-        'percent over 100' => [['down_payment_percent' => '120']],
-        'no balance installments' => [['balance_installments' => '0']],
-    ]);
+        $this->actingAs(User::factory()->{$role}()->create())
+            ->get(route('projects.show', $project))
+            ->assertOk()
+            ->assertSee(__('Reference value per m²'))
+            ->assertSee(Format::money(350_000));
+    })->with(['admin', 'editor', 'advisor']);
 
-    it('never saves the example price', function () {
-        fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create())
-            ->set('example_price', '100.000.000')
-            ->call('save')
-            ->assertHasNoErrors();
+    it('shows the reference value to editors as read only', function () {
+        $project = Project::factory()->create(['reference_price_per_m2' => 350_000]);
 
-        expect(Project::query()->sole()->getAttributes())->not->toHaveKey('example_price');
+        $html = projectForm(User::factory()->editor()->create(), $project)
+            ->assertSet('reference_price_per_m2', '350.000')
+            ->html();
+
+        expect($html)->toMatch('/<input[^>]*readonly[^>]*data-test="reference-price-input"|<input[^>]*data-test="reference-price-input"[^>]*readonly/')
+            ->and($html)->not->toContain('wire:model="reference_price_per_m2"');
     });
 });
 

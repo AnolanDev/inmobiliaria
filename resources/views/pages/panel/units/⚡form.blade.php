@@ -167,15 +167,21 @@ new class extends Component {
 
                 <flux:input wire:model.live.debounce.400ms="area_m2" :label="__('Area (m²)')" :description:trailing="__('With a decimal comma, for example 212,35.')" inputmode="decimal" required />
 
-                <flux:input
-                    wire:model.live.debounce.400ms="price_per_m2"
+                <flux:input.group
+                    name="price_per_m2"
                     :label="__('Value per m²')"
-                    :placeholder="$project?->reference_price_per_m2 === null ? null : MoneyInput::format($project->reference_price_per_m2)"
                     :description:trailing="$project?->reference_price_per_m2 === null
                         ? __('The project has no reference value: write the value of this unit.')
                         : __('Reference of the project: :value. Write another value only for an exception, such as a corner lot.', ['value' => Format::money($project->reference_price_per_m2)])"
-                    inputmode="numeric"
-                />
+                >
+                    <flux:input.group.prefix>$</flux:input.group.prefix>
+                    <flux:input
+                        wire:model.live.debounce.400ms="price_per_m2"
+                        :placeholder="$project?->reference_price_per_m2 === null ? null : MoneyInput::format($project->reference_price_per_m2)"
+                        mask:dynamic="$money($input, ',', '.', 0)"
+                        inputmode="numeric"
+                    />
+                </flux:input.group>
 
                 @if ($unit === null)
                     <flux:select wire:model="status" :label="__('Status')">

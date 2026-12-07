@@ -6,8 +6,6 @@ use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
-use App\Support\Format;
-use App\Support\InstallmentPlan;
 use App\Support\MoneyInput;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,9 +20,10 @@ use Livewire\Component;
  * there is more than one country. Only the municipality is stored, and it is
  * required (only imported drafts may lack it until someone edits them).
  *
- * The financing terms are fixed per project. An example price, never saved,
- * previews the resulting plan. The internal rules (reservation validity and
- * reference value per m²) are only seen and changed by administrators.
+ * The project only sets the rules: the reference value per m² and the fixed
+ * sale terms. The payment plan is calculated on each unit. Every role sees
+ * the reference value; only administrators change it. The reservation
+ * validity is an internal rule: only administrators see and change it.
  */
 new class extends Component {
     /** Null while creating. Livewire keeps model properties tamper-proof. */
@@ -53,11 +52,8 @@ new class extends Component {
     /** Only filled and saved for administrators. */
     public string $reservation_days = '';
 
-    /** Only filled and saved for administrators. Changing it never reprices existing units. */
+    /** Shown to every role, saved only for administrators. Changing it never reprices existing units. */
     public string $reference_price_per_m2 = '';
-
-    /** Preview only: never saved. */
-    public string $example_price = '';
 
     public function mount(?Project $project = null): void
     {
@@ -71,7 +67,6 @@ new class extends Component {
 
         if ($this->canManageInternalRules()) {
             $this->reservation_days = (string) ($project?->reservation_days ?? Project::DEFAULT_RESERVATION_DAYS);
-            $this->reference_price_per_m2 = $project?->reference_price_per_m2 === null ? '' : MoneyInput::format($project->reference_price_per_m2);
         }
 
         if ($this->country_id === '' && $this->countries->count() === 1) {
@@ -128,31 +123,6 @@ new class extends Component {
         session()->flash('status', __('Project saved.'));
 
         $this->redirectRoute('projects.show', ['project' => $project], navigate: true);
-    }
-
-    /**
-     * The plan for the example price under the terms typed so far, or null
-     * while something is missing or invalid.
-     */
-    #[Computed]
-    public function plan(): ?InstallmentPlan
-    {
-        $price = MoneyInput::parse($this->example_price);
-        $reservation = MoneyInput::parse($this->reservation_amount);
-        $percent = self::wholeNumber($this->down_payment_percent);
-        $downPaymentInstallments = self::wholeNumber($this->down_payment_installments);
-        $balanceInstallments = self::wholeNumber($this->balance_installments);
-
-        if ($price === null || $reservation === null || $percent === null
-            || $downPaymentInstallments === null || $balanceInstallments === null) {
-            return null;
-        }
-
-        try {
-            return InstallmentPlan::for($price, $reservation, $percent, $downPaymentInstallments, $balanceInstallments);
-        } catch (InvalidArgumentException) {
-            return null;
-        }
     }
 
     #[Computed]
@@ -224,11 +194,7 @@ new class extends Component {
         $this->down_payment_percent = (string) $project->down_payment_percent;
         $this->down_payment_installments = (string) $project->down_payment_installments;
         $this->balance_installments = (string) $project->balance_installments;
-    }
-
-    private static function wholeNumber(string $value): ?int
-    {
-        return ctype_digit($value) ? (int) $value : null;
+        $this->reference_price_per_m2 = $project->reference_price_per_m2 === null ? '' : MoneyInput::format($project->reference_price_per_m2);
     }
 }; ?>
 
@@ -291,78 +257,58 @@ new class extends Component {
             </div>
         </div>
 
-        <div class="space-y-6">
+        <div class="space-y-6" data-test="sale-terms">
             <div>
-                <flux:heading size="lg">{{ __('Financing terms') }}</flux:heading>
-                <flux:text class="mt-1">{{ __('The same for every unit of the project. A draft may leave them empty; they are required to publish.') }}</flux:text>
+                <flux:heading size="lg">{{ __('Price and sale terms') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('The same for every unit of the project; the payment plan is calculated on each unit. A draft may leave them empty; they are required to publish.') }}</flux:text>
             </div>
 
             {{-- Each field spans four rows of a shared subgrid (label, input, error, help), so inputs line up across
                  both columns even when a label wraps or only one side has a help text. --}}
             <div class="grid gap-x-6 sm:grid-cols-2" data-test="financing-fields">
-                <flux:input wire:model.live.debounce.400ms="reservation_amount" field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end" :label="__('Reservation amount')" :description:trailing="__('Whole pesos, for example 5.000.000. It is deducted from the down payment.')" inputmode="numeric" />
-                <flux:input wire:model.live.debounce.400ms="down_payment_percent" field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end" :label="__('Down payment (%)')" type="number" min="1" max="100" />
-                <flux:input wire:model.live.debounce.400ms="down_payment_installments" field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end" :label="__('Number of down payment installments')" :description:trailing="__('1 = a single payment')" type="number" min="1" max="120" />
-                <flux:input wire:model.live.debounce.400ms="balance_installments" field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end" :label="__('Number of balance installments')" :description:trailing="__('For example, 48 = 4 years')" type="number" min="1" max="360" />
-            </div>
+                <flux:input.group
+                    name="reference_price_per_m2"
+                    field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end"
+                    :label="__('Reference value per m²')"
+                    :description:trailing="$this->canManageInternalRules
+                        ? __('New units take it unless you write another value. Changing it does not change the price of existing units.')
+                        : __('Only administrators change it.')"
+                >
+                    <flux:input.group.prefix>$</flux:input.group.prefix>
+                    @if ($this->canManageInternalRules)
+                        <flux:input wire:model="reference_price_per_m2" mask:dynamic="$money($input, ',', '.', 0)" inputmode="numeric" data-test="reference-price-input" />
+                    @else
+                        <flux:input :value="$reference_price_per_m2" readonly data-test="reference-price-input" />
+                    @endif
+                </flux:input.group>
 
-            <div class="space-y-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700" data-test="plan-preview">
-                <div>
-                    <flux:heading>{{ __('Plan preview') }}</flux:heading>
-                    <flux:text class="mt-1">{{ __('Type an example price to see the plan a unit would have. It is not saved.') }}</flux:text>
-                </div>
+                <flux:input.group
+                    name="reservation_amount"
+                    field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end"
+                    :label="__('Reservation amount')"
+                    :description:trailing="__('It is deducted from the down payment.')"
+                >
+                    <flux:input.group.prefix>$</flux:input.group.prefix>
+                    <flux:input wire:model="reservation_amount" mask:dynamic="$money($input, ',', '.', 0)" inputmode="numeric" />
+                </flux:input.group>
 
-                <flux:input wire:model.live.debounce.400ms="example_price" :label="__('Example price')" inputmode="numeric" class="max-w-xs" />
+                <flux:input.group
+                    name="down_payment_percent"
+                    field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end"
+                    :label="__('Down payment (%)')"
+                >
+                    <flux:input
+                        wire:model="down_payment_percent"
+                        type="number"
+                        min="1"
+                        max="100"
+                        x-on:input="if (Number($el.value) > 100) { $el.value = 100 }"
+                    />
+                    <flux:input.group.suffix>%</flux:input.group.suffix>
+                </flux:input.group>
 
-                @if ($this->plan)
-                    @php($plan = $this->plan)
-                    @php($lastDownPayment = $plan->downPaymentInstallments === [] ? null : $plan->downPaymentInstallments[array_key_last($plan->downPaymentInstallments)])
-                    @php($lastBalance = $plan->balanceInstallments === [] ? null : $plan->balanceInstallments[array_key_last($plan->balanceInstallments)])
-                    <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                        <div>
-                            <dt><flux:text size="sm">{{ __('Reservation') }}</flux:text></dt>
-                            <dd><flux:heading data-test="plan-reservation">{{ Format::money($plan->reservation) }}</flux:heading></dd>
-                        </div>
-                        <div>
-                            <dt><flux:text size="sm">{{ __('Each down payment installment') }}</flux:text></dt>
-                            <dd data-test="plan-down-payment">
-                                @if ($plan->reservationCoversDownPayment())
-                                    <flux:heading>{{ __('Covered by the reservation') }}</flux:heading>
-                                @else
-                                    <flux:heading>{{ __(':count × :amount', ['count' => count($plan->downPaymentInstallments), 'amount' => Format::money($plan->downPaymentInstallments[0])]) }}</flux:heading>
-                                    @if ($lastDownPayment !== $plan->downPaymentInstallments[0])
-                                        <flux:text size="sm">{{ __('The last one, :amount', ['amount' => Format::money((int) $lastDownPayment)]) }}</flux:text>
-                                    @endif
-                                @endif
-                                <flux:text size="sm">{{ __('Down payment of :amount, minus the reservation', ['amount' => Format::money($plan->downPayment)]) }}</flux:text>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt><flux:text size="sm">{{ __('Balance to finance') }}</flux:text></dt>
-                            <dd>
-                                <flux:heading data-test="plan-balance">{{ Format::money($plan->balance) }}</flux:heading>
-                                @if ($plan->reservationSurplus() > 0)
-                                    <flux:text size="sm">{{ __('Includes a discount of :amount: the part of the reservation beyond the down payment.', ['amount' => Format::money($plan->reservationSurplus())]) }}</flux:text>
-                                @endif
-                            </dd>
-                        </div>
-                        <div>
-                            <dt><flux:text size="sm">{{ __('Each balance installment') }}</flux:text></dt>
-                            <dd data-test="plan-balance-installments">
-                                @if ($plan->balanceInstallments === [])
-                                    <flux:heading>{{ __('No balance') }}</flux:heading>
-                                @else
-                                    <flux:heading>{{ __(':count × :amount', ['count' => count($plan->balanceInstallments), 'amount' => Format::money($plan->balanceInstallments[0])]) }}</flux:heading>
-                                    @if ($lastBalance !== $plan->balanceInstallments[0])
-                                        <flux:text size="sm">{{ __('The last one, :amount', ['amount' => Format::money((int) $lastBalance)]) }}</flux:text>
-                                    @endif
-                                @endif
-                            </dd>
-                        </div>
-                    </dl>
-                @elseif ($example_price !== '')
-                    <flux:text>{{ __('Complete the financing terms and type an example price above the reservation to see the plan.') }}</flux:text>
-                @endif
+                <flux:input wire:model="down_payment_installments" field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end" :label="__('Number of down payment installments')" :description:trailing="__('1 = a single payment')" type="number" min="1" max="120" />
+                <flux:input wire:model="balance_installments" field:class="grid! grid-rows-subgrid row-span-4 mb-6 [&>[data-flux-label]]:self-end" :label="__('Number of balance installments')" :description:trailing="__('For example, 48 = 4 years')" type="number" min="1" max="360" />
             </div>
         </div>
 
@@ -382,14 +328,6 @@ new class extends Component {
                     max="60"
                     class="max-w-xs"
                     required
-                />
-
-                <flux:input
-                    wire:model="reference_price_per_m2"
-                    :label="__('Reference value per m²')"
-                    :description:trailing="__('Whole pesos, for example 350.000. New units take it unless you write another value. Changing it does not change the price of existing units.')"
-                    inputmode="numeric"
-                    class="max-w-xs"
                 />
             </div>
         @endif
