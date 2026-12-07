@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Advisor;
+use App\Models\Amenity;
 use App\Models\Project;
 use App\Models\Unit;
 use App\Models\User;
@@ -56,6 +57,10 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
         ->whereNumber('unit')
         ->can('update', 'unit')
         ->name('units.edit');
+
+    Route::livewire('amenidades', 'pages::panel.amenities')
+        ->can('viewAny', Amenity::class)
+        ->name('amenities.index');
 
     Route::livewire('asesores', 'pages::panel.advisors.index')
         ->can('viewAny', Advisor::class)

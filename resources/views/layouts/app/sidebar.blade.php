@@ -32,6 +32,11 @@
                         <flux:sidebar.item icon="users" :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate data-test="nav-users">
                             {{ __('Users') }}
                         </flux:sidebar.item>
+                        @can('viewAny', \App\Models\Amenity::class)
+                            <flux:sidebar.item icon="sparkles" :href="route('amenities.index')" :current="request()->routeIs('amenities.*')" wire:navigate data-test="nav-amenities">
+                                {{ __('Amenities') }}
+                            </flux:sidebar.item>
+                        @endcan
                     </flux:sidebar.group>
                 @endcan
             </flux:sidebar.nav>

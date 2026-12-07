@@ -292,8 +292,6 @@ new class extends Component {
                 <flux:text>{{ __('The reservation of the project is not below the price of this unit.') }}</flux:text>
             @else
                 @php($plan = $this->plan)
-                @php($lastDownPayment = $plan->downPaymentInstallments === [] ? null : $plan->downPaymentInstallments[array_key_last($plan->downPaymentInstallments)])
-                @php($lastBalance = $plan->balanceInstallments === [] ? null : $plan->balanceInstallments[array_key_last($plan->balanceInstallments)])
                 <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
                     <div>
                         <dt><flux:text size="sm">{{ __('Reservation') }}</flux:text></dt>
@@ -305,10 +303,7 @@ new class extends Component {
                             @if ($plan->reservationCoversDownPayment())
                                 <flux:heading>{{ __('Covered by the reservation') }}</flux:heading>
                             @else
-                                <flux:heading>{{ __(':count × :amount', ['count' => count($plan->downPaymentInstallments), 'amount' => Format::money($plan->downPaymentInstallments[0])]) }}</flux:heading>
-                                @if ($lastDownPayment !== $plan->downPaymentInstallments[0])
-                                    <flux:text size="sm">{{ __('The last one, :amount', ['amount' => Format::money((int) $lastDownPayment)]) }}</flux:text>
-                                @endif
+                                <flux:heading>{{ Format::installments($plan->downPaymentInstallments) }}</flux:heading>
                             @endif
                             <flux:text size="sm">{{ __('Down payment of :amount, minus the reservation', ['amount' => Format::money($plan->downPayment)]) }}</flux:text>
                         </dd>
@@ -328,10 +323,7 @@ new class extends Component {
                             @if ($plan->balanceInstallments === [])
                                 <flux:heading>{{ __('No balance') }}</flux:heading>
                             @else
-                                <flux:heading>{{ __(':count × :amount', ['count' => count($plan->balanceInstallments), 'amount' => Format::money($plan->balanceInstallments[0])]) }}</flux:heading>
-                                @if ($lastBalance !== $plan->balanceInstallments[0])
-                                    <flux:text size="sm">{{ __('The last one, :amount', ['amount' => Format::money((int) $lastBalance)]) }}</flux:text>
-                                @endif
+                                <flux:heading>{{ Format::installments($plan->balanceInstallments) }}</flux:heading>
                             @endif
                         </dd>
                     </div>

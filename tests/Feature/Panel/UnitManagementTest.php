@@ -643,16 +643,25 @@ describe('payment plan', function () {
             ->assertOk()
             ->assertSee(__('Payment plan'))
             ->assertSee(Format::money($plan->reservation))
-            ->assertSee(__(':count × :amount', ['count' => 6, 'amount' => Format::money($plan->downPaymentInstallments[0])]))
-            ->assertSee(__('The last one, :amount', ['amount' => Format::money($plan->downPaymentInstallments[5])]))
+            ->assertSee(__(':count × :amount and the last one of :last', ['count' => 5, 'amount' => Format::money($plan->downPaymentInstallments[0]), 'last' => Format::money($plan->downPaymentInstallments[5])]))
             ->assertSee(Format::money($plan->balance))
-            ->assertSee(__(':count × :amount', ['count' => 48, 'amount' => Format::money($plan->balanceInstallments[0])]))
-            ->assertSee(__('The last one, :amount', ['amount' => Format::money($plan->balanceInstallments[47])]))
+            ->assertSee(__(':count × :amount and the last one of :last', ['count' => 47, 'amount' => Format::money($plan->balanceInstallments[0]), 'last' => Format::money($plan->balanceInstallments[47])]))
             ->assertSeeInOrder([__('Total months'), '54']);
 
         expect($plan->downPaymentInstallments[0])->toBe(4_166_666)
             ->and($plan->balance)->toBe(70_000_000);
     })->with(['admin', 'editor', 'advisor']);
+
+    it('reads "23 × $ X y la última de $ Y", or "24 × $ X" when all are equal', function () {
+        unitPage(User::factory()->advisor()->create(), unitWithTerms())
+            ->assertSee('5 × $ 4.166.666 y la última de $ 4.166.670')
+            ->assertSee('47 × $ 1.458.333 y la última de $ 1.458.349');
+
+        unitPage(User::factory()->advisor()->create(), unitWithTerms(['down_payment_installments' => 5, 'balance_installments' => 35]))
+            ->assertSee('5 × $ 5.000.000')
+            ->assertSee('35 × $ 2.000.000')
+            ->assertDontSee('y la última de');
+    });
 
     it('says when the reservation covers the whole down payment', function () {
         $unit = unitWithTerms(['reservation_amount' => 40_000_000]);

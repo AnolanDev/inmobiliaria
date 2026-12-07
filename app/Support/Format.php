@@ -57,6 +57,33 @@ final class Format
         return number_format($hundredths / 100, $decimals, ',', '.').' m²';
     }
 
+    /**
+     * A run of installments as people read it: "24 × $ 1.000.000" when all
+     * are equal, "23 × $ 1.000.000 y la última de $ 1.000.012" when the last
+     * one absorbs the remainder. The panel and the public site (E5b) use it.
+     *
+     * @param  list<int>  $installments
+     */
+    public static function installments(array $installments): string
+    {
+        if ($installments === []) {
+            return '';
+        }
+
+        $first = $installments[0];
+        $last = $installments[array_key_last($installments)];
+
+        if ($last === $first) {
+            return __(':count × :amount', ['count' => count($installments), 'amount' => self::money($first)]);
+        }
+
+        return __(':count × :amount and the last one of :last', [
+            'count' => count($installments) - 1,
+            'amount' => self::money($first),
+            'last' => self::money($last),
+        ]);
+    }
+
     private static function toDisplayTimezone(DateTimeInterface $value): Carbon
     {
         return Carbon::instance($value)->setTimezone(config()->string('app.display_timezone'));

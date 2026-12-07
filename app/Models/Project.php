@@ -53,6 +53,7 @@ use InvalidArgumentException;
  * @property-read ProjectMedia|null $cover
  * @property-read Collection<int, Unit> $units
  * @property-read Collection<int, Advisor> $advisors
+ * @property-read Collection<int, Amenity> $amenities
  */
 class Project extends Model
 {
@@ -96,6 +97,21 @@ class Project extends Model
     public function municipality(): BelongsTo
     {
         return $this->belongsTo(Municipality::class);
+    }
+
+    /**
+     * The project's amenities in the order chosen for it.
+     *
+     * @return BelongsToMany<Amenity, $this, AmenityProject, 'pivot'>
+     */
+    public function amenities(): BelongsToMany
+    {
+        return $this->belongsToMany(Amenity::class)
+            ->using(AmenityProject::class)
+            ->withPivot('status', 'sort_order')
+            ->withTimestamps()
+            ->orderByPivot('sort_order')
+            ->orderBy('amenities.sort_order');
     }
 
     /**

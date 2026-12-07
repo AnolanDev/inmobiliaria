@@ -28,3 +28,12 @@ it('formats whole pesos with dot thousands separators', function (int $pesos, st
     [3000000000, '$ 3.000.000.000'],
     [-15000, '-$ 15.000'],
 ]);
+
+it('reads a run of installments, naming the last one only when it differs', function (array $installments, string $expected) {
+    expect(Format::installments($installments))->toBe($expected);
+})->with([
+    'all equal' => [[2000000, 2000000, 2000000], '3 × $ 2.000.000'],
+    'a single one' => [[4500000], '1 × $ 4.500.000'],
+    'the last absorbs the remainder' => [[1458333, 1458333, 1458349], '2 × $ 1.458.333 y la última de $ 1.458.349'],
+    'none' => [[], ''],
+]);
