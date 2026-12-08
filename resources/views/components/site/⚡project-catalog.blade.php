@@ -253,7 +253,8 @@ new class extends Component {
             @if ($home)
                 <x-site.label class="text-night">{{ __('Rural · tourist · urban projects') }}</x-site.label>
                 <h1 class="mt-3 max-w-3xl font-display text-4xl leading-tight font-black text-night sm:text-5xl">
-                    {{ __('Here begins your') }} <span class="text-dream">{{ __('dream land') }}</span>
+                    {{-- Generic until E5b, where the cover title and subtitle are edited in the site settings. --}}
+                    {{ __('Find your') }} <span class="text-dream">{{ __('ideal lot') }}</span>
                 </h1>
                 <p class="mt-4 max-w-2xl text-lg text-muted">{{ __('Lots and homes with direct financing and no interest. Find yours by zone, place, price or amenity.') }}</p>
             @else

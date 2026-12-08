@@ -188,15 +188,19 @@ class Project extends Model
     }
 
     /**
-     * Advisors who attend the project, in display order. The public site
-     * uses Advisor::forPublicSite($project) instead: it leaves out the
-     * advisors who are not public.
+     * Advisors who attend the project, in the order chosen for it (then the
+     * general order). The public site uses Advisor::forPublicSite($project)
+     * instead: it leaves out the advisors who are not public.
      *
      * @return BelongsToMany<Advisor, $this>
      */
     public function advisors(): BelongsToMany
     {
-        return $this->belongsToMany(Advisor::class)->orderBy('sort_order')->orderBy('name');
+        return $this->belongsToMany(Advisor::class)
+            ->withPivot('sort_order')
+            ->orderByPivot('sort_order')
+            ->orderBy('advisors.sort_order')
+            ->orderBy('advisors.name');
     }
 
     /**

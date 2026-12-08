@@ -1,7 +1,7 @@
 {{--
-    Pill button, at least 48 px tall: primary (Azul Soñado), secondary (blue
-    border) or whatsapp (Verde Hoja). The focus ring is Brote over a Noche
-    band, so it shows on white (Brote alone is 1.8:1 there).
+    Pill button, at least 48 px tall: primary (primary blue), secondary (blue
+    border) or whatsapp (dark green). The focus ring is light green over a
+    night band, so it shows on white (light green alone is 1.8:1 there).
 --}}
 @props([
     'variant' => 'primary',

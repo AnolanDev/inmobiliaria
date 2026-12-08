@@ -1,4 +1,4 @@
-{{-- A labelled select: radius 12 px, 48 px tall, Brote focus ring. --}}
+{{-- A labelled select: radius 12 px, 48 px tall, light green focus ring. --}}
 @props([
     'label',
     'id',

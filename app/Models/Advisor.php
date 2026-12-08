@@ -72,22 +72,23 @@ class Advisor extends Model
 
     /**
      * The only way the public site gets advisors: public ones only, with the
-     * public columns only, in display order. With a project, only those who
-     * attend it.
+     * public columns only. With a project, only those who attend it, in the
+     * order chosen for that project ("Elegir asesores"); otherwise, in the
+     * general order.
      *
      * @return Builder<Advisor>
      */
     public static function forPublicSite(?Project $project = null): Builder
     {
         return self::query()
-            ->select(self::PUBLIC_COLUMNS)
-            ->where('is_public', true)
-            ->when($project !== null, fn (Builder $query) => $query->whereHas(
-                'projects',
-                fn (Builder $projects) => $projects->whereKey($project?->id),
-            ))
-            ->orderBy('sort_order')
-            ->orderBy('name');
+            ->select(array_map(fn (string $column): string => 'advisors.'.$column, self::PUBLIC_COLUMNS))
+            ->where('advisors.is_public', true)
+            ->when($project !== null, fn (Builder $query) => $query
+                ->join('advisor_project', 'advisor_project.advisor_id', '=', 'advisors.id')
+                ->where('advisor_project.project_id', $project?->id)
+                ->orderBy('advisor_project.sort_order'))
+            ->orderBy('advisors.sort_order')
+            ->orderBy('advisors.name');
     }
 
     /**

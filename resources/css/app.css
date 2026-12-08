@@ -23,10 +23,11 @@
     --font-label: 'Barlow Condensed', 'Nunito Sans', ui-sans-serif, system-ui, sans-serif;
 
     /*
-     * Brand colors. earth: surfaces and big titles, never small text (3.7:1
-     * on white). dream: primary buttons, prices and links. night: text and
-     * footer. sprout: accents only on dream or night. leaf: WhatsApp and
-     * small green text. sand: section backgrounds.
+     * Brand colors, named neutrally. earth (brand green): surfaces and big
+     * titles, never small text (3.7:1 on white). dream (primary blue):
+     * primary buttons, prices and links. night: text and footer. sprout
+     * (light green): accents only on the primary blue or night. leaf (dark
+     * green): WhatsApp and small green text. sand: section backgrounds.
      */
     --color-earth: #4a9628;
     --color-dream: #2a2fa3;
@@ -60,14 +61,14 @@
     --color-zinc-900: #171717;
     --color-zinc-950: #0a0a0a;
 
-    /* Flux accent: Azul Soñado (10.3:1 on white). */
+    /* Flux accent: the primary blue (10.3:1 on white). */
     --color-accent: var(--color-dream);
     --color-accent-content: var(--color-dream);
     --color-accent-foreground: var(--color-white);
 }
 
 @layer theme {
-    /* Dark panel: a light blue derived from Azul Soñado, 7.5:1 on zinc-800, Noche on it 7.8:1. */
+    /* Dark panel: a light blue derived from the primary blue, 7.5:1 on zinc-800, night text on it 7.8:1. */
     .dark {
         --color-accent: #aeb1f5;
         --color-accent-content: #aeb1f5;

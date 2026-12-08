@@ -46,3 +46,18 @@ it('leaves out the panel account and the authorization record', function () {
 
     expect(array_keys(Advisor::forPublicSite()->sole()->getAttributes()))->toEqualCanonicalizing(Advisor::PUBLIC_COLUMNS);
 });
+
+it('follows the order chosen for the project, not the general one', function () {
+    $project = Project::factory()->create();
+    $generallyFirst = Advisor::factory()->public()->create(['sort_order' => 1]);
+    $generallyLast = Advisor::factory()->public()->create(['sort_order' => 9]);
+    $project->advisors()->attach([
+        $generallyFirst->id => ['sort_order' => 2],
+        $generallyLast->id => ['sort_order' => 1],
+    ]);
+
+    $result = Advisor::forPublicSite($project)->get();
+
+    expect($result->pluck('id')->all())->toBe([$generallyLast->id, $generallyFirst->id])
+        ->and(array_keys($result->first()->getAttributes()))->toEqualCanonicalizing(Advisor::PUBLIC_COLUMNS);
+});

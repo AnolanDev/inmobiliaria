@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\SitePageController;
 use App\Models\Advisor;
 use App\Models\Amenity;
 use App\Models\Project;
@@ -11,6 +12,14 @@ use Illuminate\Support\Facades\Route;
 // The public site: no session needed, only published projects.
 Route::view('/', 'pages.site.home')->name('home');
 Route::view('proyectos', 'pages.site.projects')->name('projects.catalog');
+// A slug always has a letter: the old numeric addresses (/proyectos/123) are E7's redirects.
+Route::get('proyectos/{slug}', [SitePageController::class, 'project'])
+    ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
+    ->name('site.project');
+Route::get('proyectos/{slug}/unidades/{unit}', [SitePageController::class, 'unit'])
+    ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
+    ->whereNumber('unit')
+    ->name('site.unit');
 
 Route::livewire('invitacion/{token}', 'pages::auth.accept-invitation')
     ->middleware('guest')

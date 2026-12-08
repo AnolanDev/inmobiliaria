@@ -16,7 +16,7 @@
     $available = (int) $project->available_units;
 @endphp
 
-<article data-test="project-card" {{ $attributes->class('flex flex-col overflow-hidden rounded-[20px] border border-line bg-white') }}>
+<article data-test="project-card" {{ $attributes->class('relative flex flex-col overflow-hidden rounded-[20px] border border-line bg-white transition hover:border-dream focus-within:ring-[3px] focus-within:ring-sprout') }}>
     @if ($cover !== null)
         <img
             src="{{ $cover->thumbUrl() }}"
@@ -40,7 +40,10 @@
             <x-site.label class="text-leaf">{{ $project->zone->label() }}</x-site.label>
         @endif
 
-        <h3 class="font-display text-xl leading-tight font-extrabold text-night">{{ $project->name }}</h3>
+        <h3 class="font-display text-xl leading-tight font-extrabold text-night">
+            {{-- The whole card opens the project page. --}}
+            <a href="{{ route('site.project', $project->slug) }}" class="no-underline after:absolute after:inset-0 focus:outline-none">{{ $project->name }}</a>
+        </h3>
 
         @if ($project->municipality !== null)
             <p class="text-muted">{{ $project->municipality->name }}, {{ $project->municipality->department->name }}</p>

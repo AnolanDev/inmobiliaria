@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PublicUnitStatus;
 use App\Enums\UnitStatus;
 use App\Enums\UnitType;
 use App\Support\AreaInput;
@@ -52,6 +53,12 @@ class Unit extends Model
     use HasFactory;
 
     /**
+     * What the public site may read: never price_per_m2_is_custom (an
+     * internal mark) or the audit timestamps.
+     */
+    public const PUBLIC_COLUMNS = ['id', 'project_id', 'code', 'type', 'area_m2', 'price_per_m2', 'price', 'status', 'description'];
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = [
@@ -72,6 +79,20 @@ class Unit extends Model
             'price_per_m2_is_custom' => 'boolean',
             'price' => 'integer',
         ];
+    }
+
+    /**
+     * The only way the public site reads units: public columns only, plus
+     * whether a current reservation holds each one (is_reserved), without
+     * reading the reservation itself.
+     *
+     * @return Builder<Unit>
+     */
+    public static function forPublicSite(): Builder
+    {
+        return self::query()
+            ->select(array_map(fn (string $column): string => 'units.'.$column, self::PUBLIC_COLUMNS))
+            ->withExists(['currentReservation as is_reserved']);
     }
 
     /**
@@ -145,6 +166,19 @@ class Unit extends Model
     protected function forSale(Builder $query): void
     {
         $query->where('units.status', UnitStatus::Available)->whereDoesntHave('currentReservation');
+    }
+
+    /**
+     * The status the public site shows. Uses is_reserved when the unit was
+     * read with forPublicSite(), so it never loads the reservation.
+     */
+    public function publicStatus(): PublicUnitStatus
+    {
+        $reserved = array_key_exists('is_reserved', $this->getAttributes())
+            ? (bool) $this->getAttribute('is_reserved')
+            : $this->isReserved();
+
+        return PublicUnitStatus::of($this->status, $reserved);
     }
 
     public function areaHundredths(): int

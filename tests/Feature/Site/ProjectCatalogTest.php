@@ -16,37 +16,10 @@ use Livewire\Livewire;
 /*
  * The public catalog (/ and /proyectos): only published projects, filters in
  * the URL, and "available" meaning for sale now (no current reservation).
- * Projects use the DIVIPOLA municipalities already loaded, so Colombia stays
- * the only country unless a test creates another one.
+ * Projects use the DIVIPOLA municipalities already loaded (catalogProject()
+ * in tests/Pest.php), so Colombia stays the only country unless a test
+ * creates another one.
  */
-
-function catalogMunicipality(int $offset = 0): Municipality
-{
-    return Municipality::query()->orderBy('id')->skip($offset)->firstOrFail();
-}
-
-/**
- * @param  array<string, mixed>  $attributes
- */
-function catalogProject(array $attributes = []): Project
-{
-    return Project::factory()->published()->create([
-        'municipality_id' => catalogMunicipality()->id,
-        ...$attributes,
-    ]);
-}
-
-/**
- * A unit priced exactly $millions million pesos (1.000 m² × the value per m²).
- */
-function catalogUnit(Project $project, int $millions, UnitType $type = UnitType::Lot): Unit
-{
-    return Unit::factory()->for($project)->create([
-        'type' => $type,
-        'area_m2' => '1000.00',
-        'price_per_m2' => $millions * 1_000,
-    ]);
-}
 
 /**
  * @return list<string>
