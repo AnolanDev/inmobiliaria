@@ -36,7 +36,7 @@ use InvalidArgumentException;
  * @property int|null $down_payment_installments monthly; 1 = a single payment
  * @property int|null $balance_installments monthly, start after the down payment
  * @property int $reservation_days how long a reservation holds a unit (internal rule)
- * @property int|null $reference_price_per_m2 whole COP, new units take it (internal rule)
+ * @property int|null $reference_price_per_m2 whole COP, new units take it; the site shows it as "Valor del m²"
  * @property VideoSource $video_source
  * @property string|null $video_provider youtube or vimeo, for a link
  * @property string|null $video_external_id the video's id at its provider
@@ -62,6 +62,17 @@ class Project extends Model
     use HasFactory;
 
     public const DEFAULT_RESERVATION_DAYS = 8;
+
+    /**
+     * What the public site may read: never reservation_days (an internal
+     * rule), the import ids or the audit timestamps.
+     */
+    public const PUBLIC_COLUMNS = [
+        'id', 'name', 'slug', 'municipality_id', 'zone', 'description',
+        'reservation_amount', 'down_payment_percent', 'down_payment_installments', 'balance_installments',
+        'reference_price_per_m2', 'video_source', 'video_provider', 'video_external_id', 'video_path',
+        'video_poster_path', 'latitude', 'longitude', 'published_at',
+    ];
 
     /**
      * @var array<string, mixed>
@@ -90,6 +101,19 @@ class Project extends Model
             'latitude' => 'float',
             'longitude' => 'float',
         ];
+    }
+
+    /**
+     * The only way the public site reads projects: published ones, with their
+     * public columns only.
+     *
+     * @return Builder<Project>
+     */
+    public static function forPublicSite(): Builder
+    {
+        return self::query()
+            ->select(array_map(fn (string $column): string => 'projects.'.$column, self::PUBLIC_COLUMNS))
+            ->published();
     }
 
     /**

@@ -8,7 +8,9 @@ use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'welcome')->name('home');
+// The public site: no session needed, only published projects.
+Route::view('/', 'pages.site.home')->name('home');
+Route::view('proyectos', 'pages.site.projects')->name('projects.catalog');
 
 Route::livewire('invitacion/{token}', 'pages::auth.accept-invitation')
     ->middleware('guest')

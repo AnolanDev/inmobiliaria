@@ -6,6 +6,8 @@ use App\Enums\UnitStatus;
 use App\Enums\UnitType;
 use App\Support\AreaInput;
 use Database\Factories\UnitFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -130,6 +132,19 @@ class Unit extends Model
     public function isReserved(): bool
     {
         return $this->currentReservation !== null;
+    }
+
+    /**
+     * Units a client can buy now: available and without a current
+     * reservation. One whose reservation passed its deadline counts even
+     * before the scheduled expiry runs.
+     *
+     * @param  Builder<Unit>  $query
+     */
+    #[Scope]
+    protected function forSale(Builder $query): void
+    {
+        $query->where('units.status', UnitStatus::Available)->whereDoesntHave('currentReservation');
     }
 
     public function areaHundredths(): int
