@@ -38,6 +38,23 @@ return [
         'photo_size' => 480,
     ],
 
+    /*
+     * The site's logo and icon (site settings): PNG or WebP only, never SVG,
+     * which would run code in the site's origin if opened directly. The logo
+     * is kept as a WebP with transparency; the icon (or the logo, when there
+     * is no icon) becomes square PNGs. The opaque sizes get a white
+     * background: iOS paints a transparent home-screen icon black.
+     */
+    'logo' => [
+        'max_kilobytes' => (int) env('MEDIA_LOGO_MAX_KB', 2 * 1024),
+        'max_width' => 800,
+    ],
+
+    'icons' => [
+        'sizes' => [512, 192, 180, 32],
+        'opaque_sizes' => [180],
+    ],
+
     'video' => [
         'max_kilobytes' => (int) env('MEDIA_VIDEO_MAX_KB', 50 * 1024),
 

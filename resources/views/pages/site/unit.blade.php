@@ -8,7 +8,9 @@
     $message = $status === PublicUnitStatus::Available
         ? __('Hello, I want to reserve unit :code of the project :project.', ['code' => $unit->code, 'project' => $project->name])
         : __('Hello, I am interested in unit :code of the project :project.', ['code' => $unit->code, 'project' => $project->name]);
-    $firstAdvisor = $advisors->first(fn ($advisor) => $advisor->whatsapp !== null);
+    // The first advisor of the project with WhatsApp, or else the site's general number.
+    $whatsappNumber = $advisors->first(fn ($advisor) => $advisor->whatsapp !== null)?->whatsapp
+        ?? \App\Models\SiteSetting::current()->whatsapp_number;
     $projectUrl = route('site.project', $project->slug);
 @endphp
 
@@ -68,11 +70,11 @@
         </div>
 
         <aside class="space-y-6 lg:sticky lg:top-6 lg:self-start">
-            @if ($status === PublicUnitStatus::Available && $firstAdvisor !== null)
+            @if ($status === PublicUnitStatus::Available && $whatsappNumber !== null)
                 <x-site.button
                     variant="whatsapp"
                     class="w-full"
-                    :href="WhatsAppLink::to($firstAdvisor->whatsapp, $message)"
+                    :href="WhatsAppLink::to($whatsappNumber, $message)"
                     target="_blank"
                     rel="noopener noreferrer"
                     data-test="reserve-on-whatsapp"
@@ -86,7 +88,7 @@
     </x-site.container>
 
     <x-site.whatsapp-bar
-        :advisor="$firstAdvisor"
+        :number="$whatsappNumber"
         :message="$message"
         :label="$status === PublicUnitStatus::Available ? __('Reserve on WhatsApp') : __('Write on WhatsApp')"
     />

@@ -5,6 +5,7 @@ use App\Models\Advisor;
 use App\Models\Amenity;
 use App\Models\Project;
 use App\Models\Reservation;
+use App\Models\SiteSetting;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -85,6 +86,10 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
     Route::livewire('amenidades', 'pages::panel.amenities')
         ->can('viewAny', Amenity::class)
         ->name('amenities.index');
+
+    Route::livewire('sitio', 'pages::panel.site-settings')
+        ->can('update', SiteSetting::class)
+        ->name('site-settings.edit');
 
     Route::livewire('asesores', 'pages::panel.advisors.index')
         ->can('viewAny', Advisor::class)

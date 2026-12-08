@@ -42,6 +42,11 @@
                                 {{ __('Amenities') }}
                             </flux:sidebar.item>
                         @endcan
+                        @can('update', \App\Models\SiteSetting::class)
+                            <flux:sidebar.item icon="globe-alt" :href="route('site-settings.edit')" :current="request()->routeIs('site-settings.*')" wire:navigate data-test="nav-site-settings">
+                                {{ __('Website') }}
+                            </flux:sidebar.item>
+                        @endcan
                     </flux:sidebar.group>
                 @endcan
             </flux:sidebar.nav>

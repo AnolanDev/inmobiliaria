@@ -252,11 +252,11 @@ new class extends Component {
         <x-site.container class="py-10 sm:py-14">
             @if ($home)
                 <x-site.label class="text-night">{{ __('Rural · tourist · urban projects') }}</x-site.label>
-                <h1 class="mt-3 max-w-3xl font-display text-4xl leading-tight font-black text-night sm:text-5xl">
-                    {{-- Generic until E5b, where the cover title and subtitle are edited in the site settings. --}}
-                    {{ __('Find your') }} <span class="text-dream">{{ __('ideal lot') }}</span>
-                </h1>
-                <p class="mt-4 max-w-2xl text-lg text-muted">{{ __('Lots and homes with direct financing and no interest. Find yours by zone, place, price or amenity.') }}</p>
+                {{-- The cover title and subtitle come from the site settings; generic while they are empty. --}}
+                @php($siteSettings = \App\Models\SiteSetting::current())
+                @php([$beforeHighlight, $highlight, $afterHighlight] = $siteSettings->heroTitleParts())
+                <h1 class="mt-3 max-w-3xl font-display text-4xl leading-tight font-black text-night sm:text-5xl" data-test="hero-title">{{ $beforeHighlight }}<span class="text-dream">{{ $highlight }}</span>{{ $afterHighlight }}</h1>
+                <p class="mt-4 max-w-2xl text-lg text-muted">{{ $siteSettings->heroSubtitle() }}</p>
             @else
                 <h1 class="font-display text-4xl leading-tight font-black text-earth">{{ __('Projects') }}</h1>
                 <p class="mt-3 max-w-2xl text-lg text-muted">{{ __('Find your project by zone, place, price or amenity.') }}</p>

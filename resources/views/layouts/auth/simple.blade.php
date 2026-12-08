@@ -7,10 +7,15 @@
         <div class="bg-background flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
             <div class="flex w-full max-w-sm flex-col gap-2">
                 <a href="{{ route('home') }}" class="flex flex-col items-center gap-2 font-medium" wire:navigate>
-                    <span class="flex h-9 w-9 mb-1 items-center justify-center rounded-md">
-                        <x-app-logo-icon class="size-9 text-accent-content" />
-                    </span>
-                    <span class="sr-only">{{ config('app.name', 'Laravel') }}</span>
+                    @php($siteSettings = \App\Models\SiteSetting::current())
+                    @if ($siteSettings->logoUrl() !== null)
+                        <img src="{{ $siteSettings->logoUrl() }}" alt="" width="{{ $siteSettings->logo_width }}" height="{{ $siteSettings->logo_height }}" class="mb-1 h-12 w-auto max-w-56 object-contain" />
+                    @else
+                        <span class="flex h-9 w-9 mb-1 items-center justify-center rounded-md">
+                            <x-app-logo-icon class="size-9 text-accent-content" />
+                        </span>
+                    @endif
+                    <span class="text-lg font-semibold" data-test="trade-name">{{ $siteSettings->tradeName() }}</span>
                 </a>
                 <div class="flex flex-col gap-6">
                     {{ $slot }}

@@ -46,7 +46,8 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E4a | Separaciones: núcleo atómico, historial y concurrencia | E3 | `feat(reservations): reserve units atomically with append-only history` |
 | E4b | Separaciones: panel y vencimientos | E4a | `feat(reservations): add reservation panel and scheduled expiry` |
 | E5a | Sitio público: catálogo y fichas | E2b-1, E2b-2, E2c, E3, E4a | `feat(site): add public catalog with filters and project pages` |
-| E5b | Simulador, WhatsApp, ajustes del sitio, SEO y política | E5a | `feat(site): add installment simulator, WhatsApp contact and SEO pages` |
+| E5b | Ajustes del sitio, política de datos, cronograma y SEO (en tres commits: E5b-1, E5b-2 y E5b-3) | E5a | `feat(site): add site settings with logo, favicon and general contact`, `feat(site): add versioned privacy policy`, `feat(site): add payment schedule, meta tags and sitemap` |
+| E5c | Confianza, conversión y rediseño del sitio según el diseño v2 (pedido del 2026-12-08, sin planear todavía: ver `docs/pendientes.md`) | E5b | por definir |
 | E6 | Interesados | E5b | `feat(leads): add contact form with consent, spam protection and lead management` |
 | E7 | Migración desde la página anterior y redirecciones | E2b-1, E2b-2 | `feat(import): add read-only legacy import and legacy URL redirects` |
 | E8b | Despliegue completo en el subdominio de pruebas | todo lo anterior | `docs: record production deployment checks` |
@@ -59,6 +60,8 @@ Cambio de orden (aprobado al cerrar E1): E2a se hace antes que E8a, porque E8a n
 Cambio de orden del 2026-12-06 (aprobado al cerrar E2a): E2b va antes que E8a y se divide en dos commits, E2b-1 (fotos, video y mapa) y E2b-2 (asesores). E8a va después de E2b-2: así su `app:doctor` y su guía cubren también los medios (enlace de `storage`, WebP, límites de subida).
 
 Agregado el 2026-12-06 (después de E3): E2c, amenidades, va antes de E4a. E5a depende también de E2c (filtro por amenidad).
+
+Cambio de orden del 2026-12-08 (después de E5a-2): E5b va antes que E5c, porque E5c depende de lo que trae E5b (correo general, política de datos publicada y ajustes del sitio). El pedido de E5c (con E6) queda en `docs/pendientes.md` hasta planearlo.
 
 ### E0 — Ajustes por la verificación de producción
 
@@ -115,6 +118,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - límites de subida: el límite efectivo (`UploadLimit`: el menor entre `config/media.php`, `upload_max_filesize` y `post_max_size`) comparado con el configurado para fotos y video, con advertencia si el servidor admite menos;
   - medios: `gd` con soporte WebP (`imagewebp`), `exif` (sin ella, las fotos del celular no se enderezan), `memory_limit` suficiente para procesar una foto del máximo de megapíxeles, y el enlace `public/storage` (o la alternativa: el disco de medios apuntando a `public/media` con `MEDIA_DISK`);
   - con `APP_ENV=staging`: que `APP_URL` responda 401 sin credenciales (protección del subdominio). Si el servidor no puede consultarse a sí mismo por HTTP, lo informa como "no comprobable", no como correcto.
+  - que `APP_URL` sea la dirección real del sitio (https, sin `localhost` ni el valor de ejemplo): de ella salen las URL absolutas del sitemap, de Open Graph y del `canonical` (E5b-3). Agregado el 2026-12-08.
 - **Entorno de pruebas:** `robots.txt` y cabecera `X-Robots-Tag: noindex` con `APP_ENV=staging`, y protección con usuario y contraseña ("Privacidad de directorios" de cPanel o equivalente) **hasta el cambio de dominio**, porque tendrá proyectos y asesores reales después de la migración.
 - **`.github/dependabot.yml`:** composer, npm y github-actions, semanal y agrupado.
 - **`docs/despliegue.md`**, guía con marcadores (`CUENTA_<base>`, `<ruta>`, `<subdominio>`):
@@ -124,6 +128,8 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - Al crear la base: `ALTER DATABASE CUENTA_<base> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` (nace en latin1).
   - Cron: `* * * * * /opt/alt/php83/usr/bin/php <ruta>/artisan schedule:run >> /dev/null 2>&1` (cada minuto). La cola se procesa desde el programador (`queue:work --stop-when-empty --max-time=50`, `withoutOverlapping`). Desde E4b hay una tarea programada real, `reservations:expire` (00:05 en Bogotá y cada hora): el chequeo de `app:doctor` sobre la última ejecución del programador deja de ser opcional.
   - Tras cada subida: `storage:link`, permisos de `storage/` y `bootstrap/cache`, `optimize`.
+  - Una versión con migraciones nuevas se migra enseguida después de subirla: hasta entonces, las páginas que leen una tabla nueva (por ejemplo `site_settings`, que leen todas las páginas desde E5b-1) responden con error. Agregado el 2026-12-08.
+  - `public/robots.txt` no existe desde E5b-3 (lo sirve una ruta): si una subida lo vuelve a copiar, el servidor web lo entrega antes que la ruta. Borrarlo si aparece. Agregado el 2026-12-08.
   - Medios: la subida de una versión nueva **no** reemplaza `storage/app/public` (ni `public/media`, si se usa la alternativa): ahí están las fotos y videos. Esas carpetas entran en las copias de seguridad. `Options -Indexes` en `public/.htaccess` para que no se listen las carpetas.
   - Nota para el editor: comprimir los videos antes de subirlos (HandBrake, preset "Fast 720p30").
 - **Pruebas:** cada chequeo de `app:doctor` con su caso de falla (incluida la respuesta 401 simulada con `Http::fake`); `noindex` en staging.
@@ -321,7 +327,17 @@ Decisiones del dueño del producto (2026-12-07): prórrogas de máximo 8 días c
 ### E5b — Simulador, WhatsApp, ajustes del sitio, SEO y política
 
 - **Movido a E5a-2** (decisión del 2026-12-07): el plan de cada unidad en tres pasos y el WhatsApp de los asesores en las fichas. E5b conserva el número general, los ajustes, el logo y el nombre comercial, el cronograma mensual, el SEO y la política.
-- **Ajustes del sitio** (`site_settings`, una fila, solo admin): número general de WhatsApp y correo general de avisos; logo y nombre comercial (nunca en el repositorio); título y subtítulo de la portada (mientras tanto, el genérico "Encuentre su lote ideal"). Ningún texto de marca queda fijo en el código.
+- **Dividido en tres commits** (decisión del 2026-12-08):
+  - **E5b-1** `feat(site): add site settings with logo, favicon and general contact`: ajustes del sitio, cifras de confianza, título de la portada, botón general de WhatsApp e insignia "Portada" del panel con fondo sólido (se leía mal sobre fotos verdes).
+  - **E5b-2** `feat(site): add versioned privacy policy`: política de tratamiento de datos por versiones (panel, página pública y enlace en el pie).
+  - **E5b-3** `feat(site): add payment schedule, meta tags and sitemap`: cronograma mes a mes, etiquetas meta y Open Graph, `sitemap.xml` y `robots.txt` dinámico.
+- **Decisiones del 2026-12-08:** el logo y el ícono se suben solo en PNG o WebP, nunca SVG (un SVG abierto directamente ejecutaría código en el origen del sitio); hay un ícono opcional (cuadrado) y, sin él, el ícono sale del logo; el logo y el nombre comercial también van en la pantalla de ingreso y en el menú del panel; el correo general es solo interno y nunca se muestra en el sitio; el sitemap lleva los proyectos publicados y sus unidades disponibles o separadas.
+- **Ajustes del sitio** (`/panel/sitio`, "Sitio web", solo admin con `SiteSettingPolicy`). Nada de esto va al repositorio; mientras un campo esté vacío, el sitio usa el valor neutro (el nombre de la aplicación, el logo neutro, "Encuentre su lote ideal").
+  - **Tabla `site_settings`**, una sola fila (`id` fijo en 1, sin autoincremento, CHECK `site_settings_single_row`; la crea la migración): `trade_name`, `logo_path` con `logo_width` y `logo_height` (CHECK: los tres o ninguno), `icon_token` (prefijo aleatorio de los PNG del favicon) e `icon_is_custom`, `hero_title`, `hero_highlight` (debe aparecer tal cual en el título) y `hero_subtitle`, `whatsapp_number` (celular, CHECK como el de los asesores), `contact_email` (interno), `updated_by`, `timestamps()`. Se lee con `SiteSetting::current()`, una vez por petición.
+  - **Tabla `site_figures`**: `value`, `label` y `sort_order` único con CHECK entre 1 y 4, así que la base nunca guarda una quinta cifra. Se guardan todas juntas, en el orden del formulario. Sin cifras, la franja del inicio no aparece.
+  - **Logo:** `PhotoProcessor::processLogo()` (tipo real por contenido, megapíxeles antes de decodificar), WebP con su transparencia, máximo 800 px de ancho, nombre aleatorio; límite de peso en `media.logo`.
+  - **Logo para fondo oscuro** (opcional, agregado el 2026-12-08 tras probar con la marca real): el mismo procesamiento que el logo, sin favicons (`dark_logo_path` con `dark_logo_width` y `dark_logo_height`, CHECK `site_settings_dark_logo_complete`). El pie lo muestra sin caja ni fondo; sin él, el nombre comercial en blanco.
+  - **Favicon:** `App\Support\SiteIcons` hace PNG cuadrados de 32, 180, 192 y 512 px (`media.icons`), con el 180 sobre fondo blanco (iOS pinta de negro la transparencia), desde el ícono subido o, sin él, desde el logo. Cada cambio usa un prefijo nuevo y borra los anteriores. Sin logo ni ícono, quedan los neutros de `public/`.
 - **`InstallmentPlan`** (`App\Support\InstallmentPlan`, clase pura, enteros en COP) **ya existe desde E2a**; E5b la usa sin cambiar sus reglas. Datos: precio `P` de la unidad y las condiciones fijas del proyecto: separación `S`, porcentaje `p` (1..100), cuotas de la inicial `n_i` (≥ 1) y cuotas del saldo `n_s` (≥ 1). Nada lo elige el cliente.
   - Cuota inicial `I = ⌈P × p / 100⌉` (hacia arriba, para no quedar bajo el porcentaje).
   - La separación se descuenta de la inicial: se dividen `I − S` pesos en `n_i` cuotas.
@@ -331,7 +347,7 @@ Decisiones del dueño del producto (2026-12-07): prórrogas de máximo 8 días c
   - Precondición `S < P`; si no se cumple, el simulador no se muestra.
 - **Simulador** en la ficha de unidad (solo unidades disponibles): solo **muestra** el plan de esa unidad con las condiciones del proyecto (separación, cuotas de la inicial, saldo y cuotas del saldo, con su cronograma por número de mes); el visitante no elige porcentaje ni plazos.
 - **Texto de las cuotas** (decisión del 2026-12-06): "23 × $ X y la última de $ Y" cuando la última absorbe el redondeo, y "24 × $ X" cuando todas son iguales (no "24 × $ X; la última, $ Y"). Lo da `App\Support\Format::installments()`, que la ficha de la unidad del panel ya usa desde E2c.
-- **WhatsApp:** enlace `wa.me` con el número de cada asesor del proyecto (o el general si no hay) y mensaje prellenado con proyecto y unidad.
+- **WhatsApp:** enlace `wa.me` con el número de cada asesor del proyecto (o el general si no hay) y mensaje prellenado con proyecto y unidad. El botón general "Escríbanos por WhatsApp" aparece solo con número general: flotante en el inicio y el catálogo, y en el pie de todas las páginas (del tamaño de su texto). Nunca hay dos botones de WhatsApp visibles a la vez: el flotante y la barra del celular se ocultan mientras el pie está a la vista (IntersectionObserver con Alpine, sin librerías; sin animación con `prefers-reduced-motion`). En las fichas mandan los asesores; si ninguno tiene WhatsApp, la barra del celular, "Separar por WhatsApp" y el bloque de contacto usan el número general con el mismo mensaje.
 - **SEO:** etiquetas meta y Open Graph, `sitemap.xml` con lo publicado.
 - **Política de tratamiento de datos:** tabla `privacy_policies` (`version`, `body`, `published_at`); el admin carga versiones y publica una; una versión publicada no se edita (se crea otra). Página pública con la versión vigente.
 - **Pruebas:** las de `InstallmentPlan` ya existen (E2a); el simulador muestra el plan calculado con las condiciones del proyecto y no ofrece elegir; el enlace de WhatsApp lleva el número y el texto correctos; sitemap solo con lo publicado; una versión publicada no se puede editar.

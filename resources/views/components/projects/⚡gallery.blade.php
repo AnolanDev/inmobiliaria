@@ -226,7 +226,7 @@ new class extends Component {
                     />
 
                     @if ($item->is_cover)
-                        <flux:badge size="sm" color="green" class="absolute start-2 top-2">{{ __('Cover') }}</flux:badge>
+                        <flux:badge size="sm" color="zinc" variant="solid" class="absolute start-2 top-2">{{ __('Cover') }}</flux:badge>
                     @endif
 
                     @can('update', $project)

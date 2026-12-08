@@ -1,11 +1,17 @@
 {{--
     The public site: brand colors and fonts, always light, without Flux's
-    appearance switch. The general WhatsApp button and the privacy policy
-    link arrive with the site settings (E5b).
+    appearance switch. The trade name, the logo and the icons come from the
+    site settings (neutral values while they are empty). Pages without
+    advisors of their own (home and catalog) ask for the floating general
+    WhatsApp button.
 --}}
 @props([
     'title' => null,
+    'generalWhatsapp' => false,
 ])
+
+@php($siteSettings = \App\Models\SiteSetting::current())
+@php($tradeName = $siteSettings->tradeName())
 
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -13,11 +19,9 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-        <title>{{ filled($title) ? $title.' - '.config('app.name') : config('app.name') }}</title>
+        <title>{{ filled($title) ? $title.' - '.$tradeName : $tradeName }}</title>
 
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        @include('partials.favicons')
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
@@ -29,7 +33,7 @@
 
         <header x-data="{ menu: false }" class="relative border-b border-line bg-white">
             <x-site.container class="flex items-center justify-between gap-4 py-3">
-                <a href="{{ route('home') }}" class="text-night no-underline" aria-label="{{ __('Home') }}: {{ config('app.name') }}">
+                <a href="{{ route('home') }}" class="text-night no-underline" aria-label="{{ __('Home') }}: {{ $tradeName }}">
                     <x-site.logo />
                 </a>
 
@@ -57,25 +61,42 @@
 
         <footer id="contacto" class="bg-night text-white">
             <x-site.container class="grid gap-8 py-12 sm:grid-cols-2">
-                <div class="grid content-start gap-3">
-                    <x-site.logo />
+                <div class="grid content-start justify-items-start gap-3">
+                    {{-- The logo for dark backgrounds, or the trade name in white. --}}
+                    @if ($siteSettings->darkLogoUrl() !== null)
+                        <img
+                            src="{{ $siteSettings->darkLogoUrl() }}"
+                            alt="{{ $tradeName }}"
+                            width="{{ $siteSettings->dark_logo_width }}"
+                            height="{{ $siteSettings->dark_logo_height }}"
+                            class="h-10 w-auto max-w-48 object-contain"
+                            data-test="footer-logo"
+                        >
+                    @else
+                        <p class="font-display text-2xl font-black text-white" data-test="footer-name">{{ $tradeName }}</p>
+                    @endif
                     <p class="max-w-sm text-white/80">{{ __('Lots and homes with direct financing and no interest.') }}</p>
                 </div>
 
-                <div class="grid content-start gap-3">
+                <div class="grid content-start justify-items-start gap-3">
                     <x-site.label class="text-sprout">{{ __('Contact') }}</x-site.label>
                     <p class="text-white/80">{{ __('Each project page shows its advisors: write to them on WhatsApp and they will answer your questions.') }}</p>
                     <a href="{{ route('projects.catalog') }}" class="font-bold text-white underline decoration-sprout decoration-2">{{ __('See the projects') }}</a>
+                    <x-site.general-whatsapp class="mt-2" />
                 </div>
             </x-site.container>
 
             <div class="border-t border-white/15">
                 <x-site.container class="flex flex-col gap-2 py-6 text-sm text-white/80 sm:flex-row sm:justify-between">
                     <p>{{ __('Reference images, subject to change.') }}</p>
-                    <p>© {{ now(config()->string('app.display_timezone'))->year }} {{ config('app.name') }}</p>
+                    <p>© {{ now(config()->string('app.display_timezone'))->year }} {{ $tradeName }}</p>
                 </x-site.container>
             </div>
         </footer>
+
+        @if ($generalWhatsapp)
+            <x-site.general-whatsapp :floating="true" />
+        @endif
 
         @livewireScripts
     </body>

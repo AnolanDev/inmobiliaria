@@ -1,5 +1,7 @@
-<x-layouts::site>
+<x-layouts::site :general-whatsapp="true">
     <livewire:site.project-catalog :per-page="9" :home="true" />
+
+    <x-site.trust-figures />
 
     <section id="como-comprar" class="scroll-mt-4 bg-sand" aria-labelledby="how-to-buy">
         <x-site.container class="py-14">

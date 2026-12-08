@@ -1,7 +1,9 @@
 {{-- A published project: photos, description, amenities, video, units and map; sale terms and advisors aside. --}}
 @php
     $message = __('Hello, I am interested in the project :project.', ['project' => $project->name]);
-    $firstAdvisor = $advisors->first(fn ($advisor) => $advisor->whatsapp !== null);
+    // The first advisor of the project with WhatsApp, or else the site's general number.
+    $whatsappNumber = $advisors->first(fn ($advisor) => $advisor->whatsapp !== null)?->whatsapp
+        ?? \App\Models\SiteSetting::current()->whatsapp_number;
 @endphp
 
 <x-layouts::site :title="$project->name">
@@ -59,5 +61,5 @@
         </aside>
     </x-site.container>
 
-    <x-site.whatsapp-bar :advisor="$firstAdvisor" :message="$message" :label="__('Write on WhatsApp')" />
+    <x-site.whatsapp-bar :number="$whatsappNumber" :message="$message" :label="__('Write on WhatsApp')" />
 </x-layouts::site>

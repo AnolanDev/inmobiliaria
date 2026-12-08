@@ -1,9 +1,12 @@
 {{--
     "Quiero que me contacten": the place of E6's contact form. Until then it
     shows the project's public advisors, in the project's order, each with
-    a WhatsApp chat that already names the project (and the unit).
+    a WhatsApp chat that already names the project (and the unit). When no
+    advisor has WhatsApp, the site's general number takes the same message.
 --}}
 @props(['advisors', 'message'])
+
+@php($generalLink = $advisors->contains(fn ($advisor) => $advisor->whatsapp !== null) ? null : \App\Models\SiteSetting::current()->whatsappLink($message))
 
 @use('App\Support\ColombianPhone')
 @use('App\Support\WhatsAppLink')
@@ -47,5 +50,9 @@
                 </li>
             @endforeach
         </ul>
+    @endif
+
+    @if ($generalLink !== null)
+        <x-site.button variant="whatsapp" class="mt-4 w-full" :href="$generalLink" target="_blank" rel="noopener noreferrer" data-test="general-whatsapp">{{ __('Write to us on WhatsApp') }}</x-site.button>
     @endif
 </section>

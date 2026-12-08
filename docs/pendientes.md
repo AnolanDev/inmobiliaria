@@ -4,3 +4,81 @@
 - **Copias de seguridad (antes de producción):** definir copias de seguridad automáticas de la base de datos en cPanel (frecuencia, retención y dónde se guardan) y probar una restauración completa antes de salir a producción. Si hay triggers, revisar su `DEFINER` al restaurar: apunta al usuario dueño de la cuenta original.
 - **Dependabot:** antes de producción, configurar `.github/dependabot.yml` para actualizaciones de versión. El kit traía uno solo para GitHub Actions; se retiró en E0 para configurarlo completo en su momento.
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
+
+## Siguiente después de E5b: E5c + E6 (pedido del 2026-12-08, sin planear)
+
+Confianza, conversión y rediseño del sitio público según el diseño v2 aprobado el 2026-12-08. Va después de E5b porque depende de lo que E5b trae: el correo general, la política de datos publicada y los ajustes del sitio. Antes de escribir código: plan detallado, sin código, con la división en commits (sugerencia: datos y panel; solicitudes de visita; rediseño visual), y esperar la aprobación del dueño del producto.
+
+**Cambio de plan** (anotarlo con fecha en `docs/specs/fase-1-plan.md`): E6 se une a E5c; el formulario "Agende su visita" es el formulario de contacto de E6.
+
+**A. Datos nuevos del proyecto.** Se editan en el panel (administrador y editor) y todos son opcionales. En el sitio, cada bloque aparece solo si tiene datos. Nada de datos reales en el repositorio.
+1. Resumen corto (máximo 280 caracteres), además de la descripción completa.
+2. Servicios e infraestructura, separados de las amenidades: lista fija (agua, energía, vías internas, saneamiento, internet, gas), con un detalle de texto por proyecto ("Acueducto veredal en cada lote"). Proponer el modelo.
+3. Seguridad jurídica:
+   - tipo de escritura (individual, en trámite u otra, con texto);
+   - número y fecha de la licencia de parcelación;
+   - "el precio incluye" (lista corta).
+
+   Lo legal lo edita solo el administrador.
+4. Tiempos de llegada: lugares con su tiempo ("Rionegro · 1 h"), ordenables.
+5. Brochure en PDF (validado por contenido, tamaño desde `config/media.php`) y masterplan como imagen (`PhotoProcessor`, ampliable en el sitio).
+6. Tamaño de los lotes del proyecto: se CALCULA de las unidades disponibles (mínimo y máximo de `area_m2`); no se escribe a mano.
+
+**B. Solicitudes de visita o contacto (antes E6).**
+- **Formulario "Agende su visita"** en la ficha del proyecto y en la de la unidad:
+  - campos: nombre, celular (`ColombianPhone`), correo opcional, preferencia (este fin de semana, entre semana, que me llamen) y mensaje opcional;
+  - casilla de autorización de la Ley 1581, enlazada a la política vigente; se guardan la versión aceptada y la fecha;
+  - si no hay política publicada, el formulario no se muestra.
+- **Antispam:** campo trampa y límite por IP, sin servicios externos (nada de reCAPTCHA).
+- **Panel "Solicitudes":**
+  - estado (nueva, contactada, cerrada) con nota;
+  - las ven el administrador y el asesor asignado. Se asignan automáticamente al primer asesor del proyecto, y el administrador puede cambiarlo;
+  - datos personales con la misma regla que los clientes de las separaciones.
+- **Aviso por correo** al correo general (E5b) y al asesor asignado, por cola, procesada desde `schedule:run` (sin procesos permanentes en el hosting).
+- **Plazo de conservación** de las solicitudes: proponerlo para la política.
+
+**C. Rediseño visual según la v2.** Con la marca actual: mismas fuentes y colores, sin serif ni paleta nueva.
+
+Principios:
+- imagen protagonista;
+- títulos muy grandes (h1 de 72 a 84 px en escritorio y de 38 px en celular);
+- mucho aire;
+- líneas finas en vez de cajas con borde;
+- un solo acento por pantalla: el azul principal, en acciones y precios;
+- microinteracciones suaves (zoom leve de la foto de las tarjetas, elevación de las tarjetas de lotes), respetando `prefers-reduced-motion`.
+
+Por pantalla:
+- **Encabezado:** logo, menú y botón "Agendar visita" (fondo noche).
+- **Inicio:**
+  - título grande a la izquierda y texto corto a la derecha;
+  - debajo, la portada del proyecto destacado a todo el ancho (radio de 28 px), con el buscador de 3 campos (ubicación, tamaño del lote, presupuesto) en una barra en píldora que flota sobre el borde inferior de la imagen;
+  - franja de cifras de confianza, tomadas de los ajustes del sitio (si no hay cifras, no aparece);
+  - tarjetas de proyecto sin borde: foto 4:3, zona · municipio, nombre, "Lotes de X a Y m²", "Desde $ X" y "N disponibles";
+  - "Comprar su lote en tres pasos", con 01/02/03 y una línea superior;
+  - bloque "Camine el terreno antes de decidir", con "Agendar visita" y WhatsApp.
+- **Ficha del proyecto:**
+  - nombre grande, con "Agendar visita", WhatsApp y "Brochure";
+  - galería: portada grande y 2 fotos más;
+  - franja de ficha técnica: tamaño de los lotes, precio desde, disponibles, primer tiempo de llegada y escritura;
+  - resumen con "Leer la descripción completa";
+  - Servicios e infraestructura;
+  - masterplan, y los lotes como tarjetas (filtros: disponibles, por tamaño, todos);
+  - amenidades con su estado;
+  - Seguridad jurídica;
+  - Cómo llegar: el mapa tras el clic, más los tiempos de llegada;
+  - al lado, el formulario de visita sobre fondo noche y las condiciones de venta.
+- **Ficha de la unidad:**
+  - precio grande con su cálculo (área × valor del m²);
+  - plan de pagos con una barra de proporciones (separación, resto de la inicial, saldo) y los meses de cada tramo;
+  - bloque "¿Este es su lote?", con visita y WhatsApp;
+  - "El precio incluye".
+- **Celular:** foto a todo el ancho, con el contenido en una lámina redondeada que sube sobre ella, y una barra fija abajo con "Agendar visita" y WhatsApp.
+- **Catálogo:** filtro por tamaño del lote (sobre las unidades disponibles), en la URL como los demás.
+
+El plan debe incluir:
+- tablas y columnas;
+- pantallas y permisos;
+- pruebas, incluidas las de privacidad de las solicitudes, las del antispam y las que comprueban que un bloque vacío no se muestra;
+- rendimiento en hosting compartido;
+- migraciones que debe aplicar el dueño del producto;
+- riesgos.

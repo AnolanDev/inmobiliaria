@@ -38,8 +38,8 @@ class SaveAdvisor
         $rules = [
             'name' => ['required', 'string', 'max:150'],
             'email' => ['nullable', 'string', 'email', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:30', self::phoneRule(mobileOnly: false)],
-            'whatsapp' => ['nullable', 'string', 'max:30', self::phoneRule(mobileOnly: true)],
+            'phone' => ['nullable', 'string', 'max:30', ColombianPhone::rule(mobileOnly: false)],
+            'whatsapp' => ['nullable', 'string', 'max:30', ColombianPhone::rule(mobileOnly: true)],
             'social_links' => ['nullable', 'array:'.implode(',', array_column(SocialNetwork::cases(), 'value'))],
             'sort_order' => ['nullable', 'integer', 'between:0,9999'],
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id'), Rule::unique('advisors', 'user_id')->ignore($advisor?->id)],
@@ -101,17 +101,6 @@ class SaveAdvisor
         });
 
         return $advisor;
-    }
-
-    private static function phoneRule(bool $mobileOnly): Closure
-    {
-        return function (string $attribute, mixed $value, Closure $fail) use ($mobileOnly): void {
-            if (! is_string($value) || ColombianPhone::normalize($value, $mobileOnly) === null) {
-                $fail($mobileOnly
-                    ? __('Write a Colombian mobile number: 10 digits starting with 3.')
-                    : __('Write a Colombian number of 10 digits: a mobile (3…) or a landline (60…).'));
-            }
-        };
     }
 
     private static function socialLinkRule(SocialNetwork $network): Closure
