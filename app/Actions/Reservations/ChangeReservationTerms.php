@@ -2,10 +2,10 @@
 
 namespace App\Actions\Reservations;
 
-use App\Actions\Units\LockUnit;
 use App\Enums\ReservationEventType;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Support\HistoryNote;
 use App\Support\MoneyInput;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
 class ChangeReservationTerms
 {
     public function __construct(
-        private LockUnit $lockUnit,
+        private LockCurrentReservation $lockCurrentReservation,
         private ReservationHistory $history,
     ) {}
 
@@ -41,24 +41,11 @@ class ChangeReservationTerms
         Gate::forUser($actor)->authorize('changeTerms', $reservation);
 
         $terms = $this->validateTerms($input);
-        $note = trim($note);
-
-        if ($note === '') {
-            throw ValidationException::withMessages(['note' => __('Write a note explaining the change.')]);
-        }
-
-        if (mb_strlen($note) > 1000) {
-            throw ValidationException::withMessages(['note' => __('The note can have up to 1.000 characters.')]);
-        }
+        $note = HistoryNote::validated($note);
 
         DB::transaction(function () use ($reservation, $terms, $note, $actor): void {
             // Unit first, then reservation: the order of every other action.
-            $this->lockUnit->handle($reservation->unit_id);
-            $locked = Reservation::query()->whereKey($reservation->id)->lockForUpdate()->firstOrFail();
-
-            if (! $locked->isCurrent()) {
-                throw ValidationException::withMessages(['reservation' => __('Only a current reservation can change its terms.')]);
-            }
+            $locked = $this->lockCurrentReservation->handle($reservation);
 
             $before = $locked->terms();
 

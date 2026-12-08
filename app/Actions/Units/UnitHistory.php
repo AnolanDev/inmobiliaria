@@ -3,6 +3,7 @@
 namespace App\Actions\Units;
 
 use App\Enums\UnitStatus;
+use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\UnitCorrection;
 use App\Models\UnitEvent;
@@ -15,11 +16,15 @@ use App\Models\User;
  */
 class UnitHistory
 {
-    public function status(Unit $unit, ?UnitStatus $from, UnitStatus $to, string $note, User $actor): void
+    /**
+     * @param  Reservation|null  $reservation  the reservation a sale comes from
+     */
+    public function status(Unit $unit, ?UnitStatus $from, UnitStatus $to, string $note, User $actor, ?Reservation $reservation = null): void
     {
         (new UnitEvent)->forceFill([
             'unit_id' => $unit->id,
             'user_id' => $actor->id,
+            'reservation_id' => $reservation?->id,
             'from_status' => $from,
             'to_status' => $to,
             'note' => $note,

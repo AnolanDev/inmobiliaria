@@ -5,6 +5,7 @@ use App\Actions\Units\ResetUnitPricePerM2;
 use App\Enums\UnitStatus;
 use App\Enums\UnitType;
 use App\Models\Project;
+use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\UnitPriceChange;
 use App\Support\Format;
@@ -159,6 +160,20 @@ new class extends Component {
         return $this->unit->project->installmentPlanFor($this->unit->price);
     }
 
+    /**
+     * Whether "Reserve" is offered: an available unit with no current
+     * reservation and a project with complete sale terms (ReserveUnit checks
+     * all of it again, with the unit locked).
+     */
+    #[Computed]
+    public function canReserve(): bool
+    {
+        return Gate::allows('create', Reservation::class)
+            && $this->unit->status === UnitStatus::Available
+            && $this->unit->currentReservation === null
+            && $this->plan !== null;
+    }
+
     #[Computed]
     public function canResetPricePerM2(): bool
     {
@@ -178,7 +193,7 @@ new class extends Component {
         $this->unit->refresh();
         $this->shownStatus = $this->unit->status->value;
         $this->note = '';
-        unset($this->history, $this->canResetPricePerM2, $this->plan);
+        unset($this->history, $this->canResetPricePerM2, $this->plan, $this->canReserve);
 
         Flux::modal($modal)->close();
         Flux::toast(variant: 'success', text: $message);
@@ -234,6 +249,14 @@ new class extends Component {
         </div>
 
         <div class="flex flex-wrap gap-2">
+            @if ($this->canReserve)
+                <flux:button variant="primary" icon="bookmark" :href="route('reservations.create', $unit)" wire:navigate data-test="reserve-unit-button">{{ __('Reserve') }}</flux:button>
+            @endif
+            @if ($currentReservation !== null)
+                @can('view', $currentReservation)
+                    <flux:button icon="eye" :href="route('reservations.show', $currentReservation)" wire:navigate data-test="view-reservation-button">{{ __('View reservation') }}</flux:button>
+                @endcan
+            @endif
             @can('update', $unit)
                 <flux:button icon="pencil-square" :href="route('units.edit', $unit)" wire:navigate data-test="edit-unit-button">{{ __('Edit') }}</flux:button>
             @endcan
@@ -297,47 +320,7 @@ new class extends Component {
             @elseif ($this->plan === null)
                 <flux:text>{{ __('The reservation of the project is not below the price of this unit.') }}</flux:text>
             @else
-                @php($plan = $this->plan)
-                <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                    <div>
-                        <dt><flux:text size="sm">{{ __('Reservation') }}</flux:text></dt>
-                        <dd><flux:heading data-test="plan-reservation">{{ Format::money($plan->reservation) }}</flux:heading></dd>
-                    </div>
-                    <div>
-                        <dt><flux:text size="sm">{{ __('Each down payment installment') }}</flux:text></dt>
-                        <dd data-test="plan-down-payment">
-                            @if ($plan->reservationCoversDownPayment())
-                                <flux:heading>{{ __('Covered by the reservation') }}</flux:heading>
-                            @else
-                                <flux:heading>{{ Format::installments($plan->downPaymentInstallments) }}</flux:heading>
-                            @endif
-                            <flux:text size="sm">{{ __('Down payment of :amount, minus the reservation', ['amount' => Format::money($plan->downPayment)]) }}</flux:text>
-                        </dd>
-                    </div>
-                    <div>
-                        <dt><flux:text size="sm">{{ __('Balance to finance') }}</flux:text></dt>
-                        <dd>
-                            <flux:heading data-test="plan-balance">{{ Format::money($plan->balance) }}</flux:heading>
-                            @if ($plan->reservationSurplus() > 0)
-                                <flux:text size="sm">{{ __('Includes a discount of :amount: the part of the reservation beyond the down payment.', ['amount' => Format::money($plan->reservationSurplus())]) }}</flux:text>
-                            @endif
-                        </dd>
-                    </div>
-                    <div>
-                        <dt><flux:text size="sm">{{ __('Each balance installment') }}</flux:text></dt>
-                        <dd data-test="plan-balance-installments">
-                            @if ($plan->balanceInstallments === [])
-                                <flux:heading>{{ __('No balance') }}</flux:heading>
-                            @else
-                                <flux:heading>{{ Format::installments($plan->balanceInstallments) }}</flux:heading>
-                            @endif
-                        </dd>
-                    </div>
-                    <div>
-                        <dt><flux:text size="sm">{{ __('Total months') }}</flux:text></dt>
-                        <dd><flux:heading data-test="plan-months">{{ count($plan->schedule()) }}</flux:heading></dd>
-                    </div>
-                </dl>
+                <x-installment-plan :plan="$this->plan" />
             @endif
         </div>
     @endunless

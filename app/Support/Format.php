@@ -6,8 +6,9 @@ use DateTimeInterface;
 use Illuminate\Support\Carbon;
 
 /**
- * Display formatting. Dates are stored and computed in UTC and converted to
- * app.display_timezone (America/Bogota) only here, when shown. Money is COP
+ * Display formatting. Instants are stored and computed in UTC and converted
+ * to app.display_timezone (America/Bogota) only here, when shown; calendar
+ * dates are shown as stored (calendarDate). Money is COP
  * in whole pesos; it does not depend on the intl extension.
  */
 final class Format
@@ -34,6 +35,16 @@ final class Format
         }
 
         return self::toDisplayTimezone($value)->format('d/m/Y');
+    }
+
+    /**
+     * A calendar date (a `date` column, such as the day a payment was
+     * received) is not an instant: it is shown as stored, never converted.
+     * 2026-06-15 → "15/06/2026".
+     */
+    public static function calendarDate(?DateTimeInterface $value): string
+    {
+        return $value === null ? '' : $value->format('d/m/Y');
     }
 
     /**

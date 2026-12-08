@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\Reservations\ExpireOverdueReservations;
 use App\Actions\Reservations\ReserveUnit;
+use App\Enums\ReservationStatus;
 use App\Models\Municipality;
 use App\Models\Project;
 use App\Models\Reservation;
@@ -78,6 +80,8 @@ function removeConcurrencyData(): void
     $projectIds = Project::query()->where('name', CONCURRENCY_PROJECT)->pluck('id');
     $userIds = User::query()->where('email', 'like', '%'.CONCURRENCY_EMAIL_DOMAIN)->pluck('id');
 
+    // Reservations first (they point to the units); they never have history rows here.
+    Reservation::query()->whereIn('unit_id', Unit::query()->whereIn('project_id', $projectIds)->select('id'))->delete();
     Unit::query()->whereIn('project_id', $projectIds)->delete();
     Project::query()->whereKey($projectIds)->delete();
     User::query()->whereKey($userIds)->delete();
@@ -141,4 +145,36 @@ it('reserves a unit without waiting for another connection that is reserving the
 
     expect($reservationId)->toBeGreaterThan(0)
         ->and(microtime(true) - $started)->toBeLessThan(2.0);
+});
+
+it('skips an overdue reservation whose unit another connection holds, and expires it on the next run', function () {
+    $unit = Unit::factory()->for(concurrencyProject())->create(['area_m2' => '400.00', 'price_per_m2' => 300_000]);
+    $advisor = User::factory()->advisor()->create(['email' => 'asesor'.CONCURRENCY_EMAIL_DOMAIN]);
+    $overdue = Reservation::factory()->pastDeadline()->create(['unit_id' => $unit->id, 'user_id' => $advisor->id]);
+
+    $other = DB::connection('concurrency_other');
+    $other->beginTransaction();
+    $other->table('units')->where('id', $unit->id)->lockForUpdate()->first();
+
+    $started = microtime(true);
+    $status = rolledBack(function () use ($overdue): ReservationStatus {
+        $result = app(ExpireOverdueReservations::class)->handle();
+        expect($result['skipped'])->toBeGreaterThanOrEqual(1);
+
+        return Reservation::query()->findOrFail($overdue->id)->status;
+    });
+
+    expect($status)->toBe(ReservationStatus::Active)
+        ->and(microtime(true) - $started)->toBeLessThan(2.0);
+
+    // The other connection lets go: the next run expires it.
+    $other->rollBack();
+
+    $status = rolledBack(function () use ($overdue): ReservationStatus {
+        app(ExpireOverdueReservations::class)->handle();
+
+        return Reservation::query()->findOrFail($overdue->id)->status;
+    });
+
+    expect($status)->toBe(ReservationStatus::Expired);
 });

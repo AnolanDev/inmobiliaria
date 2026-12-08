@@ -129,10 +129,13 @@ it('validates the terms', function (array $overrides, string $field) {
     'no balance installments' => [['balance_installments' => '0'], 'balance_installments'],
 ]);
 
-it('changes only a current reservation', function (string $state) {
+it('changes only a current reservation', function (string $state, string $message) {
     $reservation = Reservation::factory()->{$state}()->create();
 
     expect(termErrors(fn () => changeTerms($reservation, User::factory()->admin()->create(), negotiatedTerms())))
-        ->toBe(['reservation' => ['Solo una separación vigente puede cambiar sus condiciones.']])
+        ->toBe(['reservation' => [$message]])
         ->and($reservation->termChanges()->count())->toBe(0);
-})->with(['released', 'pastDeadline']);
+})->with([
+    ['released', 'Esta separación ya no está vigente: está liberada.'],
+    ['pastDeadline', 'Esta separación ya no está vigente: está vencida.'],
+]);

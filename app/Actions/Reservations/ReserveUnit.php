@@ -56,12 +56,16 @@ class ReserveUnit
     public function __construct(private ReservationHistory $history) {}
 
     /**
+     * $expectedTerms are the terms the person saw before confirming (the
+     * form's plan): if the copy would differ, nothing is saved.
+     *
      * @param  array{owner_id?: mixed, client_name?: mixed, client_document_type?: mixed, client_document_number?: mixed, client_phone?: mixed, client_email?: mixed, client_consent?: mixed, amount_received?: mixed, received_on?: mixed}  $input
+     * @param  array{agreed_price: int, reservation_amount: int, down_payment_percent: int, down_payment_installments: int, balance_installments: int}|null  $expectedTerms  what the person saw
      *
      * @throws AuthorizationException
      * @throws ValidationException
      */
-    public function handle(Unit $unit, array $input, User $actor): Reservation
+    public function handle(Unit $unit, array $input, User $actor, ?array $expectedTerms = null): Reservation
     {
         Gate::forUser($actor)->authorize('create', Reservation::class);
 
@@ -75,9 +79,9 @@ class ReserveUnit
 
         // Errors are translated inside the transaction: when it is nested,
         // Laravel turns a lock error into a DeadlockException on the way out.
-        return DB::transaction(function () use ($unit, $client, $ownerId, $actor, $reservedAt): Reservation {
+        return DB::transaction(function () use ($unit, $client, $ownerId, $actor, $reservedAt, $expectedTerms): Reservation {
             try {
-                return $this->reserve($unit, $client, $ownerId, $actor, $reservedAt);
+                return $this->reserve($unit, $client, $ownerId, $actor, $reservedAt, $expectedTerms);
             } catch (UniqueConstraintViolationException) {
                 throw ValidationException::withMessages(['unit' => __('This unit is already reserved.')]);
             } catch (QueryException $exception) {
@@ -95,11 +99,12 @@ class ReserveUnit
      * reserves for themselves.
      *
      * @param  array{client_name: string, client_document_type: DocumentType, client_document_number: string, client_phone: string, client_email: string|null, amount_received: int, received_on: string}  $client
+     * @param  array{agreed_price: int, reservation_amount: int, down_payment_percent: int, down_payment_installments: int, balance_installments: int}|null  $expectedTerms
      *
      * @throws ValidationException
      * @throws QueryException 1205 or 1213 when the unit is locked, 1062 (UniqueConstraintViolationException) when already reserved.
      */
-    private function reserve(Unit $unit, array $client, ?int $ownerId, User $actor, CarbonInterface $reservedAt): Reservation
+    private function reserve(Unit $unit, array $client, ?int $ownerId, User $actor, CarbonInterface $reservedAt, ?array $expectedTerms): Reservation
     {
         // A safety net in production, where the server waits 50 s.
         DB::statement('SET SESSION innodb_lock_wait_timeout = 3');
@@ -122,6 +127,12 @@ class ReserveUnit
             throw ValidationException::withMessages(['unit' => __('The project\'s reservation amount is not below this unit\'s price: review the project\'s terms.')]);
         }
 
+        $terms = self::termsFor($locked);
+
+        if ($expectedTerms !== null && $expectedTerms !== $terms) {
+            throw ValidationException::withMessages(['unit' => __('The price or the terms changed: review the plan and confirm again.')]);
+        }
+
         $owner = $ownerId === null ? $actor : $this->activeAdvisor($ownerId);
 
         $this->expirePastDeadline($locked);
@@ -132,11 +143,7 @@ class ReserveUnit
             'user_id' => $owner->id,
             ...$client,
             'client_consent_at' => $reservedAt,
-            'agreed_price' => $locked->price,
-            'reservation_amount' => (int) $project->reservation_amount,
-            'down_payment_percent' => (int) $project->down_payment_percent,
-            'down_payment_installments' => (int) $project->down_payment_installments,
-            'balance_installments' => (int) $project->balance_installments,
+            ...$terms,
             'reserved_at' => $reservedAt,
             'expires_at' => ReservationDeadline::for($reservedAt, $project->reservation_days),
             'status' => ReservationStatus::Active,
@@ -152,6 +159,25 @@ class ReserveUnit
         );
 
         return $reservation;
+    }
+
+    /**
+     * The terms a reservation of the unit copies now: its price and its
+     * project's sale terms. The form shows the plan of these same values.
+     *
+     * @return array{agreed_price: int, reservation_amount: int, down_payment_percent: int, down_payment_installments: int, balance_installments: int}
+     */
+    public static function termsFor(Unit $unit): array
+    {
+        $project = $unit->project;
+
+        return [
+            'agreed_price' => $unit->price,
+            'reservation_amount' => (int) $project->reservation_amount,
+            'down_payment_percent' => (int) $project->down_payment_percent,
+            'down_payment_installments' => (int) $project->down_payment_installments,
+            'balance_installments' => (int) $project->balance_installments,
+        ];
     }
 
     /**

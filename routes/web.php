@@ -3,6 +3,7 @@
 use App\Models\Advisor;
 use App\Models\Amenity;
 use App\Models\Project;
+use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -57,6 +58,18 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
         ->whereNumber('unit')
         ->can('update', 'unit')
         ->name('units.edit');
+    Route::livewire('unidades/{unit}/separar', 'pages::panel.reservations.create')
+        ->whereNumber('unit')
+        ->can('create', Reservation::class)
+        ->name('reservations.create');
+
+    Route::livewire('separaciones', 'pages::panel.reservations.index')
+        ->can('viewAny', Reservation::class)
+        ->name('reservations.index');
+    Route::livewire('separaciones/{reservation}', 'pages::panel.reservations.show')
+        ->whereNumber('reservation')
+        ->can('view', 'reservation')
+        ->name('reservations.show');
 
     Route::livewire('amenidades', 'pages::panel.amenities')
         ->can('viewAny', Amenity::class)

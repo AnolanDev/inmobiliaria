@@ -54,6 +54,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $user
  * @property-read Collection<int, ReservationEvent> $events
  * @property-read Collection<int, ReservationTermChange> $termChanges
+ * @property-read Collection<int, ReservationExtension> $extensions
  */
 class Reservation extends Model
 {
@@ -139,6 +140,14 @@ class Reservation extends Model
     }
 
     /**
+     * @return HasMany<ReservationExtension, $this>
+     */
+    public function extensions(): HasMany
+    {
+        return $this->hasMany(ReservationExtension::class)->orderBy('occurred_at')->orderBy('id');
+    }
+
+    /**
      * Reservations that hold their unit now: active and before their
      * deadline. One whose deadline passed is not current even if the
      * scheduled expiry has not run yet.
@@ -152,9 +161,48 @@ class Reservation extends Model
             ->where('reservations.expires_at', '>', now());
     }
 
+    /**
+     * Reservations whose deadline passed: expired, or still active because
+     * the scheduled expiry has not run yet.
+     *
+     * @param  Builder<Reservation>  $query
+     */
+    #[Scope]
+    protected function pastDeadline(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where('reservations.status', ReservationStatus::Expired)
+            ->orWhere(fn (Builder $query) => $query
+                ->where('reservations.status', ReservationStatus::Active)
+                ->where('reservations.expires_at', '<=', now())));
+    }
+
     public function isCurrent(): bool
     {
         return $this->status === ReservationStatus::Active && $this->expires_at->isFuture();
+    }
+
+    /**
+     * The status to show: an active reservation whose deadline passed is
+     * shown as expired even before the scheduled expiry marks it.
+     */
+    public function displayStatus(): ReservationStatus
+    {
+        return $this->status === ReservationStatus::Active && ! $this->isCurrent()
+            ? ReservationStatus::Expired
+            : $this->status;
+    }
+
+    /**
+     * Calendar days in Bogotá until the deadline's day: 0 when it ends
+     * today. Only meaningful while current.
+     */
+    public function daysLeft(): int
+    {
+        $timezone = config()->string('app.display_timezone');
+
+        return (int) now()->setTimezone($timezone)->startOfDay()
+            ->diffInDays($this->expires_at->copy()->setTimezone($timezone)->startOfDay());
     }
 
     /**

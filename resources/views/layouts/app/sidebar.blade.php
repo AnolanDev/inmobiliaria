@@ -20,6 +20,11 @@
                             {{ __('Projects') }}
                         </flux:sidebar.item>
                     @endcan
+                    @can('viewAny', \App\Models\Reservation::class)
+                        <flux:sidebar.item icon="bookmark" :href="route('reservations.index')" :current="request()->routeIs('reservations.*')" wire:navigate data-test="nav-reservations">
+                            {{ __('Reservations') }}
+                        </flux:sidebar.item>
+                    @endcan
                     @can('viewAny', \App\Models\Advisor::class)
                         <flux:sidebar.item icon="user-group" :href="route('advisors.index')" :current="request()->routeIs('advisors.*')" wire:navigate data-test="nav-advisors">
                             {{ __('Advisors') }}

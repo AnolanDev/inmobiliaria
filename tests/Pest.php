@@ -1,6 +1,12 @@
 <?php
 
+use App\Actions\Reservations\ReserveUnit;
+use App\Models\Project;
+use App\Models\Reservation;
+use App\Models\Unit;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Tests\ConcurrencyTestCase;
 use Tests\TestCase;
 
@@ -91,4 +97,70 @@ function jpegWithExif(string $marker): string
     $jpeg = fakeImageBytes(640, 480);
 
     return substr($jpeg, 0, 2)."\xFF\xE1".pack('n', strlen($app1) + 2).$app1.substr($jpeg, 2);
+}
+
+/*
+| Reservations (invented data only)
+*/
+
+/**
+ * An available unit of $ 120.000.000 (400 m² × $ 300.000) in a project with
+ * complete sale terms: reservation $ 5.000.000, 30 %, 6 and 36 installments,
+ * reservations of 8 days.
+ *
+ * @param  array<string, mixed>  $projectOverrides
+ */
+function reservableUnit(array $projectOverrides = []): Unit
+{
+    $project = Project::factory()->create(array_merge([
+        'reservation_amount' => 5_000_000,
+        'down_payment_percent' => 30,
+        'down_payment_installments' => 6,
+        'balance_installments' => 36,
+        'reservation_days' => 8,
+    ], $projectOverrides));
+
+    return Unit::factory()->for($project)->create(['area_m2' => '400.00', 'price_per_m2' => 300_000]);
+}
+
+/**
+ * An invented client whose payment was received today.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function reservationInput(array $overrides = []): array
+{
+    return array_merge([
+        'client_name' => 'Cliente Inventado',
+        'client_document_type' => 'cc',
+        'client_document_number' => '1.020.304',
+        'client_phone' => '300 111 2233',
+        'client_email' => '',
+        'client_consent' => true,
+        'amount_received' => '5.000.000',
+        'received_on' => now()->setTimezone('America/Bogota')->toDateString(),
+    ], $overrides);
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ */
+function reserve(Unit $unit, User $actor, array $overrides = []): Reservation
+{
+    return app(ReserveUnit::class)->handle($unit, reservationInput($overrides), $actor);
+}
+
+/**
+ * The first message of a validation failure, or null if $action passes.
+ */
+function reservationError(Closure $action, string $key = 'unit'): ?string
+{
+    try {
+        $action();
+    } catch (ValidationException $exception) {
+        return $exception->errors()[$key][0] ?? null;
+    }
+
+    return null;
 }

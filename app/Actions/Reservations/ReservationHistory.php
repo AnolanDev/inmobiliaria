@@ -5,8 +5,10 @@ namespace App\Actions\Reservations;
 use App\Enums\ReservationEventType;
 use App\Models\Reservation;
 use App\Models\ReservationEvent;
+use App\Models\ReservationExtension;
 use App\Models\ReservationTermChange;
 use App\Models\User;
+use DateTimeInterface;
 
 /**
  * Writes the append-only histories of a reservation. Called inside the
@@ -24,6 +26,19 @@ class ReservationHistory
             'unit_id' => $reservation->unit_id,
             'event' => $event,
             'user_id' => $actor?->id,
+            'note' => $note,
+            'occurred_at' => now(),
+        ])->save();
+    }
+
+    public function extension(Reservation $reservation, int $days, DateTimeInterface $before, string $note, User $actor): void
+    {
+        (new ReservationExtension)->forceFill([
+            'reservation_id' => $reservation->id,
+            'user_id' => $actor->id,
+            'days' => $days,
+            'expires_before' => $before,
+            'expires_after' => $reservation->expires_at,
             'note' => $note,
             'occurred_at' => now(),
         ])->save();

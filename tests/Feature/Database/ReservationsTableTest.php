@@ -115,6 +115,11 @@ function reservationHistoryRows(Reservation $reservation, int $userId): array
             'balance_installments_before' => 36, 'balance_installments_after' => 48,
             'note' => 'Condiciones negociadas', 'occurred_at' => now(),
         ],
+        'reservation_extensions' => [
+            'reservation_id' => $reservation->id, 'user_id' => $userId, 'days' => 3,
+            'expires_before' => $reservation->expires_at, 'expires_after' => $reservation->expires_at->copy()->addDays(3),
+            'note' => 'Prórroga', 'occurred_at' => now(),
+        ],
     ];
 }
 
@@ -129,7 +134,7 @@ describe('histories', function () {
             ->and(fn () => DB::table($table)->where('id', $id)->delete())
             ->toThrow(QueryException::class, $table.' is append-only: rows cannot be deleted')
             ->and(DB::table($table)->where('id', $id)->value('note'))->toBe($row['note']);
-    })->with(['reservation_events', 'reservation_term_changes']);
+    })->with(['reservation_events', 'reservation_term_changes', 'reservation_extensions']);
 
     it('require a note', function (string $table, string $constraint) {
         $row = reservationHistoryRows(Reservation::factory()->create(), User::factory()->admin()->create()->id)[$table];
@@ -139,6 +144,19 @@ describe('histories', function () {
     })->with([
         ['reservation_events', 'reservation_events_note_present'],
         ['reservation_term_changes', 'reservation_term_changes_note_present'],
+        ['reservation_extensions', 'reservation_extensions_note_present'],
+    ]);
+
+    it('keep an extension\'s days in range and its new deadline later', function (Closure $overrides, string $constraint) {
+        $reservation = Reservation::factory()->create();
+        $row = reservationHistoryRows($reservation, User::factory()->admin()->create()->id)['reservation_extensions'];
+
+        expect(fn () => DB::table('reservation_extensions')->insert(array_merge($row, $overrides($reservation))))
+            ->toThrow(QueryException::class, 'CONSTRAINT `'.$constraint.'` failed');
+    })->with([
+        'no days' => [fn () => ['days' => 0], 'reservation_extensions_days_range'],
+        'more than a month' => [fn () => ['days' => 32], 'reservation_extensions_days_range'],
+        'same deadline' => [fn (Reservation $reservation) => ['expires_after' => $reservation->expires_at], 'reservation_extensions_later'],
     ]);
 
     it('accept only known events, and a missing person only when the system expires', function (array $overrides, ?string $constraint) {
