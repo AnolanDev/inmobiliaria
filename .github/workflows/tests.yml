@@ -25,9 +25,10 @@ jobs:
 
     services:
       mariadb:
-        # Same version as production (MariaDB 10.11.19) and as the local
-        # container; pinned by tag and digest.
-        image: mariadb:10.11.19@sha256:e5fe75b2b9de0eb9f6f9a4d9c97272fb3a7480e389ccd487a786bab2a12cc0d7
+        # Same version as production (MariaDB 10.11.20) and as the local
+        # container; pinned by tag and digest. The hosting upgrades patch
+        # versions without notice: check it at the start of every phase.
+        image: mariadb:10.11.20@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738
         env:
           # Throwaway container, reachable only from this runner. Root exists
           # only as root@localhost with no password: it is reachable only via
@@ -67,7 +68,8 @@ jobs:
         with:
           # Same version as production.
           php-version: '8.3'
-          extensions: pdo_mysql
+          # gd (with WebP), exif and fileinfo: photo processing and type checks.
+          extensions: pdo_mysql, gd, exif, fileinfo
           tools: composer:v2
           coverage: none
 
@@ -96,14 +98,32 @@ jobs:
           npm ci
           npm run build
 
-      # Binary logging stays off (the image default) until the production
-      # check (B0 in docs/specs/fase-0b-plan.md) says otherwise.
+      # Production has an empty sql_mode and latin1 as the server character
+      # set, and its databases are born in latin1. Service containers take no
+      # server arguments, so root sets them at runtime, before any connection
+      # of the application. The test database stays in latin1 on purpose (the
+      # worst case: nobody ran the ALTER DATABASE), so DatabaseServerTest
+      # proves strict mode and utf8mb4 come from the application.
+      - name: Mirror production server settings
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          docker exec "$DB_CONTAINER" mariadb -uroot -e "
+            SET GLOBAL sql_mode = '';
+            SET GLOBAL character_set_server = 'latin1';
+            SET GLOBAL collation_server = 'latin1_swedish_ci';
+            ALTER DATABASE inmobiliaria_test CHARACTER SET latin1 COLLATE latin1_swedish_ci;"
+
+      # Binary logging is off, as in production (B0).
       - name: Check database server
         env:
           DB_CONTAINER: ${{ job.services.mariadb.id }}
         run: |
-          docker exec "$DB_CONTAINER" mariadb -uroot \
-            -e "SELECT VERSION(), @@log_bin, @@system_time_zone, @@time_zone;"
+          docker exec "$DB_CONTAINER" mariadb -uroot -e "
+            SELECT VERSION(), @@log_bin, @@system_time_zone, @@time_zone;
+            SELECT @@global.sql_mode, @@character_set_server, @@collation_server;
+            SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME
+              FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = 'inmobiliaria_test';"
           # Root must be refused through the published port: access denied
           # (1045/1130), not a connection error that would prove nothing.
           php -r '
@@ -140,7 +160,37 @@ jobs:
       - name: Run migrations (owner)
         run: php artisan migrate --database=mysql_owner --force
 
+      # BrandTermsTest looks for the trade name and the brand phrases, which
+      # never go into this public repository: they come from the repository
+      # secret BRAND_GUARD_TERMS (terms separated by "|"). GitHub masks the
+      # whole secret in the logs; each term is masked too, so no single term
+      # is ever printed. Without the secret the guard would be skipped in
+      # silence, so the run fails, except for pull requests from forks, which
+      # never receive secrets.
+      - name: Load brand terms guard
+        env:
+          BRAND_GUARD_TERMS: ${{ secrets.BRAND_GUARD_TERMS }}
+          FROM_FORK: ${{ github.event.pull_request.head.repo.fork == true }}
+        run: |
+          if [ -z "$BRAND_GUARD_TERMS" ]; then
+            if [ "$FROM_FORK" = "true" ]; then
+              echo "::notice::pull request from a fork: BrandTermsTest is skipped"
+              exit 0
+            fi
+            echo "::error::the BRAND_GUARD_TERMS repository secret is not set"
+            exit 1
+          fi
+          IFS='|' read -r -a terms <<< "$BRAND_GUARD_TERMS"
+          for term in "${terms[@]}"; do
+            term="${term#"${term%%[![:space:]]*}"}"
+            term="${term%"${term##*[![:space:]]}"}"
+            if [ -n "$term" ]; then
+              echo "::add-mask::$term"
+            fi
+          done
+
       - name: Run tests (app user)
         env:
           DB_OWNER_PASSWORD: ''
+          BRAND_GUARD_TERMS: ${{ secrets.BRAND_GUARD_TERMS }}
         run: php artisan test

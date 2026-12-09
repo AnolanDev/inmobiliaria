@@ -13,14 +13,15 @@ class ExampleTest extends TestCase
         $response->assertOk();
     }
 
-    public function test_home_page_is_in_spanish_and_only_offers_log_in(): void
+    public function test_home_page_is_the_public_site_in_spanish_without_registration(): void
     {
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('<html lang="es"', false)
-            ->assertSee('Gestión de venta de lotes')
-            ->assertSee('Iniciar sesión')
-            ->assertSee('href="'.route('login').'"', false)
+            ->assertSee('Encuentre su')
+            ->assertSee('<span class="text-dream">lote ideal</span>', false)
+            ->assertSee('Así de fácil es comprar')
+            ->assertSee('Imágenes de referencia, sujetas a cambios.')
             ->assertDontSee('/register')
             ->assertDontSee('Laravel has an incredibly rich ecosystem');
     }

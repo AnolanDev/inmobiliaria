@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         @include('partials.head')
     </head>
@@ -11,24 +11,52 @@
             </flux:sidebar.header>
 
             <flux:sidebar.nav>
-                <flux:sidebar.group :heading="__('Platform')" class="grid">
+                <flux:sidebar.group :heading="__('Panel')" class="grid">
                     <flux:sidebar.item icon="home" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
-                        {{ __('Dashboard') }}
+                        {{ __('Home') }}
                     </flux:sidebar.item>
+                    @can('viewAny', \App\Models\Project::class)
+                        <flux:sidebar.item icon="map" :href="route('projects.index')" :current="request()->routeIs('projects.*')" wire:navigate data-test="nav-projects">
+                            {{ __('Projects') }}
+                        </flux:sidebar.item>
+                    @endcan
+                    @can('viewAny', \App\Models\Reservation::class)
+                        <flux:sidebar.item icon="bookmark" :href="route('reservations.index')" :current="request()->routeIs('reservations.*')" wire:navigate data-test="nav-reservations">
+                            {{ __('Reservations') }}
+                        </flux:sidebar.item>
+                    @endcan
+                    @can('viewAny', \App\Models\Advisor::class)
+                        <flux:sidebar.item icon="user-group" :href="route('advisors.index')" :current="request()->routeIs('advisors.*')" wire:navigate data-test="nav-advisors">
+                            {{ __('Advisors') }}
+                        </flux:sidebar.item>
+                    @endcan
                 </flux:sidebar.group>
+
+                @can('viewAny', \App\Models\User::class)
+                    <flux:sidebar.group :heading="__('Administration')" class="grid">
+                        <flux:sidebar.item icon="users" :href="route('users.index')" :current="request()->routeIs('users.*')" wire:navigate data-test="nav-users">
+                            {{ __('Users') }}
+                        </flux:sidebar.item>
+                        @can('viewAny', \App\Models\Amenity::class)
+                            <flux:sidebar.item icon="sparkles" :href="route('amenities.index')" :current="request()->routeIs('amenities.*')" wire:navigate data-test="nav-amenities">
+                                {{ __('Amenities') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('update', \App\Models\SiteSetting::class)
+                            <flux:sidebar.item icon="globe-alt" :href="route('site-settings.edit')" :current="request()->routeIs('site-settings.*')" wire:navigate data-test="nav-site-settings">
+                                {{ __('Website') }}
+                            </flux:sidebar.item>
+                        @endcan
+                        @can('viewAny', \App\Models\PrivacyPolicy::class)
+                            <flux:sidebar.item icon="shield-check" :href="route('privacy-policy.index')" :current="request()->routeIs('privacy-policy.*')" wire:navigate data-test="nav-privacy-policy">
+                                {{ __('Privacy policy') }}
+                            </flux:sidebar.item>
+                        @endcan
+                    </flux:sidebar.group>
+                @endcan
             </flux:sidebar.nav>
 
             <flux:spacer />
-
-            <flux:sidebar.nav>
-                <flux:sidebar.item icon="folder-git-2" href="https://github.com/laravel/livewire-starter-kit" target="_blank">
-                    {{ __('Repository') }}
-                </flux:sidebar.item>
-
-                <flux:sidebar.item icon="book-open-text" href="https://laravel.com/docs/starter-kits#livewire" target="_blank">
-                    {{ __('Documentation') }}
-                </flux:sidebar.item>
-            </flux:sidebar.nav>
 
             <x-desktop-user-menu class="hidden lg:block" :name="auth()->user()->name" />
         </flux:sidebar>
