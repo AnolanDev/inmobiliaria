@@ -3,6 +3,7 @@
 use App\Http\Controllers\SitePageController;
 use App\Models\Advisor;
 use App\Models\Amenity;
+use App\Models\PrivacyPolicy;
 use App\Models\Project;
 use App\Models\Reservation;
 use App\Models\SiteSetting;
@@ -21,6 +22,7 @@ Route::get('proyectos/{slug}/unidades/{unit}', [SitePageController::class, 'unit
     ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
     ->whereNumber('unit')
     ->name('site.unit');
+Route::get('politica-de-datos', [SitePageController::class, 'privacyPolicy'])->name('site.privacy-policy');
 
 Route::livewire('invitacion/{token}', 'pages::auth.accept-invitation')
     ->middleware('guest')
@@ -90,6 +92,10 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
     Route::livewire('sitio', 'pages::panel.site-settings')
         ->can('update', SiteSetting::class)
         ->name('site-settings.edit');
+
+    Route::livewire('politica-de-datos', 'pages::panel.privacy-policy')
+        ->can('viewAny', PrivacyPolicy::class)
+        ->name('privacy-policy.index');
 
     Route::livewire('asesores', 'pages::panel.advisors.index')
         ->can('viewAny', Advisor::class)

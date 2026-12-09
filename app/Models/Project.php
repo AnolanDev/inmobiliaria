@@ -6,6 +6,7 @@ use App\Enums\UnitStatus;
 use App\Enums\VideoSource;
 use App\Enums\Zone;
 use App\Support\InstallmentPlan;
+use App\Support\SafeMarkdown;
 use App\Support\VideoLink;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -19,7 +20,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -319,11 +319,7 @@ class Project extends Model
      */
     public function descriptionHtml(): string
     {
-        return (string) Str::markdown((string) $this->description, [
-            'html_input' => 'strip',
-            'allow_unsafe_links' => false,
-            'renderer' => ['soft_break' => "<br>\n"],
-        ]);
+        return SafeMarkdown::toHtml($this->description);
     }
 
     /**

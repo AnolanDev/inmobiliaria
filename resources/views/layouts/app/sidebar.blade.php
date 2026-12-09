@@ -47,6 +47,11 @@
                                 {{ __('Website') }}
                             </flux:sidebar.item>
                         @endcan
+                        @can('viewAny', \App\Models\PrivacyPolicy::class)
+                            <flux:sidebar.item icon="shield-check" :href="route('privacy-policy.index')" :current="request()->routeIs('privacy-policy.*')" wire:navigate data-test="nav-privacy-policy">
+                                {{ __('Privacy policy') }}
+                            </flux:sidebar.item>
+                        @endcan
                     </flux:sidebar.group>
                 @endcan
             </flux:sidebar.nav>

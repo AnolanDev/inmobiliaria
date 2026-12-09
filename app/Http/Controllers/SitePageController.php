@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Enums\PublicUnitStatus;
 use App\Models\Advisor;
+use App\Models\PrivacyPolicy;
 use App\Models\Project;
 use App\Models\Unit;
 use Illuminate\Contracts\View\View;
 
 /**
- * The public project and unit pages. No session needed: only published
- * projects, read with their public columns; anything else is a 404.
+ * The public project and unit pages, and the privacy policy. No session
+ * needed: only published projects, read with their public columns, and
+ * only a published policy; anything else is a 404.
  */
 class SitePageController extends Controller
 {
@@ -48,6 +50,18 @@ class SitePageController extends Controller
             'plan' => $status === PublicUnitStatus::Available ? $project->installmentPlanFor($unit->price) : null,
             'advisors' => Advisor::forPublicSite($project)->get(),
         ]);
+    }
+
+    /**
+     * The privacy policy in force; a 404 while none is published.
+     */
+    public function privacyPolicy(): View
+    {
+        $policy = PrivacyPolicy::current();
+
+        abort_if($policy === null, 404);
+
+        return view('pages.site.privacy-policy', ['policy' => $policy]);
     }
 
     private function publishedProject(string $slug): Project

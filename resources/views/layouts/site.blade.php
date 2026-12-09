@@ -87,8 +87,12 @@
             </x-site.container>
 
             <div class="border-t border-white/15">
-                <x-site.container class="flex flex-col gap-2 py-6 text-sm text-white/80 sm:flex-row sm:justify-between">
+                <x-site.container class="flex flex-col gap-2 py-6 text-sm text-white/80 sm:flex-row sm:flex-wrap sm:justify-between">
                     <p>{{ __('Reference images, subject to change.') }}</p>
+                    {{-- Only once a version is published (PrivacyPolicy::current(), read once per request). --}}
+                    @if (\App\Models\PrivacyPolicy::current() !== null)
+                        <a href="{{ route('site.privacy-policy') }}" class="underline decoration-sprout decoration-2" data-test="privacy-policy-link">{{ __('Data processing policy') }}</a>
+                    @endif
                     <p>© {{ now(config()->string('app.display_timezone'))->year }} {{ $tradeName }}</p>
                 </x-site.container>
             </div>

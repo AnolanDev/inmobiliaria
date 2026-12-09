@@ -66,7 +66,9 @@ return [
     /*
      * OpenStreetMap's standard tiles: free, no key, attribution required.
      * Their usage policy accepts low-traffic sites; the public site loads
-     * the map only after a click. Changing provider needs no code change.
+     * the map only after a click. Changing provider needs no code change,
+     * but the privacy policy page names OpenStreetMap among the third-party
+     * services (pages/site/privacy-policy): update that text too.
      */
     'map' => [
         'tile_url' => env('MEDIA_MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),

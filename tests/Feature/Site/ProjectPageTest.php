@@ -233,6 +233,16 @@ it('sends a Referrer-Policy header', function () {
     $this->get(route('home'))->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 });
 
+it('shows no image of the description, only its alternative text', function () {
+    $project = catalogProject(['description' => "Vista del lote: ![Lago <inventado> & bosque](https://imagenes.example.com/lago.jpg \"Título\")\n\n[![Portada inventada](https://imagenes.example.com/b.png)](https://example.com/folleto)"]);
+
+    expect(publicProjectPage($project))
+        ->toContain('Vista del lote: Lago &lt;inventado&gt; &amp; bosque')
+        ->toContain('<a href="https://example.com/folleto">Portada inventada</a>')
+        ->not->toContain('imagenes.example.com')
+        ->not->toContain('<img src="https://imagenes');
+});
+
 it('escapes the texts it shows', function () {
     $project = catalogProject(['name' => '<script>alert(1)</script>', 'description' => '<b>negrita</b> [enlace](javascript:alert(1))']);
     Unit::factory()->for($project)->create(['code' => '<i>U-1</i>']);
