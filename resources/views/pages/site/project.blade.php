@@ -6,7 +6,7 @@
         ?? \App\Models\SiteSetting::current()->whatsapp_number;
 @endphp
 
-<x-layouts::site :title="$project->name">
+<x-layouts::site :title="$project->name" :description="$project->plainDescription()" :image="$project->cover?->webUrl()">
     <x-site.container class="py-6">
         <x-site.breadcrumbs :items="[[__('Home'), route('home')], [__('Projects'), route('projects.catalog')], [$project->name, null]]" />
     </x-site.container>

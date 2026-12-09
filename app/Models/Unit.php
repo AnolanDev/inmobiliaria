@@ -54,9 +54,9 @@ class Unit extends Model
 
     /**
      * What the public site may read: never price_per_m2_is_custom (an
-     * internal mark) or the audit timestamps.
+     * internal mark) or created_at. updated_at is the sitemap's lastmod.
      */
-    public const PUBLIC_COLUMNS = ['id', 'project_id', 'code', 'type', 'area_m2', 'price_per_m2', 'price', 'status', 'description'];
+    public const PUBLIC_COLUMNS = ['id', 'project_id', 'code', 'type', 'area_m2', 'price_per_m2', 'price', 'status', 'description', 'updated_at'];
 
     /**
      * @var array<string, mixed>

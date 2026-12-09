@@ -65,13 +65,14 @@ class Project extends Model
 
     /**
      * What the public site may read: never reservation_days (an internal
-     * rule), the import ids or the audit timestamps.
+     * rule), the import ids or created_at. updated_at is the sitemap's
+     * lastmod.
      */
     public const PUBLIC_COLUMNS = [
         'id', 'name', 'slug', 'municipality_id', 'zone', 'description',
         'reservation_amount', 'down_payment_percent', 'down_payment_installments', 'balance_installments',
         'reference_price_per_m2', 'video_source', 'video_provider', 'video_external_id', 'video_path',
-        'video_poster_path', 'latitude', 'longitude', 'published_at',
+        'video_poster_path', 'latitude', 'longitude', 'published_at', 'updated_at',
     ];
 
     /**
@@ -320,6 +321,24 @@ class Project extends Model
     public function descriptionHtml(): string
     {
         return SafeMarkdown::toHtml($this->description);
+    }
+
+    /**
+     * The description as plain text on one line, for meta tags; without
+     * description, the project and its place.
+     */
+    public function plainDescription(): string
+    {
+        $text = html_entity_decode(strip_tags($this->descriptionHtml()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        if ($text !== '') {
+            return $text;
+        }
+
+        return $this->municipality === null
+            ? $this->name
+            : __(':project in :place', ['project' => $this->name, 'place' => $this->municipality->name.', '.$this->municipality->department->name]);
     }
 
     /**

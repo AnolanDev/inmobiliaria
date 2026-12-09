@@ -1,6 +1,7 @@
 {{--
     A unit's payment plan in three steps (App\Support\InstallmentPlan with
-    the project's fixed terms). Only for available units.
+    the project's fixed terms), and its month-by-month schedule folded
+    below: relative months, never calendar dates. Only for available units.
 --}}
 @props(['plan', 'percent'])
 
@@ -42,6 +43,58 @@
             </div>
         </li>
     </ol>
+
+    @php
+        $schedule = $plan->schedule();
+        $downPaymentCount = count($plan->downPaymentInstallments);
+        $balanceCount = count($plan->balanceInstallments);
+    @endphp
+
+    <details class="group mt-6 rounded-2xl border border-line" data-test="payment-schedule">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold text-dream [&::-webkit-details-marker]:hidden">
+            {{ __('See the month-by-month schedule') }}
+            <span class="transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true">▾</span>
+        </summary>
+
+        <div class="overflow-x-auto border-t border-line px-4 pb-4">
+            <table class="w-full text-left text-sm">
+                <caption class="py-3 text-left text-muted">{{ __('Exact dates are set when signing.') }}</caption>
+                <thead>
+                    <tr class="border-b border-line text-muted">
+                        <th scope="col" class="py-2 pe-4 font-semibold">{{ __('Month') }}</th>
+                        <th scope="col" class="py-2 pe-4 font-semibold">{{ __('Concept') }}</th>
+                        <th scope="col" class="py-2 text-right font-semibold">{{ __('Amount') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="border-b border-line">
+                        <td class="py-2 pe-4 text-muted">{{ __('When reserving') }}</td>
+                        <td class="py-2 pe-4 text-night">{{ __('Reservation') }}</td>
+                        <td class="py-2 text-right font-semibold whitespace-nowrap text-night">{{ Format::money($plan->reservation) }}</td>
+                    </tr>
+                    @foreach ($schedule as $row)
+                        <tr class="border-b border-line" data-test="schedule-row">
+                            <td class="py-2 pe-4 text-muted">{{ __('Month :number', ['number' => $row['month']]) }}</td>
+                            <td class="py-2 pe-4 text-night">
+                                @if ($row['stretch'] === 'down_payment')
+                                    {{ __('Down payment :number of :count', ['number' => $row['month'], 'count' => $downPaymentCount]) }}
+                                @else
+                                    {{ __('Balance :number of :count', ['number' => $row['month'] - $downPaymentCount, 'count' => $balanceCount]) }}
+                                @endif
+                            </td>
+                            <td class="py-2 text-right font-semibold whitespace-nowrap text-night">{{ Format::money($row['amount']) }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row" colspan="2" class="pt-3 pe-4 font-bold text-night">{{ __('Total') }}</th>
+                        <td class="pt-3 text-right font-display text-lg font-extrabold whitespace-nowrap text-dream" data-test="schedule-total">{{ Format::money($plan->reservation + array_sum(array_column($schedule, 'amount'))) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </details>
 
     <p class="mt-6 text-sm text-muted">{{ __('Information only, subject to availability. It is not a promise of sale.') }}</p>
 </section>

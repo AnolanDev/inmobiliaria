@@ -1,4 +1,4 @@
-<x-layouts::site :general-whatsapp="true">
+<x-layouts::site :catalog="true" :general-whatsapp="true">
     <livewire:site.project-catalog :per-page="9" :home="true" />
 
     <x-site.trust-figures />

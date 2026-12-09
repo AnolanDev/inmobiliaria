@@ -4,14 +4,36 @@
     site settings (neutral values while they are empty). Pages without
     advisors of their own (home and catalog) ask for the floating general
     WhatsApp button.
+
+    Meta tags: every page gets its description, canonical address (without
+    query string), Open Graph and Twitter card. The image is an absolute
+    URL; without one, the logo, and without logo, none. The canonical and
+    og:url hang from APP_URL (App\Support\PublicUrl), not from the host of
+    the request. Pages with the catalog (home and catalog) are not indexed
+    while a filter is in the URL (App\Support\CatalogFilters): their
+    canonical is the page without filters.
 --}}
 @props([
     'title' => null,
+    'description' => null,
+    'image' => null,
+    'catalog' => false,
     'generalWhatsapp' => false,
 ])
 
-@php($siteSettings = \App\Models\SiteSetting::current())
-@php($tradeName = $siteSettings->tradeName())
+@php
+    $siteSettings = \App\Models\SiteSetting::current();
+    $tradeName = $siteSettings->tradeName();
+    $pageTitle = filled($title) ? $title.' - '.$tradeName : $tradeName;
+    $pageDescription = \Illuminate\Support\Str::limit(
+        (string) preg_replace('/\s+/u', ' ', trim((string) ($description ?? $siteSettings->heroSubtitle()))),
+        160,
+    );
+    $pageImage = $image ?? $siteSettings->logoUrl();
+    $pageImage = $pageImage === null ? null : url($pageImage);
+    $canonical = \App\Support\PublicUrl::of(url()->current());
+    $filtered = $catalog && \App\Support\CatalogFilters::present(request()->query());
+@endphp
 
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -19,7 +41,23 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-        <title>{{ filled($title) ? $title.' - '.$tradeName : $tradeName }}</title>
+        <title>{{ $pageTitle }}</title>
+        <meta name="description" content="{{ $pageDescription }}" />
+        @if ($filtered)
+            <meta name="robots" content="noindex, follow" />
+        @endif
+        <link rel="canonical" href="{{ $canonical }}" />
+
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="{{ $tradeName }}" />
+        <meta property="og:locale" content="es_CO" />
+        <meta property="og:title" content="{{ $title ?? $tradeName }}" />
+        <meta property="og:description" content="{{ $pageDescription }}" />
+        <meta property="og:url" content="{{ $canonical }}" />
+        @if ($pageImage !== null)
+            <meta property="og:image" content="{{ $pageImage }}" />
+        @endif
+        <meta name="twitter:card" content="{{ $pageImage === null ? 'summary' : 'summary_large_image' }}" />
 
         @include('partials.favicons')
 

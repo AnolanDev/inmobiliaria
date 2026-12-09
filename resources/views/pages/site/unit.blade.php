@@ -12,9 +12,12 @@
     $whatsappNumber = $advisors->first(fn ($advisor) => $advisor->whatsapp !== null)?->whatsapp
         ?? \App\Models\SiteSetting::current()->whatsapp_number;
     $projectUrl = route('site.project', $project->slug);
+    $metaDescription = $status->showsPrice()
+        ? __(':unit of :area in :project: :price.', ['unit' => $name, 'area' => Format::area($unit->area_m2), 'project' => $project->name, 'price' => Format::money($unit->price)])
+        : __(':unit of :area in :project.', ['unit' => $name, 'area' => Format::area($unit->area_m2), 'project' => $project->name]);
 @endphp
 
-<x-layouts::site :title="$name.' - '.$project->name">
+<x-layouts::site :title="$name.' - '.$project->name" :description="$metaDescription" :image="$project->cover?->webUrl()">
     <x-site.container class="py-6">
         <x-site.breadcrumbs :items="[[__('Home'), route('home')], [__('Projects'), route('projects.catalog')], [$project->name, $projectUrl], [$name, null]]" />
     </x-site.container>

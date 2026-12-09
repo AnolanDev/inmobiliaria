@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SitePageController;
 use App\Models\Advisor;
 use App\Models\Amenity;
@@ -23,6 +24,12 @@ Route::get('proyectos/{slug}/unidades/{unit}', [SitePageController::class, 'unit
     ->whereNumber('unit')
     ->name('site.unit');
 Route::get('politica-de-datos', [SitePageController::class, 'privacyPolicy'])->name('site.privacy-policy');
+
+// For search engines: no session, no user and no cookies, so they can be cached (Referrer-Policy stays).
+Route::withoutMiddleware(SitemapController::STATELESS)->group(function () {
+    Route::get('sitemap.xml', [SitemapController::class, 'sitemap'])->name('sitemap');
+    Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
+});
 
 Route::livewire('invitacion/{token}', 'pages::auth.accept-invitation')
     ->middleware('guest')

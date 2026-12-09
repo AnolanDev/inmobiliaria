@@ -1,4 +1,6 @@
 <meta charset="utf-8" />
+{{-- The panel and the sign-in screens are never indexed. --}}
+<meta name="robots" content="noindex, nofollow" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
 @php($tradeName = \App\Models\SiteSetting::current()->tradeName())
