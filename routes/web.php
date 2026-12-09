@@ -23,6 +23,9 @@ Route::get('proyectos/{slug}/unidades/{unit}', [SitePageController::class, 'unit
     ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
     ->whereNumber('unit')
     ->name('site.unit');
+Route::get('proyectos/{slug}/brochure', [SitePageController::class, 'brochure'])
+    ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
+    ->name('site.brochure');
 Route::get('politica-de-datos', [SitePageController::class, 'privacyPolicy'])->name('site.privacy-policy');
 
 // For search engines: no session, no user and no cookies, so they can be cached (Referrer-Policy stays).

@@ -37,3 +37,22 @@ it('reads a run of installments, naming the last one only when it differs', func
     'the last absorbs the remainder' => [[1458333, 1458333, 1458349], '2 × $ 1.458.333 y la última de $ 1.458.349'],
     'none' => [[], ''],
 ]);
+
+it('writes a travel time in hours and minutes', function (int $minutes, string $expected) {
+    expect(Format::duration($minutes))->toBe($expected);
+})->with([
+    [45, '45 min'],
+    [60, '1 h'],
+    [90, '1 h 30 min'],
+    [1440, '24 h'],
+]);
+
+it('writes the lot sizes of the units for sale', function (?string $smallest, ?string $largest, bool $onlyLots, string $expected) {
+    expect(Format::lotSizes($smallest, $largest, $onlyLots))->toBe($expected);
+})->with([
+    'only lots' => ['250.00', '1200.50', true, 'Lotes de 250 a 1.200,5 m²'],
+    'lots and houses' => ['250.00', '1200.00', false, 'De 250 a 1.200 m²'],
+    'one size of lots' => ['500.00', '500.00', true, 'Lotes de 500 m²'],
+    'one size, not only lots' => ['500.00', '500.00', false, '500 m²'],
+    'nothing for sale' => [null, null, true, ''],
+]);

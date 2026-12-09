@@ -8,6 +8,7 @@ use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
+use App\Support\LotSizeRange;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -21,8 +22,10 @@ use Livewire\WithPagination;
  * The public project catalog: on the home page (9 per page, with the hero)
  * and on /proyectos (12). Filters live in the URL with Spanish keys and a
  * value that is not valid is ignored. "Available" means for sale now
- * (Unit::forSale()): the type and price filters, the count and "From $ X"
- * only look at those units.
+ * (Unit::forSale()): the type, size and price filters, the count and
+ * "From $ X" only look at those units, and one same unit must match all
+ * three. The lot sizes of each card ("Lots from 250 to 1.200 m²") look at
+ * every unit for sale. The size ranges come from config/catalog.php.
  */
 new class extends Component {
     use WithPagination;
@@ -55,6 +58,9 @@ new class extends Component {
     #[Url(as: 'tipo', except: '')]
     public string $type = '';
 
+    #[Url(as: 'tamano', except: '')]
+    public string $size = '';
+
     #[Url(as: 'precio_hasta', except: '')]
     public string $maxPrice = '';
 
@@ -81,7 +87,7 @@ new class extends Component {
 
     public function clearFilters(): void
     {
-        $this->reset('country', 'department', 'municipality', 'zone', 'type', 'maxPrice', 'amenity');
+        $this->reset('country', 'department', 'municipality', 'zone', 'type', 'size', 'maxPrice', 'amenity');
         $this->resetPage(self::PAGE_NAME);
     }
 
@@ -92,13 +98,19 @@ new class extends Component {
     public function projects(): LengthAwarePaginator
     {
         $type = UnitType::tryFrom($this->type);
+        $size = LotSizeRange::fromKey($this->size);
         $maxPrice = $this->selectedMaxPrice();
         $forSale = fn (Builder $units) => $units->forSale()
-            ->when($type, fn (Builder $units, UnitType $type) => $units->where('units.type', $type));
+            ->when($type, fn (Builder $units, UnitType $type) => $units->where('units.type', $type))
+            ->when($size, fn (Builder $units, LotSizeRange $size) => $size->apply($units));
+        $anyForSale = fn (Builder $units) => $units->forSale();
 
         return Project::forPublicSite()
             ->withCount(['units as available_units' => $forSale])
             ->withMin(['units as lowest_price' => $forSale], 'price')
+            ->withMin(['units as smallest_area' => $anyForSale], 'area_m2')
+            ->withMax(['units as largest_area' => $anyForSale], 'area_m2')
+            ->withCount(['units as units_not_lots' => fn (Builder $units) => $anyForSale($units)->where('units.type', '<>', UnitType::Lot)])
             ->with(['cover', 'municipality.department', 'amenities'])
             ->when(Zone::tryFrom($this->zone), fn (Builder $query, Zone $zone) => $query->where('projects.zone', $zone))
             ->when($this->selectedId($this->municipality), fn (Builder $query, int $id) => $query->where('projects.municipality_id', $id))
@@ -112,7 +124,7 @@ new class extends Component {
                     ->join('departments', 'departments.id', '=', 'municipalities.department_id')
                     ->where('departments.country_id', $id),
             ))
-            ->when($type !== null || $maxPrice !== null, fn (Builder $query) => $query->whereHas(
+            ->when($type !== null || $size !== null || $maxPrice !== null, fn (Builder $query) => $query->whereHas(
                 'units',
                 fn (Builder $units) => $forSale($units)
                     ->when($maxPrice, fn (Builder $units, int $maxPrice) => $units->where('units.price', '<=', $maxPrice)),
@@ -204,7 +216,7 @@ new class extends Component {
 
     public function hasFilters(): bool
     {
-        return collect([$this->country, $this->department, $this->municipality, $this->zone, $this->type, $this->maxPrice, $this->amenity])
+        return collect([$this->country, $this->department, $this->municipality, $this->zone, $this->type, $this->size, $this->maxPrice, $this->amenity])
             ->contains(fn (string $value): bool => $value !== '');
     }
 
@@ -310,6 +322,13 @@ new class extends Component {
                         <option value="" @selected($type === '')>{{ __('Any type') }}</option>
                         @foreach (UnitType::options() as $value => $label)
                             <option value="{{ $value }}" wire:key="type-{{ $value }}" @selected($type === $value)>{{ $label }}</option>
+                        @endforeach
+                    </x-site.select>
+
+                    <x-site.select id="filter-size" :label="__('Lot size')" wire:model="size">
+                        <option value="" @selected($size === '')>{{ __('Any size') }}</option>
+                        @foreach (LotSizeRange::all() as $range)
+                            <option value="{{ $range->key() }}" wire:key="size-{{ $range->key() }}" @selected($size === $range->key())>{{ $range->label() }}</option>
                         @endforeach
                     </x-site.select>
 

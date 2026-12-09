@@ -10,7 +10,7 @@ namespace App\Support;
  */
 final class CatalogFilters
 {
-    public const KEYS = ['pais', 'departamento', 'municipio', 'zona', 'tipo', 'precio_hasta', 'amenidad'];
+    public const KEYS = ['pais', 'departamento', 'municipio', 'zona', 'tipo', 'tamano', 'precio_hasta', 'amenidad'];
 
     /**
      * @param  array<array-key, mixed>  $query

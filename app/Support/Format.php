@@ -48,6 +48,21 @@ final class Format
     }
 
     /**
+     * A travel time in minutes: 45 → "45 min", 60 → "1 h", 90 → "1 h 30 min".
+     */
+    public static function duration(int $minutes): string
+    {
+        $hours = intdiv($minutes, 60);
+        $rest = $minutes % 60;
+
+        return match (true) {
+            $hours === 0 => __(':minutes min', ['minutes' => $rest]),
+            $rest === 0 => __(':hours h', ['hours' => $hours]),
+            default => __(':hours h :minutes min', ['hours' => $hours, 'minutes' => $rest]),
+        };
+    }
+
+    /**
      * 1250000 → "$ 1.250.000"
      */
     public static function money(int $pesos): string
@@ -62,10 +77,36 @@ final class Format
      */
     public static function area(string $decimal): string
     {
+        return self::areaNumber($decimal).' m²';
+    }
+
+    /**
+     * The size of the units for sale, from the smallest and largest areas:
+     * "Lotes de 250 a 1.200 m²" when all are lots, "De 250 a 1.200 m²"
+     * otherwise, "Lotes de 250 m²" when they are all the same size. Without
+     * units for sale (null), an empty string.
+     */
+    public static function lotSizes(?string $smallest, ?string $largest, bool $onlyLots): string
+    {
+        if ($smallest === null || $largest === null) {
+            return '';
+        }
+
+        if (AreaInput::hundredthsFromDecimal($smallest) === AreaInput::hundredthsFromDecimal($largest)) {
+            return $onlyLots ? __('Lots of :area', ['area' => self::area($smallest)]) : self::area($smallest);
+        }
+
+        $replace = ['from' => self::areaNumber($smallest), 'to' => self::area($largest)];
+
+        return $onlyLots ? __('Lots from :from to :to', $replace) : __('From :from to :to', $replace);
+    }
+
+    private static function areaNumber(string $decimal): string
+    {
         $hundredths = AreaInput::hundredthsFromDecimal($decimal);
         $decimals = $hundredths % 100 === 0 ? 0 : ($hundredths % 10 === 0 ? 1 : 2);
 
-        return number_format($hundredths / 100, $decimals, ',', '.').' m²';
+        return number_format($hundredths / 100, $decimals, ',', '.');
     }
 
     /**

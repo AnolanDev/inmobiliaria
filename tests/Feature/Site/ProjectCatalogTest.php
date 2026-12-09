@@ -74,6 +74,7 @@ it('shows every published project on / without parameters, with each filter on i
             'filter-department' => '',
             'filter-municipality' => '',
             'filter-type' => '',
+            'filter-size' => '',
             'filter-price' => '',
             'filter-amenity' => '',
         ]);
@@ -343,4 +344,53 @@ it('runs the same number of queries for 3 projects as for 12', function () {
     };
 
     expect($queriesFor(3))->toBe($queriesFor(12));
+});
+
+it('shows the summary and the lot sizes of the units for sale on each card', function () {
+    $project = catalogProject(['name' => 'Lomas Inventadas', 'summary' => 'Resumen de tarjeta inventado']);
+    Unit::factory()->for($project)->create(['area_m2' => '400.00', 'price_per_m2' => 100_000]);
+    Unit::factory()->for($project)->create(['area_m2' => '800.00', 'price_per_m2' => 100_000]);
+    Unit::factory()->for($project)->sold()->create(['area_m2' => '2000.00', 'price_per_m2' => 100_000]);
+
+    $this->get(route('projects.catalog'))
+        ->assertOk()
+        ->assertSee('Resumen de tarjeta inventado')
+        ->assertSee(__('Lots from :from to :to', ['from' => '400', 'to' => '800 m²']));
+});
+
+it('offers the size ranges from the configuration', function () {
+    config(['catalog.lot_sizes' => [['from' => null, 'to' => 450], ['from' => 450, 'to' => null]]]);
+
+    $this->get(route('projects.catalog'))
+        ->assertOk()
+        ->assertSee(__('Up to :to m²', ['to' => '450']))
+        ->assertSee(__('More than :from m²', ['from' => '450']))
+        ->assertDontSee(__(':from to :to m²', ['from' => '300', 'to' => '600']));
+});
+
+it('filters by lot size looking only at units for sale', function () {
+    $small = catalogProject(['name' => 'Pequeños Inventados']);
+    Unit::factory()->for($small)->create(['area_m2' => '300.00', 'price_per_m2' => 100_000]);
+    $large = catalogProject(['name' => 'Grandes Inventados']);
+    Unit::factory()->for($large)->create(['area_m2' => '300.01', 'price_per_m2' => 100_000]);
+    Unit::factory()->for($large)->create(['area_m2' => '1500.00', 'price_per_m2' => 100_000]);
+    $sold = catalogProject(['name' => 'Vendidos Inventados']);
+    Unit::factory()->for($sold)->sold()->create(['area_m2' => '200.00', 'price_per_m2' => 100_000]);
+
+    expect(catalogNames(['tamano' => '-300']))->toBe(['Pequeños Inventados'])
+        ->and(catalogNames(['tamano' => '300-600']))->toBe(['Grandes Inventados'])
+        ->and(catalogNames(['tamano' => '1000-']))->toBe(['Grandes Inventados'])
+        ->and(catalogNames(['tamano' => '1-2']))->toHaveCount(3);
+});
+
+it('needs one same unit to match the size, the type and the price', function () {
+    $project = catalogProject(['name' => 'Mixto Inventado']);
+    // A small lot that is cheap and a large lot that is expensive: no single unit is large and cheap.
+    Unit::factory()->for($project)->create(['area_m2' => '250.00', 'price_per_m2' => 100_000]);
+    Unit::factory()->for($project)->create(['area_m2' => '1200.00', 'price_per_m2' => 250_000]);
+    Unit::factory()->for($project)->create(['type' => UnitType::House, 'area_m2' => '1100.00', 'price_per_m2' => 50_000]);
+
+    expect(catalogNames(['tamano' => '1000-', 'precio_hasta' => 100_000_000]))->toBe(['Mixto Inventado'])
+        ->and(catalogNames(['tamano' => '1000-', 'tipo' => 'lot', 'precio_hasta' => 100_000_000]))->toBe([])
+        ->and(catalogNames(['tamano' => '1000-', 'tipo' => 'lot', 'precio_hasta' => 300_000_000]))->toBe(['Mixto Inventado']);
 });

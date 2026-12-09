@@ -25,10 +25,12 @@ class SaveProject
     /** A TEXT column holds 65,535 bytes: 16,000 characters fit even at 4 bytes each. */
     private const DESCRIPTION_MAX_LENGTH = 16_000;
 
+    public const SUMMARY_MAX_LENGTH = 280;
+
     public function __construct(private ProjectSlug $projectSlug) {}
 
     /**
-     * @param  array<string, mixed>  $input  name, municipality_id, zone, description,
+     * @param  array<string, mixed>  $input  name, municipality_id, zone, description, summary,
      *                                       reservation_amount ("5.000.000" or "5000000"),
      *                                       down_payment_percent, down_payment_installments,
      *                                       balance_installments and, only when the caller may
@@ -43,12 +45,13 @@ class SaveProject
         $input = array_map(fn (mixed $value): mixed => $value === '' ? null : $value, $input);
         $completeIfPublished = ($project?->isPublished() ?? false) ? 'required' : 'nullable';
 
-        /** @var array{name: string, municipality_id: int|string, zone: string, description: string|null, reservation_amount: string|null, down_payment_percent: int|string|null, down_payment_installments: int|string|null, balance_installments: int|string|null, reservation_days?: int|string, reference_price_per_m2?: string|null} $validated */
+        /** @var array{name: string, municipality_id: int|string, zone: string, description: string|null, summary?: string|null, reservation_amount: string|null, down_payment_percent: int|string|null, down_payment_installments: int|string|null, balance_installments: int|string|null, reservation_days?: int|string, reference_price_per_m2?: string|null} $validated */
         $validated = Validator::make($input, [
             'name' => ['required', 'string', 'max:255'],
             'municipality_id' => ['required', 'integer', Rule::exists('municipalities', 'id')],
             'zone' => ['required', Rule::enum(Zone::class)],
             'description' => ['nullable', 'string', 'max:'.self::DESCRIPTION_MAX_LENGTH],
+            'summary' => ['sometimes', 'nullable', 'string', 'max:'.self::SUMMARY_MAX_LENGTH],
             'reservation_amount' => [$completeIfPublished, 'string', 'regex:'.MoneyInput::PATTERN],
             'down_payment_percent' => [$completeIfPublished, 'integer', 'between:1,100'],
             'down_payment_installments' => [$completeIfPublished, 'integer', 'between:1,120'],
@@ -69,6 +72,11 @@ class SaveProject
 
         if (! $project->exists) {
             $project->slug = $this->projectSlug->for($validated['name']);
+        }
+
+        if (array_key_exists('summary', $validated)) {
+            $summary = trim((string) preg_replace('/\s+/u', ' ', (string) $validated['summary']));
+            $project->summary = $summary === '' ? null : $summary;
         }
 
         if (array_key_exists('reservation_days', $validated)) {

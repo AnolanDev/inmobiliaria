@@ -2,20 +2,28 @@
 
 use App\Actions\Amenities\FindOrCreateAmenity;
 use App\Actions\Projects\SaveProject;
+use App\Actions\Projects\SaveProjectLegalInfo;
 use App\Actions\Projects\SetProjectAmenities;
+use App\Actions\Projects\SetProjectServices;
+use App\Actions\Projects\SetProjectTravelTimes;
 use App\Enums\AmenityStatus;
+use App\Enums\DeedType;
+use App\Enums\ProjectServiceType;
 use App\Enums\Zone;
 use App\Models\Amenity;
 use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
+use App\Models\ProjectPriceInclusion;
+use App\Models\ProjectTravelTime;
 use App\Support\MoneyInput;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -37,6 +45,11 @@ use Livewire\Component;
  * ("Choose amenities"): the ones the project had keep their order and new
  * ones follow in the catalog's order. Only administrators add amenities to
  * the catalog from here; an existing name is marked, never duplicated.
+ *
+ * The summary, the services and the travel times are saved with the
+ * project too. The legal details (deed, subdivision license, what the
+ * price includes) are public on the site but only administrators see and
+ * change them here; what anyone else sends is never saved.
  */
 new class extends Component {
     /** Null while creating. Livewire keeps model properties tamper-proof. */
@@ -53,6 +66,29 @@ new class extends Component {
     public string $zone = '';
 
     public string $description = '';
+
+    public string $summary = '';
+
+    /** @var list<string> values of the marked services */
+    public array $serviceValues = [];
+
+    /** @var array<string, string> detail of each service, by value */
+    public array $serviceDetails = [];
+
+    /** @var list<array{key: string, place: string, minutes: string}> */
+    public array $travelTimes = [];
+
+    /** Legal details: only filled and saved for administrators. */
+    public string $deed_type = '';
+
+    public string $deed_type_other = '';
+
+    public string $subdivision_license_number = '';
+
+    public string $subdivision_license_date = '';
+
+    /** @var list<array{key: string, label: string}> */
+    public array $priceInclusions = [];
 
     public string $reservation_amount = '';
 
@@ -92,6 +128,10 @@ new class extends Component {
             $this->reservation_days = (string) ($project?->reservation_days ?? Project::DEFAULT_RESERVATION_DAYS);
         }
 
+        if ($project !== null && $this->canManageLegalInfo()) {
+            $this->fillLegalInfoFrom($project);
+        }
+
         if ($this->country_id === '' && $this->countries->count() === 1) {
             $this->country_id = (string) $this->countries->first()?->id;
         }
@@ -112,6 +152,52 @@ new class extends Component {
         foreach ($this->markedAmenityIds() as $id) {
             $this->amenityStatuses[$id] ??= AmenityStatus::Ready->value;
         }
+    }
+
+    public function addTravelTime(): void
+    {
+        $this->authorizeForm();
+
+        if (count($this->travelTimes) < ProjectTravelTime::MAX) {
+            $this->travelTimes[] = ['key' => Str::random(8), 'place' => '', 'minutes' => ''];
+        }
+    }
+
+    public function removeTravelTime(string $key): void
+    {
+        $this->authorizeForm();
+
+        $this->travelTimes = array_values(array_filter($this->travelTimes, fn (array $row): bool => $row['key'] !== $key));
+    }
+
+    public function moveTravelTime(string $key, int $position): void
+    {
+        $this->authorizeForm();
+
+        $this->travelTimes = self::moved($this->travelTimes, $key, $position);
+    }
+
+    public function addPriceInclusion(): void
+    {
+        $this->authorize('manageLegalInfo', Project::class);
+
+        if (count($this->priceInclusions) < ProjectPriceInclusion::MAX) {
+            $this->priceInclusions[] = ['key' => Str::random(8), 'label' => ''];
+        }
+    }
+
+    public function removePriceInclusion(string $key): void
+    {
+        $this->authorize('manageLegalInfo', Project::class);
+
+        $this->priceInclusions = array_values(array_filter($this->priceInclusions, fn (array $row): bool => $row['key'] !== $key));
+    }
+
+    public function movePriceInclusion(string $key, int $position): void
+    {
+        $this->authorize('manageLegalInfo', Project::class);
+
+        $this->priceInclusions = self::moved($this->priceInclusions, $key, $position);
     }
 
     public function startAddingAmenity(): void
@@ -157,8 +243,13 @@ new class extends Component {
         });
     }
 
-    public function save(SaveProject $saveProject, SetProjectAmenities $setProjectAmenities): void
-    {
+    public function save(
+        SaveProject $saveProject,
+        SetProjectAmenities $setProjectAmenities,
+        SetProjectServices $setProjectServices,
+        SetProjectTravelTimes $setProjectTravelTimes,
+        SaveProjectLegalInfo $saveProjectLegalInfo,
+    ): void {
         if ($this->project === null) {
             $this->authorize('create', Project::class);
         } else {
@@ -179,6 +270,7 @@ new class extends Component {
             'municipality_id' => $this->municipality_id,
             'zone' => $this->zone,
             'description' => $this->description,
+            'summary' => $this->summary,
             'reservation_amount' => $this->reservation_amount,
             'down_payment_percent' => $this->down_payment_percent,
             'down_payment_installments' => $this->down_payment_installments,
@@ -191,10 +283,43 @@ new class extends Component {
             $input['reference_price_per_m2'] = $this->reference_price_per_m2;
         }
 
-        // The project and its amenities are saved together, or neither is.
-        $project = DB::transaction(function () use ($saveProject, $setProjectAmenities, $input): Project {
+        // Rows left empty go now, so an error points at the row the form shows.
+        $this->travelTimes = array_values(array_filter(
+            $this->travelTimes,
+            fn (array $row): bool => trim($row['place']) !== '' || trim($row['minutes']) !== '',
+        ));
+
+        $canManageLegalInfo = $this->canManageLegalInfo();
+
+        // The project and everything in this form are saved together, or nothing is.
+        $project = DB::transaction(function () use ($saveProject, $setProjectAmenities, $setProjectServices, $setProjectTravelTimes, $saveProjectLegalInfo, $input, $canManageLegalInfo): Project {
             $project = $saveProject->handle($this->project, $input);
             $setProjectAmenities->handle($project, $this->amenityChoices());
+            $setProjectServices->handle($project, $this->serviceChoices());
+
+            try {
+                $setProjectTravelTimes->handle($project, array_map(
+                    fn (array $row): array => ['place' => $row['place'], 'minutes' => $row['minutes']],
+                    $this->travelTimes,
+                ));
+            } catch (ValidationException $exception) {
+                throw ValidationException::withMessages(self::renamedErrors($exception, 'travel_times', 'travelTimes'));
+            }
+
+            // Checked on every save, not trusted from what the form showed.
+            if ($canManageLegalInfo) {
+                try {
+                    $saveProjectLegalInfo->handle($project, [
+                        'deed_type' => $this->deed_type,
+                        'deed_type_other' => $this->deed_type_other,
+                        'subdivision_license_number' => $this->subdivision_license_number,
+                        'subdivision_license_date' => $this->subdivision_license_date,
+                        'price_inclusions' => array_map(fn (array $row): string => $row['label'], $this->priceInclusions),
+                    ]);
+                } catch (ValidationException $exception) {
+                    throw ValidationException::withMessages(self::renamedErrors($exception, 'price_inclusions', 'priceInclusions'));
+                }
+            }
 
             return $project;
         });
@@ -227,6 +352,12 @@ new class extends Component {
     public function canManageInternalRules(): bool
     {
         return Gate::allows('manageInternalRules', Project::class);
+    }
+
+    #[Computed]
+    public function canManageLegalInfo(): bool
+    {
+        return Gate::allows('manageLegalInfo', Project::class);
     }
 
     /**
@@ -278,6 +409,68 @@ new class extends Component {
         return $this->view()->title($this->project === null ? __('New project') : __('Edit project'));
     }
 
+    private function authorizeForm(): void
+    {
+        if ($this->project === null) {
+            $this->authorize('create', Project::class);
+        } else {
+            $this->authorize('update', $this->project);
+        }
+    }
+
+    /**
+     * The marked services with their details, in the list's order.
+     *
+     * @return array<string, string>
+     */
+    private function serviceChoices(): array
+    {
+        $choices = [];
+
+        foreach (array_unique(array_map(strval(...), $this->serviceValues)) as $value) {
+            $choices[$value] = (string) ($this->serviceDetails[$value] ?? '');
+        }
+
+        return $choices;
+    }
+
+    /**
+     * The action's error keys ("travel_times.0.place") as the form's
+     * ("travelTimes.0.place"), so each message lands on its row.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function renamedErrors(ValidationException $exception, string $from, string $to): array
+    {
+        $errors = [];
+
+        foreach ($exception->errors() as $key => $messages) {
+            $errors[str_starts_with($key, $from) ? $to.substr($key, strlen($from)) : $key] = $messages;
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @template TRow of array{key: string}
+     *
+     * @param  list<TRow>  $rows
+     * @return list<TRow>
+     */
+    private static function moved(array $rows, string $key, int $position): array
+    {
+        $moved = array_values(array_filter($rows, fn (array $row): bool => $row['key'] === $key));
+
+        if ($moved === []) {
+            return $rows;
+        }
+
+        $rest = array_values(array_filter($rows, fn (array $row): bool => $row['key'] !== $key));
+        array_splice($rest, max(0, min($position, count($rest))), 0, $moved);
+
+        return $rest;
+    }
+
     /**
      * @return list<int>
      */
@@ -318,6 +511,16 @@ new class extends Component {
         $this->municipality_id = (string) $project->municipality_id;
         $this->zone = (string) $project->zone?->value;
         $this->description = (string) $project->description;
+        $this->summary = (string) $project->summary;
+
+        foreach ($project->services as $service) {
+            $this->serviceValues[] = $service->service->value;
+            $this->serviceDetails[$service->service->value] = (string) $service->detail;
+        }
+
+        foreach ($project->travelTimes as $travelTime) {
+            $this->travelTimes[] = ['key' => Str::random(8), 'place' => $travelTime->place, 'minutes' => (string) $travelTime->minutes];
+        }
         $this->reservation_amount = $project->reservation_amount === null ? '' : MoneyInput::format($project->reservation_amount);
         $this->down_payment_percent = (string) $project->down_payment_percent;
         $this->down_payment_installments = (string) $project->down_payment_installments;
@@ -327,6 +530,18 @@ new class extends Component {
         foreach ($project->amenities as $amenity) {
             $this->amenityIds[] = (string) $amenity->id;
             $this->amenityStatuses[$amenity->id] = $amenity->pivot?->status->value ?? AmenityStatus::Ready->value;
+        }
+    }
+
+    private function fillLegalInfoFrom(Project $project): void
+    {
+        $this->deed_type = (string) $project->deed_type?->value;
+        $this->deed_type_other = (string) $project->deed_type_other;
+        $this->subdivision_license_number = (string) $project->subdivision_license_number;
+        $this->subdivision_license_date = (string) $project->subdivision_license_date?->format('Y-m-d');
+
+        foreach ($project->priceInclusions as $inclusion) {
+            $this->priceInclusions[] = ['key' => Str::random(8), 'label' => $inclusion->label];
         }
     }
 }; ?>
@@ -348,6 +563,19 @@ new class extends Component {
                     <flux:select.option :value="$value" wire:key="zone-{{ $value }}">{{ $label }}</flux:select.option>
                 @endforeach
             </flux:select>
+
+            {{-- The input event bubbles up from the textarea: the counter needs no request. --}}
+            <div x-data="{ length: {{ mb_strlen($summary) }} }" x-on:input="length = $event.target.value.length" class="space-y-1">
+                <flux:textarea
+                    wire:model="summary"
+                    :label="__('Summary')"
+                    :description="__('One or two sentences for the project card and the top of its page. Plain text.')"
+                    maxlength="{{ SaveProject::SUMMARY_MAX_LENGTH }}"
+                    rows="2"
+                    data-test="summary-input"
+                />
+                <flux:text size="sm" class="text-end tabular-nums"><span x-text="length">{{ mb_strlen($summary) }}</span> / {{ SaveProject::SUMMARY_MAX_LENGTH }}</flux:text>
+            </div>
 
             <flux:textarea
                 wire:model="description"
@@ -445,6 +673,81 @@ new class extends Component {
             @endcan
         </div>
 
+        <div class="space-y-6" data-test="services-fields">
+            <div>
+                <flux:heading size="lg">{{ __('Services') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('Mark the services the project has. The detail is optional, for example “Aqueduct” or “Underground network”.') }}</flux:text>
+            </div>
+
+            @php($markedServices = array_map(strval(...), $serviceValues))
+
+            <div class="grid gap-2 sm:grid-cols-2">
+                @foreach (ProjectServiceType::cases() as $service)
+                    <div wire:key="service-{{ $service->value }}" class="space-y-2 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-700">
+                        <label class="flex cursor-pointer items-center gap-2">
+                            <input
+                                type="checkbox"
+                                wire:model.live="serviceValues"
+                                value="{{ $service->value }}"
+                                class="size-4 rounded border-zinc-300 accent-zinc-800 dark:accent-white"
+                                data-test="service-checkbox-{{ $service->value }}"
+                            />
+                            <flux:icon :icon="$service->icon()" class="size-5 shrink-0 text-zinc-600 dark:text-zinc-300" />
+                            <span class="text-sm text-zinc-800 dark:text-white">{{ $service->label() }}</span>
+                        </label>
+
+                        @if (in_array($service->value, $markedServices, true))
+                            <flux:input
+                                wire:model="serviceDetails.{{ $service->value }}"
+                                size="sm"
+                                maxlength="{{ SetProjectServices::DETAIL_MAX_LENGTH }}"
+                                :placeholder="__('Detail (optional)')"
+                                :aria-label="__('Detail of :service', ['service' => $service->label()])"
+                            />
+                            <flux:error name="services.{{ $service->value }}" />
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            <flux:error name="services" />
+        </div>
+
+        <div class="space-y-6" data-test="travel-times-fields">
+            <div>
+                <flux:heading size="lg">{{ __('Travel times') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('Up to :max places, such as the airport or the nearest town, with the minutes it takes to get there. Drag them to set their order.', ['max' => ProjectTravelTime::MAX]) }}</flux:text>
+            </div>
+
+            @if ($travelTimes !== [])
+                <ul class="space-y-3" wire:sort="moveTravelTime">
+                    @foreach ($travelTimes as $index => $row)
+                        <li wire:key="travel-time-{{ $row['key'] }}" wire:sort:item="{{ $row['key'] }}" class="flex items-start gap-2">
+                            <flux:icon icon="bars-2" variant="micro" class="mt-3 cursor-grab text-zinc-400" />
+                            <div class="grid flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]" wire:sort:ignore>
+                                <flux:input wire:model="travelTimes.{{ $index }}.place" :placeholder="__('Place')" :aria-label="__('Place')" maxlength="80" />
+                                <flux:input.group>
+                                    <flux:input wire:model="travelTimes.{{ $index }}.minutes" type="number" min="1" max="1440" :aria-label="__('Minutes')" />
+                                    <flux:input.group.suffix>{{ __('min') }}</flux:input.group.suffix>
+                                </flux:input.group>
+                                <flux:error name="travelTimes.{{ $index }}.place" />
+                                <flux:error name="travelTimes.{{ $index }}.minutes" />
+                            </div>
+                            <div wire:sort:ignore>
+                                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removeTravelTime('{{ $row['key'] }}')" :aria-label="__('Remove')" />
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+
+            <flux:error name="travelTimes" />
+
+            @if (count($travelTimes) < ProjectTravelTime::MAX)
+                <flux:button size="sm" variant="ghost" icon="plus" wire:click="addTravelTime" data-test="add-travel-time-button">{{ __('Add travel time') }}</flux:button>
+            @endif
+        </div>
+
         <div class="space-y-6" data-test="sale-terms">
             <div>
                 <flux:heading size="lg">{{ __('Price and sale terms') }}</flux:heading>
@@ -517,6 +820,61 @@ new class extends Component {
                     class="max-w-xs"
                     required
                 />
+            </div>
+        @endif
+
+        @if ($this->canManageLegalInfo)
+            <div class="space-y-6" data-test="legal-fields">
+                <div>
+                    <flux:heading size="lg">{{ __('Legal details (administrators only)') }}</flux:heading>
+                    <flux:text class="mt-1">{{ __('They appear on the public site under “Legal certainty”. Only administrators change them.') }}</flux:text>
+                </div>
+
+                <div class="grid gap-6 sm:grid-cols-2">
+                    <flux:select wire:model.live="deed_type" :label="__('Deed type')" :placeholder="__('No data')" data-test="deed-type-select">
+                        <flux:select.option value="">{{ __('No data') }}</flux:select.option>
+                        @foreach (DeedType::options() as $value => $label)
+                            <flux:select.option :value="$value" wire:key="deed-{{ $value }}">{{ $label }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    @if ($deed_type === DeedType::Other->value)
+                        <flux:input wire:model="deed_type_other" :label="__('Which deed?')" maxlength="120" required />
+                    @endif
+                </div>
+
+                <div class="grid gap-6 sm:grid-cols-2">
+                    <flux:input wire:model="subdivision_license_number" :label="__('Subdivision license number')" maxlength="60" />
+                    <flux:input wire:model="subdivision_license_date" type="date" :label="__('Subdivision license date')" max="{{ now(config('app.display_timezone'))->format('Y-m-d') }}" />
+                </div>
+
+                <div class="space-y-3">
+                    <flux:heading>{{ __('The price includes') }}</flux:heading>
+                    <flux:text>{{ __('Up to :max lines, such as “Deed costs” or “Boundary markers”.', ['max' => ProjectPriceInclusion::MAX]) }}</flux:text>
+
+                    @if ($priceInclusions !== [])
+                        <ul class="space-y-2" wire:sort="movePriceInclusion">
+                            @foreach ($priceInclusions as $index => $row)
+                                <li wire:key="price-inclusion-{{ $row['key'] }}" wire:sort:item="{{ $row['key'] }}" class="flex items-start gap-2">
+                                    <flux:icon icon="bars-2" variant="micro" class="mt-3 cursor-grab text-zinc-400" />
+                                    <div class="flex-1" wire:sort:ignore>
+                                        <flux:input wire:model="priceInclusions.{{ $index }}.label" maxlength="120" :aria-label="__('Line :number', ['number' => $index + 1])" />
+                                        <flux:error name="priceInclusions.{{ $index }}" />
+                                    </div>
+                                    <div wire:sort:ignore>
+                                        <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="removePriceInclusion('{{ $row['key'] }}')" :aria-label="__('Remove')" />
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+
+                    <flux:error name="priceInclusions" />
+
+                    @if (count($priceInclusions) < ProjectPriceInclusion::MAX)
+                        <flux:button size="sm" variant="ghost" icon="plus" wire:click="addPriceInclusion" data-test="add-price-inclusion-button">{{ __('Add line') }}</flux:button>
+                    @endif
+                </div>
             </div>
         @endif
 

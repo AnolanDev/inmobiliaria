@@ -5,7 +5,7 @@
 - **Dependabot:** antes de producción, configurar `.github/dependabot.yml` para actualizaciones de versión. El kit traía uno solo para GitHub Actions; se retiró en E0 para configurarlo completo en su momento.
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
 
-## Siguiente después de E5b: E5c + E6 (pedido del 2026-12-08, sin planear)
+## E5c + E6 (pedido del 2026-12-08; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`, en curso)
 
 Confianza, conversión y rediseño del sitio público según el diseño v2 aprobado el 2026-12-08. Va después de E5b porque depende de lo que E5b trae: el correo general, la política de datos publicada y los ajustes del sitio. Antes de escribir código: plan detallado, sin código, con la división en commits (sugerencia: datos y panel; solicitudes de visita; rediseño visual), y esperar la aprobación del dueño del producto.
 
@@ -20,7 +20,7 @@ Confianza, conversión y rediseño del sitio público según el diseño v2 aprob
    - "el precio incluye" (lista corta).
 
    Lo legal lo edita solo el administrador.
-4. Tiempos de llegada: lugares con su tiempo ("Rionegro · 1 h"), ordenables.
+4. Tiempos de llegada: lugares con su tiempo ("El pueblo · 1 h"), ordenables.
 5. Brochure en PDF (validado por contenido, tamaño desde `config/media.php`) y masterplan como imagen (`PhotoProcessor`, ampliable en el sitio).
 6. Tamaño de los lotes del proyecto: se CALCULA de las unidades disponibles (mínimo y máximo de `area_m2`); no se escribe a mano.
 
@@ -73,7 +73,7 @@ Por pantalla:
   - bloque "¿Este es su lote?", con visita y WhatsApp;
   - "El precio incluye".
 - **Celular:** foto a todo el ancho, con el contenido en una lámina redondeada que sube sobre ella, y una barra fija abajo con "Agendar visita" y WhatsApp.
-- **Catálogo:** filtro por tamaño del lote (sobre las unidades disponibles), en la URL como los demás.
+- **Catálogo:** filtro por tamaño del lote (sobre las unidades disponibles), en la URL como los demás (entregado en E5c-1; el rediseño lo lleva al buscador del inicio).
 
 El plan debe incluir:
 - tablas y columnas;

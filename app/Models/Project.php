@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\DeedType;
+use App\Enums\ProjectServiceType;
 use App\Enums\UnitStatus;
 use App\Enums\VideoSource;
 use App\Enums\Zone;
@@ -31,6 +33,17 @@ use InvalidArgumentException;
  * @property int|null $municipality_id
  * @property Zone|null $zone
  * @property string|null $description Markdown
+ * @property string|null $summary up to 280 characters, plain text
+ * @property DeedType|null $deed_type legal details: only administrators change them
+ * @property string|null $deed_type_other the deed when it is "other"
+ * @property string|null $subdivision_license_number
+ * @property Carbon|null $subdivision_license_date a calendar date (Format::calendarDate)
+ * @property string|null $brochure_path PDF on the private brochure disk; never public
+ * @property int|null $brochure_kilobytes
+ * @property string|null $masterplan_path WebP on the media disk
+ * @property string|null $masterplan_thumb_path
+ * @property int|null $masterplan_width
+ * @property int|null $masterplan_height
  * @property int|null $reservation_amount whole COP
  * @property int|null $down_payment_percent fixed for every unit
  * @property int|null $down_payment_installments monthly; 1 = a single payment
@@ -55,6 +68,9 @@ use InvalidArgumentException;
  * @property-read Collection<int, Unit> $units
  * @property-read Collection<int, Advisor> $advisors
  * @property-read Collection<int, Amenity> $amenities
+ * @property-read Collection<int, ProjectService> $services
+ * @property-read Collection<int, ProjectTravelTime> $travelTimes
+ * @property-read Collection<int, ProjectPriceInclusion> $priceInclusions
  */
 class Project extends Model
 {
@@ -65,14 +81,17 @@ class Project extends Model
 
     /**
      * What the public site may read: never reservation_days (an internal
-     * rule), the import ids or created_at. updated_at is the sitemap's
-     * lastmod.
+     * rule), the import ids, created_at or brochure_path (the brochure is
+     * served by a route; brochure_kilobytes says there is one). updated_at
+     * is the sitemap's lastmod.
      */
     public const PUBLIC_COLUMNS = [
         'id', 'name', 'slug', 'municipality_id', 'zone', 'description',
         'reservation_amount', 'down_payment_percent', 'down_payment_installments', 'balance_installments',
         'reference_price_per_m2', 'video_source', 'video_provider', 'video_external_id', 'video_path',
         'video_poster_path', 'latitude', 'longitude', 'published_at', 'updated_at',
+        'summary', 'deed_type', 'deed_type_other', 'subdivision_license_number', 'subdivision_license_date',
+        'brochure_kilobytes', 'masterplan_path', 'masterplan_thumb_path', 'masterplan_width', 'masterplan_height',
     ];
 
     /**
@@ -101,6 +120,11 @@ class Project extends Model
             'video_source' => VideoSource::class,
             'latitude' => 'float',
             'longitude' => 'float',
+            'deed_type' => DeedType::class,
+            'subdivision_license_date' => 'date',
+            'brochure_kilobytes' => 'integer',
+            'masterplan_width' => 'integer',
+            'masterplan_height' => 'integer',
         ];
     }
 
@@ -186,6 +210,56 @@ class Project extends Model
     public function cover(): HasOne
     {
         return $this->hasOne(ProjectMedia::class)->where('is_cover', true);
+    }
+
+    /**
+     * Services and infrastructure, in the order of ProjectServiceType.
+     *
+     * @return HasMany<ProjectService, $this>
+     */
+    public function services(): HasMany
+    {
+        return $this->hasMany(ProjectService::class)
+            ->orderByRaw('FIELD(service, '.implode(', ', array_map(fn (ProjectServiceType $type): string => "'".$type->value."'", ProjectServiceType::cases())).')');
+    }
+
+    /**
+     * @return HasMany<ProjectTravelTime, $this>
+     */
+    public function travelTimes(): HasMany
+    {
+        return $this->hasMany(ProjectTravelTime::class)->orderBy('sort_order');
+    }
+
+    /**
+     * @return HasMany<ProjectPriceInclusion, $this>
+     */
+    public function priceInclusions(): HasMany
+    {
+        return $this->hasMany(ProjectPriceInclusion::class)->orderBy('sort_order');
+    }
+
+    public function hasBrochure(): bool
+    {
+        return $this->brochure_kilobytes !== null;
+    }
+
+    public function masterplanUrl(): ?string
+    {
+        return $this->masterplan_path === null ? null : Storage::disk(config()->string('media.disk'))->url($this->masterplan_path);
+    }
+
+    public function masterplanThumbUrl(): ?string
+    {
+        return $this->masterplan_thumb_path === null ? null : Storage::disk(config()->string('media.disk'))->url($this->masterplan_thumb_path);
+    }
+
+    /**
+     * The deed as read on the site: the type, or the text written for "other".
+     */
+    public function deedLabel(): ?string
+    {
+        return $this->deed_type === DeedType::Other ? $this->deed_type_other : $this->deed_type?->label();
     }
 
     /**

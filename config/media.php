@@ -55,6 +55,25 @@ return [
         'opaque_sizes' => [180],
     ],
 
+    /*
+     * A project's brochure: a PDF checked by its content, kept on a private
+     * disk (never under public/) and served by a route as a download
+     * (attachment, nosniff), so a PDF never opens in the site's origin.
+     */
+    'brochure' => [
+        'disk' => env('MEDIA_BROCHURE_DISK', 'local'),
+        'max_kilobytes' => (int) env('MEDIA_BROCHURE_MAX_KB', 10 * 1024),
+    ],
+
+    /*
+     * A project's masterplan: an image like the photos (same size and
+     * megapixel limits), kept larger so its details read when enlarged.
+     */
+    'masterplan' => [
+        'web_width' => 2560,
+        'thumb_width' => 960,
+    ],
+
     'video' => [
         'max_kilobytes' => (int) env('MEDIA_VIDEO_MAX_KB', 50 * 1024),
 

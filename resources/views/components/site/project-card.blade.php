@@ -1,6 +1,8 @@
 {{--
     A project in the catalog. Expects the aggregates of the catalog query:
-    available_units and lowest_price (units for sale now).
+    available_units and lowest_price (units for sale now, within the unit
+    filters) and smallest_area, largest_area and units_not_lots (every unit
+    for sale).
 --}}
 @props([
     'project',
@@ -14,6 +16,11 @@
     $thumbWidth = config()->integer('media.photos.thumb_width');
     $amenities = $project->amenities->filter(fn ($amenity) => $amenity->pivot->status->countsForFilter())->values();
     $available = (int) $project->available_units;
+    $lotSizes = Format::lotSizes(
+        $project->smallest_area === null ? null : (string) $project->smallest_area,
+        $project->largest_area === null ? null : (string) $project->largest_area,
+        (int) $project->units_not_lots === 0,
+    );
 @endphp
 
 <article data-test="project-card" {{ $attributes->class('relative flex flex-col overflow-hidden rounded-[20px] border border-line bg-white transition hover:border-dream focus-within:ring-[3px] focus-within:ring-sprout') }}>
@@ -47,6 +54,14 @@
 
         @if ($project->municipality !== null)
             <p class="text-muted">{{ $project->municipality->name }}, {{ $project->municipality->department->name }}</p>
+        @endif
+
+        @if ($lotSizes !== '')
+            <p class="text-sm font-bold text-night" data-test="card-lot-sizes">{{ $lotSizes }}</p>
+        @endif
+
+        @if ($project->summary !== null)
+            <p class="line-clamp-3 text-sm text-muted">{{ $project->summary }}</p>
         @endif
 
         @if ($amenities->isNotEmpty())

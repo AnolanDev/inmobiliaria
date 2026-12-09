@@ -323,6 +323,76 @@ new class extends Component {
 
     <flux:separator />
 
+    <div class="space-y-4" data-test="project-listing-details">
+        <flux:heading size="lg">{{ __('Summary, services and travel times') }}</flux:heading>
+
+        <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+                <dt><flux:text size="sm">{{ __('Summary') }}</flux:text></dt>
+                <dd><flux:text class="text-zinc-800 dark:text-white">{{ $project->summary ?? '—' }}</flux:text></dd>
+            </div>
+            <div>
+                <dt><flux:text size="sm">{{ __('Services') }}</flux:text></dt>
+                <dd>
+                    @forelse ($project->services as $service)
+                        <flux:text class="text-zinc-800 dark:text-white" wire:key="service-{{ $service->id }}">{{ $service->service->label() }}@if ($service->detail) · {{ $service->detail }}@endif</flux:text>
+                    @empty
+                        <flux:text>—</flux:text>
+                    @endforelse
+                </dd>
+            </div>
+            <div>
+                <dt><flux:text size="sm">{{ __('Travel times') }}</flux:text></dt>
+                <dd>
+                    @forelse ($project->travelTimes as $travelTime)
+                        <flux:text class="text-zinc-800 dark:text-white" wire:key="travel-time-{{ $travelTime->id }}">{{ $travelTime->place }} · {{ Format::duration($travelTime->minutes) }}</flux:text>
+                    @empty
+                        <flux:text>—</flux:text>
+                    @endforelse
+                </dd>
+            </div>
+        </dl>
+    </div>
+
+    <flux:separator />
+
+    <div class="space-y-4" data-test="project-legal-details">
+        <div>
+            <flux:heading size="lg">{{ __('Legal certainty') }}</flux:heading>
+            <flux:text class="mt-1">{{ __('Shown on the public site. Only administrators change it.') }}</flux:text>
+        </div>
+
+        <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+            <div>
+                <dt><flux:text size="sm">{{ __('Deed type') }}</flux:text></dt>
+                <dd><flux:heading>{{ $project->deedLabel() ?? '—' }}</flux:heading></dd>
+            </div>
+            <div>
+                <dt><flux:text size="sm">{{ __('Subdivision license') }}</flux:text></dt>
+                <dd>
+                    <flux:heading>
+                        {{ $project->subdivision_license_number ?? '—' }}
+                        @if ($project->subdivision_license_date)
+                            · {{ Format::calendarDate($project->subdivision_license_date) }}
+                        @endif
+                    </flux:heading>
+                </dd>
+            </div>
+            <div class="sm:col-span-2">
+                <dt><flux:text size="sm">{{ __('The price includes') }}</flux:text></dt>
+                <dd>
+                    @forelse ($project->priceInclusions as $inclusion)
+                        <flux:text class="text-zinc-800 dark:text-white" wire:key="inclusion-{{ $inclusion->id }}">{{ $inclusion->label }}</flux:text>
+                    @empty
+                        <flux:text>—</flux:text>
+                    @endforelse
+                </dd>
+            </div>
+        </dl>
+    </div>
+
+    <flux:separator />
+
     <livewire:projects.advisors :$project />
 
     <flux:separator />
@@ -336,6 +406,10 @@ new class extends Component {
     <flux:separator />
 
     <livewire:projects.video :$project />
+
+    <flux:separator />
+
+    <livewire:projects.documents :$project />
 
     <flux:separator />
 

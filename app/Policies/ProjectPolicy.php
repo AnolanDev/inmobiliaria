@@ -48,6 +48,15 @@ class ProjectPolicy
         return $user->role === Role::Admin;
     }
 
+    /**
+     * The legal details (deed type, subdivision license, what the price
+     * includes): public on the site, changed only by administrators.
+     */
+    public function manageLegalInfo(User $user): bool
+    {
+        return $user->role === Role::Admin;
+    }
+
     private function manages(User $user): bool
     {
         return in_array($user->role, [Role::Admin, Role::Editor], true);

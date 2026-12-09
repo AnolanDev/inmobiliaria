@@ -1,12 +1,17 @@
 <?php
 
+use App\Enums\DeedType;
+use App\Enums\ProjectServiceType;
 use App\Models\Amenity;
 use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
+use App\Models\ProjectPriceInclusion;
+use App\Models\ProjectTravelTime;
 use App\Models\User;
 use App\Support\Format;
+use Carbon\CarbonImmutable;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -784,4 +789,240 @@ describe('amenities in the form', function () {
 
         expect(Amenity::query()->count())->toBe($before);
     });
+});
+
+/*
+ * The listing details saved with the project form: summary, services and
+ * travel times (administrators and editors) and the legal details
+ * (administrators only; what an editor sends is ignored).
+ */
+
+function listingMunicipality(): Municipality
+{
+    return Municipality::factory()->create();
+}
+
+it('saves the summary in one line, the services with their details and the travel times in order', function () {
+    $project = Project::factory()->create();
+
+    fillProjectForm(projectForm(User::factory()->editor()->create(), $project), listingMunicipality(), [
+        'summary' => "  Lotes campestres\n  con vista al valle  ",
+    ])
+        ->set('serviceValues', ['electricity', 'water'])
+        ->set('serviceDetails', ['water' => ' Acueducto veredal ', 'electricity' => '', 'gas' => 'no marcado'])
+        ->call('addTravelTime')
+        ->call('addTravelTime')
+        ->set('travelTimes.0.place', 'Pueblo Inventado')
+        ->set('travelTimes.0.minutes', '20')
+        ->set('travelTimes.1.place', 'Aeropuerto Inventado')
+        ->set('travelTimes.1.minutes', '75')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $project->refresh();
+
+    expect($project->summary)->toBe('Lotes campestres con vista al valle')
+        ->and($project->services->map(fn ($service) => [$service->service, $service->detail])->all())->toBe([
+            [ProjectServiceType::Water, 'Acueducto veredal'],
+            [ProjectServiceType::Electricity, null],
+        ])
+        ->and($project->travelTimes->map(fn (ProjectTravelTime $time) => [$time->place, $time->minutes])->all())->toBe([
+            ['Pueblo Inventado', 20],
+            ['Aeropuerto Inventado', 75],
+        ]);
+});
+
+it('loads the saved details into the form and removes what is unmarked', function () {
+    $project = Project::factory()->create();
+    $editor = User::factory()->editor()->create();
+
+    fillProjectForm(projectForm($editor, $project), listingMunicipality())
+        ->set('serviceValues', ['water', 'gas'])
+        ->call('addTravelTime')
+        ->set('travelTimes.0.place', 'Pueblo Inventado')
+        ->set('travelTimes.0.minutes', '20')
+        ->call('save');
+
+    $form = projectForm($editor, $project->fresh())
+        ->assertSet('serviceValues', ['water', 'gas'])
+        ->assertSet('travelTimes.0.place', 'Pueblo Inventado');
+
+    $key = $form->get('travelTimes.0.key');
+    $form->set('serviceValues', ['gas'])->call('removeTravelTime', $key)->call('save')->assertHasNoErrors();
+
+    expect($project->services()->pluck('service')->all())->toBe([ProjectServiceType::Gas])
+        ->and($project->travelTimes()->count())->toBe(0);
+});
+
+it('reorders the travel times', function () {
+    $project = Project::factory()->create();
+    $form = fillProjectForm(projectForm(User::factory()->editor()->create(), $project), listingMunicipality());
+
+    foreach (['Primero Inventado', 'Segundo Inventado', 'Tercero Inventado'] as $index => $place) {
+        $form->call('addTravelTime')->set("travelTimes.{$index}.place", $place)->set("travelTimes.{$index}.minutes", '10');
+    }
+
+    $form->call('moveTravelTime', $form->get('travelTimes.2.key'), 0)->call('save')->assertHasNoErrors();
+
+    expect($project->travelTimes()->pluck('place')->all())->toBe(['Tercero Inventado', 'Primero Inventado', 'Segundo Inventado']);
+});
+
+it('drops empty travel time rows and points errors at their row', function () {
+    $project = Project::factory()->create();
+
+    fillProjectForm(projectForm(User::factory()->editor()->create(), $project), listingMunicipality())
+        ->call('addTravelTime')
+        ->call('addTravelTime')
+        ->set('travelTimes.1.place', 'Pueblo Inventado')
+        ->set('travelTimes.1.minutes', '2000')
+        ->call('save')
+        ->assertHasErrors(['travelTimes.0.minutes'])
+        ->assertCount('travelTimes', 1);
+
+    expect($project->travelTimes()->count())->toBe(0);
+});
+
+it('offers at most 8 travel times', function () {
+    $form = projectForm(User::factory()->editor()->create(), Project::factory()->create());
+
+    foreach (range(1, ProjectTravelTime::MAX + 2) as $ignored) {
+        $form->call('addTravelTime');
+    }
+
+    $form->assertCount('travelTimes', ProjectTravelTime::MAX);
+});
+
+it('rejects a summary over 280 characters and saves nothing of the form', function () {
+    $project = Project::factory()->create(['name' => 'Nombre Original']);
+
+    fillProjectForm(projectForm(User::factory()->editor()->create(), $project), listingMunicipality(), [
+        'name' => 'Nombre Nuevo',
+        'summary' => str_repeat('a', 281),
+    ])
+        ->set('serviceValues', ['water'])
+        ->call('save')
+        ->assertHasErrors(['summary']);
+
+    expect($project->fresh()?->name)->toBe('Nombre Original')
+        ->and($project->services()->count())->toBe(0);
+});
+
+it('rejects services that are not on the list', function () {
+    $project = Project::factory()->create();
+
+    fillProjectForm(projectForm(User::factory()->editor()->create(), $project), listingMunicipality())
+        ->set('serviceValues', ['water', 'helipad'])
+        ->call('save')
+        ->assertHasErrors(['services']);
+
+    expect($project->services()->count())->toBe(0);
+});
+
+describe('legal details', function () {
+    it('are saved by administrators, with the deed text only for "other"', function () {
+        $project = Project::factory()->create();
+
+        $form = fillProjectForm(projectForm(User::factory()->admin()->create(), $project), listingMunicipality())
+            ->assertSee(__('Legal details (administrators only)'))
+            ->set('deed_type', 'other')
+            ->set('deed_type_other', 'Escritura de englobe')
+            ->set('subdivision_license_number', 'LIC-0001-INVENTADA')
+            ->set('subdivision_license_date', '2025-03-14')
+            ->call('addPriceInclusion')
+            ->call('addPriceInclusion')
+            ->set('priceInclusions.0.label', 'Gastos de escritura')
+            ->set('priceInclusions.1.label', 'Mojones')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $project->refresh();
+
+        expect($project->deed_type)->toBe(DeedType::Other)
+            ->and($project->deedLabel())->toBe('Escritura de englobe')
+            ->and($project->subdivision_license_number)->toBe('LIC-0001-INVENTADA')
+            ->and($project->subdivision_license_date?->format('Y-m-d'))->toBe('2025-03-14')
+            ->and($project->priceInclusions->pluck('label')->all())->toBe(['Gastos de escritura', 'Mojones']);
+
+        fillProjectForm(projectForm(User::factory()->admin()->create(), $project), listingMunicipality())
+            ->assertSet('deed_type_other', 'Escritura de englobe')
+            ->set('deed_type', 'individual')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect($project->fresh()?->deed_type_other)->toBeNull()
+            ->and($project->fresh()?->deedLabel())->toBe(__('Individual deed'));
+    });
+
+    it('require the text of an "other" deed and a license date not in the future', function () {
+        $project = Project::factory()->create();
+
+        fillProjectForm(projectForm(User::factory()->admin()->create(), $project), listingMunicipality())
+            ->set('deed_type', 'other')
+            ->set('subdivision_license_date', now()->addYear()->format('Y-m-d'))
+            ->call('save')
+            ->assertHasErrors(['deed_type_other', 'subdivision_license_date']);
+
+        expect($project->fresh()?->deed_type)->toBeNull();
+    });
+
+    it('require the license number with its date, and take today in Bogotá', function () {
+        // 21:00 of 14 June in Bogotá is already 15 June in UTC.
+        $this->travelTo(CarbonImmutable::parse('2026-06-15 02:00:00', 'UTC'));
+        $project = Project::factory()->create();
+        $form = fillProjectForm(projectForm(User::factory()->admin()->create(), $project), listingMunicipality());
+
+        $form->set('subdivision_license_date', '2026-06-14')->call('save')->assertHasErrors(['subdivision_license_number']);
+        $form->set('subdivision_license_number', 'LIC-0004-INVENTADA')->set('subdivision_license_date', '2026-06-15')
+            ->call('save')->assertHasErrors(['subdivision_license_date']);
+        $form->set('subdivision_license_date', '2026-06-14')->call('save')->assertHasNoErrors();
+
+        expect($project->fresh()?->subdivision_license_date?->format('Y-m-d'))->toBe('2026-06-14');
+    });
+
+    it('are neither shown nor saved for editors', function () {
+        $project = Project::factory()->create(['deed_type' => DeedType::Individual, 'subdivision_license_number' => 'LIC-ORIGINAL']);
+        ProjectPriceInclusion::query()->forceCreate(['project_id' => $project->id, 'label' => 'Línea original', 'sort_order' => 1]);
+
+        fillProjectForm(projectForm(User::factory()->editor()->create(), $project), listingMunicipality())
+            ->assertDontSee(__('Legal details (administrators only)'))
+            ->assertSet('subdivision_license_number', '')
+            ->set('deed_type', 'in_process')
+            ->set('subdivision_license_number', 'LIC-EDITOR')
+            ->set('priceInclusions', [['key' => 'x', 'label' => 'Línea del editor']])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $project->refresh();
+
+        expect($project->deed_type)->toBe(DeedType::Individual)
+            ->and($project->subdivision_license_number)->toBe('LIC-ORIGINAL')
+            ->and($project->priceInclusions->pluck('label')->all())->toBe(['Línea original']);
+    });
+
+    it('forbid editors to change the price inclusions list', function (string $action, array $arguments) {
+        projectForm(User::factory()->editor()->create(), Project::factory()->create())
+            ->call($action, ...$arguments)
+            ->assertForbidden();
+    })->with([
+        'add' => ['addPriceInclusion', []],
+        'remove' => ['removePriceInclusion', ['x']],
+        'move' => ['movePriceInclusion', ['x', 0]],
+    ]);
+});
+
+it('shows the listing and legal details on the panel page to every role', function () {
+    $project = Project::factory()->create([
+        'summary' => 'Resumen inventado',
+        'deed_type' => DeedType::InProcess,
+        'subdivision_license_number' => 'LIC-0002-INVENTADA',
+        'subdivision_license_date' => '2025-01-31',
+    ]);
+    ProjectTravelTime::query()->forceCreate(['project_id' => $project->id, 'place' => 'Pueblo Inventado', 'minutes' => 90, 'sort_order' => 1]);
+
+    projectPage(User::factory()->advisor()->create(), $project)
+        ->assertSee('Resumen inventado')
+        ->assertSee(__('Deed in process'))
+        ->assertSee('LIC-0002-INVENTADA')
+        ->assertSee('31/01/2025')
+        ->assertSee('Pueblo Inventado · 1 h 30 min');
 });
