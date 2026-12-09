@@ -35,7 +35,7 @@ Confianza, conversión y rediseño del sitio público según el diseño v2 aprob
   - las ven el administrador y el asesor asignado. Se asignan automáticamente al primer asesor del proyecto, y el administrador puede cambiarlo;
   - datos personales con la misma regla que los clientes de las separaciones.
 - **Aviso por correo** al correo general (E5b) y al asesor asignado, por cola, procesada desde `schedule:run` (sin procesos permanentes en el hosting).
-- **Plazo de conservación** de las solicitudes: proponerlo para la política.
+- **Plazo de conservación** de las solicitudes: proponerlo para la política. (Entregado en E6: 24 meses desde el último movimiento. Texto sugerido para que el abogado lo incluya en la política: "Las solicitudes de visita se conservan hasta dos años después de su última gestión y luego se eliminan. El titular puede pedir antes su eliminación". También debe nombrar el aviso por correo al asesor asignado.)
 
 **C. Rediseño visual según la v2.** Con la marca actual: mismas fuentes y colores, sin serif ni paleta nueva.
 

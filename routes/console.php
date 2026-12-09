@@ -25,3 +25,22 @@ Schedule::command('reservations:expire')
 Schedule::command('reservations:expire')
     ->hourly()
     ->withoutOverlapping();
+
+/*
+ * Visit requests are kept two years from their last movement
+ * (config/leads.php); the privacy policy says so.
+ */
+Schedule::command('leads:purge')
+    ->dailyAt('03:00')
+    ->timezone(config()->string('app.display_timezone'))
+    ->withoutOverlapping();
+
+/*
+ * The queue (e-mails: invitations, visit requests), without a permanent
+ * worker: a short worker every minute that stops when the queue is empty
+ * or after 50 seconds, so it never overlaps the next run. Its lock lasts 5
+ * minutes: if the hosting kills a run, the e-mails resume soon after.
+ */
+Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
+    ->everyMinute()
+    ->withoutOverlapping(5);

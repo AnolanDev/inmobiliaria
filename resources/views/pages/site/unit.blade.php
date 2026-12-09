@@ -84,6 +84,7 @@
                 >{{ __('Reserve on WhatsApp') }}</x-site.button>
             @endif
 
+            <livewire:site.visit-request :project-id="$project->id" :unit-id="$unit->id" />
             <x-site.advisor-contacts :advisors="$advisors" :message="$message" />
 
             <a href="{{ $projectUrl }}" class="inline-block font-bold text-dream underline">{{ __('Back to :project', ['project' => $project->name]) }}</a>

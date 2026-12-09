@@ -101,6 +101,7 @@
                     {{ __('Download brochure') }}
                 </x-site.button>
             @endif
+            <livewire:site.visit-request :project-id="$project->id" />
             <x-site.advisor-contacts :advisors="$advisors" :message="$message" />
         </aside>
     </x-site.container>

@@ -4,6 +4,7 @@ use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SitePageController;
 use App\Models\Advisor;
 use App\Models\Amenity;
+use App\Models\Lead;
 use App\Models\PrivacyPolicy;
 use App\Models\Project;
 use App\Models\Reservation;
@@ -94,6 +95,14 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
         ->whereNumber('reservation')
         ->can('view', 'reservation')
         ->name('reservations.show');
+
+    Route::livewire('solicitudes', 'pages::panel.leads.index')
+        ->can('viewAny', Lead::class)
+        ->name('leads.index');
+    Route::livewire('solicitudes/{lead}', 'pages::panel.leads.show')
+        ->whereNumber('lead')
+        ->can('view', 'lead')
+        ->name('leads.show');
 
     Route::livewire('amenidades', 'pages::panel.amenities')
         ->can('viewAny', Amenity::class)

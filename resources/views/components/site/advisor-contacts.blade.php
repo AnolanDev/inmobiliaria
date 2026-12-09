@@ -1,8 +1,8 @@
 {{--
-    "Quiero que me contacten": the place of E6's contact form. Until then it
-    shows the project's public advisors, in the project's order, each with
-    a WhatsApp chat that already names the project (and the unit). When no
-    advisor has WhatsApp, the site's general number takes the same message.
+    "Quiero que me contacten", next to the visit request form: the
+    project's public advisors, in the project's order, each with a WhatsApp
+    chat that already names the project (and the unit). When no advisor has
+    WhatsApp, the site's general number takes the same message.
 --}}
 @props(['advisors', 'message'])
 

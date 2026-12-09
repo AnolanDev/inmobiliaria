@@ -25,6 +25,11 @@
                             {{ __('Reservations') }}
                         </flux:sidebar.item>
                     @endcan
+                    @can('viewAny', \App\Models\Lead::class)
+                        <flux:sidebar.item icon="calendar-days" :href="route('leads.index')" :current="request()->routeIs('leads.*')" wire:navigate data-test="nav-leads">
+                            {{ __('Visit requests') }}
+                        </flux:sidebar.item>
+                    @endcan
                     @can('viewAny', \App\Models\Advisor::class)
                         <flux:sidebar.item icon="user-group" :href="route('advisors.index')" :current="request()->routeIs('advisors.*')" wire:navigate data-test="nav-advisors">
                             {{ __('Advisors') }}
