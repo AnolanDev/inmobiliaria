@@ -8,6 +8,7 @@ use App\Support\UploadLimit;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -98,6 +99,14 @@ describe('brochure', function () {
 });
 
 describe('masterplan', function () {
+    it('is called "Plano general" in the panel, also in its validation messages', function () {
+        documentsSection(User::factory()->editor()->create(), Project::factory()->create())
+            ->assertSeeText('Plano general')->assertSeeText('Agregar plano general')->assertSeeText('Este proyecto no tiene plano general.')
+            ->assertDontSeeText('masterplan')->assertDontSeeText('Masterplan');
+
+        expect(Validator::make(['masterplan' => null], ['masterplan' => 'required'])->errors()->first())->toContain('plano general');
+    });
+
     it('keeps a WebP and a thumbnail without EXIF data', function () {
         $project = Project::factory()->create();
         $bytes = jpegWithExif('GPS-INVENTADO-4.5709-74.2973');

@@ -4,7 +4,7 @@
 --}}
 @props(['project'])
 
-@php($alt = __('Masterplan of :name', ['name' => $project->name]))
+@php($alt = __('Site plan of :name', ['name' => $project->name]))
 
 <div x-data="{ open: false }" {{ $attributes }}>
     <button
@@ -20,7 +20,7 @@
             loading="lazy"
             @if ($project->masterplan_width && $project->masterplan_height) width="{{ $project->masterplan_width }}" height="{{ $project->masterplan_height }}" @endif
         />
-        <span class="block px-4 py-2 text-start text-sm font-bold text-dream">{{ __('Enlarge masterplan') }}</span>
+        <span class="block px-4 py-2 text-start text-sm font-bold text-dream">{{ __('Enlarge site plan') }}</span>
     </button>
 
     <dialog

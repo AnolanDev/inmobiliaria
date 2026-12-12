@@ -71,7 +71,7 @@
 
             @if ($project->masterplan_path !== null)
                 <section aria-labelledby="masterplan" class="space-y-4" data-test="masterplan">
-                    <h2 id="masterplan" class="font-display text-2xl font-extrabold text-night">{{ __('Masterplan') }}</h2>
+                    <h2 id="masterplan" class="font-display text-2xl font-extrabold text-night">{{ __('Site plan') }}</h2>
                     <x-site.masterplan :project="$project" />
                 </section>
             @endif

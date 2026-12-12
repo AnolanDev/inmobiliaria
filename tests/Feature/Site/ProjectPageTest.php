@@ -352,6 +352,15 @@ it('shows each block with its data', function () {
         ->toContain('data-test="masterplan"');
 });
 
+it('calls the masterplan "Plano general" in every visible text', function () {
+    $project = projectWithListingDetails(['name' => 'Lomas Inventadas']);
+    $response = $this->get(route('site.project', $project->slug));
+
+    $response->assertSeeText('Plano general')->assertSeeText('Ampliar plano general')
+        ->assertSee('alt="Plano general de Lomas Inventadas"', false)
+        ->assertDontSeeText('Masterplan')->assertDontSee('alt="Masterplan', false);
+});
+
 it('leaves out every block without data', function () {
     $html = publicProjectPage(catalogProject());
 

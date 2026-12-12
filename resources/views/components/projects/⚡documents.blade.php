@@ -71,7 +71,7 @@ new class extends Component {
         $result = $this->store($file, fn (UploadedFile $file) => $setProjectMasterplan->handle($this->project, $file));
 
         if ($result['saved']) {
-            Flux::toast(variant: 'success', text: __('Masterplan saved.'));
+            Flux::toast(variant: 'success', text: __('Site plan saved.'));
         }
 
         return $result;
@@ -82,7 +82,7 @@ new class extends Component {
         $this->authorize('update', $this->project);
 
         $removeProjectMasterplan->handle($this->project);
-        Flux::toast(variant: 'success', text: __('Masterplan removed.'));
+        Flux::toast(variant: 'success', text: __('Site plan removed.'));
     }
 
     public function maxBrochureKilobytes(): int
@@ -168,14 +168,14 @@ new class extends Component {
     </div>
 
     <div class="space-y-3" data-test="project-masterplan">
-        <flux:heading size="lg">{{ __('Masterplan') }}</flux:heading>
+        <flux:heading size="lg">{{ __('Site plan') }}</flux:heading>
 
         @if ($project->masterplanThumbUrl() !== null)
             <a href="{{ $project->masterplanUrl() }}" target="_blank" rel="noopener" class="block max-w-md">
-                <img src="{{ $project->masterplanThumbUrl() }}" alt="{{ __('Masterplan of :name', ['name' => $project->name]) }}" class="w-full rounded-lg border border-zinc-200 dark:border-zinc-700" loading="lazy" />
+                <img src="{{ $project->masterplanThumbUrl() }}" alt="{{ __('Site plan of :name', ['name' => $project->name]) }}" class="w-full rounded-lg border border-zinc-200 dark:border-zinc-700" loading="lazy" />
             </a>
         @else
-            <flux:text>{{ __('This project has no masterplan.') }}</flux:text>
+            <flux:text>{{ __('This project has no site plan.') }}</flux:text>
         @endif
 
         @can('update', $project)
@@ -185,7 +185,7 @@ new class extends Component {
             >
                 <div class="flex flex-wrap items-center gap-2">
                     <flux:button size="sm" icon="map" x-on:click="$refs.input.click()" x-bind:disabled="busy">
-                        {{ $project->masterplan_path === null ? __('Add masterplan') : __('Change masterplan') }}
+                        {{ $project->masterplan_path === null ? __('Add site plan') : __('Change site plan') }}
                     </flux:button>
                     <input type="file" x-ref="input" class="hidden" accept="image/jpeg,image/png,image/webp" x-on:change="upload($event.target.files)" />
                     @if ($project->masterplan_path !== null)
@@ -193,9 +193,9 @@ new class extends Component {
                             size="sm"
                             variant="ghost"
                             wire:click="removeMasterplan"
-                            wire:confirm="{{ __('Remove the masterplan?') }}"
+                            wire:confirm="{{ __('Remove the site plan?') }}"
                             data-test="remove-masterplan-button"
-                        >{{ __('Remove masterplan') }}</flux:button>
+                        >{{ __('Remove site plan') }}</flux:button>
                     @endif
                     <flux:text size="sm" x-show="busy" x-cloak x-text="percent + ' %'"></flux:text>
                 </div>

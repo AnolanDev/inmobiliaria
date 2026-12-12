@@ -242,6 +242,7 @@ return [
         'line_address_2' => 'línea de dirección 2',
         'login' => 'acceso',
         'longitude' => 'longitud',
+        'masterplan' => 'plano general',
         'message' => 'mensaje',
         'middle_name' => 'segundo nombre',
         'minute' => 'minuto',
