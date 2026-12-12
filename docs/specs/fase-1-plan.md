@@ -392,6 +392,85 @@ Decisiones del dueño del producto (2026-12-07): prórrogas de máximo 8 días c
 - **Conservación:** `leads:purge` borra fila por fila (bloqueada y comprobada otra vez), con su historial, las que llevan 24 meses sin movimiento (`last_activity_at`, que mueven el estado, las notas, la asignación y una solicitud repetida); diario a las 03:00 en Bogotá.
 - **Pruebas:** CHECK e historial de solo inserción, borrado en cascada; una versión de la política con solicitudes no se borra; consentimiento, versión y fecha; sin política no hay formulario; política cambiada en medio; campo trampa y envío rápido; límite por visitante y llave sin la IP; duplicado en 24 horas; asignación automática; avisos en cola sin mensaje ni correo; privacidad por rol y por acción; serialización sin datos personales; `leads:purge` y su horario.
 
+### E5c-2 — Encabezado, inicio y catálogo según el diseño v2 (plan aprobado el 2026-12-08)
+
+Lo que dice "por confirmar" no quedó definido en el plan aprobado: se propone al dueño del producto antes de escribirlo, sin darlo por hecho.
+
+- **Principios del diseño v2** (valen para E5c-2 y E5c-3): la marca actual, con las mismas fuentes y colores, sin serif ni paleta nueva; imagen protagonista; títulos muy grandes (h1 de 72 a 84 px en escritorio y de 38 px en el celular); mucho aire; líneas finas en vez de cajas con borde; un solo acento por pantalla, el azul principal, en acciones y precios (el verde de marca, solo en superficies y títulos grandes); microinteracciones suaves (zoom leve de la foto de las tarjetas, elevación de las tarjetas de lotes) que se apagan con `prefers-reduced-motion`. Todo dentro de `<x-site.container>`, con componentes propios en `resources/views/components/site/` y sin librerías nuevas (CSS, Alpine y `<dialog>`).
+- **Tabla `site_settings`** (migración `add_featured_project_to_site_settings`, la aplica el dueño del producto): columna `featured_project_id`, FK a `projects`, opcional. Tipo de FK por confirmar (propuesta: `restrict`, porque los proyectos nunca se borran).
+- **Proyecto destacado:** lo elige el administrador en "Sitio web" (`/panel/sitio`, `SiteSettingPolicy`), entre los publicados. Si no eligió ninguno, o el elegido ya no está publicado, sale el último publicado (`published_at` más reciente). Se lee con `Project::forPublicSite()`. Qué muestra el inicio sin ningún proyecto publicado: por confirmar (propuesta: el título sin la portada).
+- **Encabezado** (todas las páginas del sitio): logo, menú y botón "Agendar visita" con fondo noche. Los enlaces del menú están por confirmar (propuesta: los de hoy). El botón existe solo con una política de datos publicada (`PrivacyPolicy::current()`), igual que el formulario de E6.
+  - En las fichas del proyecto y de la unidad lleva al formulario de la misma página.
+  - En el resto del sitio (inicio, catálogo y política) lleva al bloque "Camine el terreno antes de decidir" del inicio, con el formulario en modo selector de proyecto (decisión 4 del plan).
+- **Inicio:**
+  - **Encabezado de la página:** título grande a la izquierda (el de "Sitio web", con su parte resaltada) y el subtítulo a la derecha.
+  - **Portada:** la del proyecto destacado, a todo el ancho y con radio de 28 px.
+  - **Buscador:** una barra en píldora que flota sobre el borde inferior de la portada, con tres campos:
+    - ubicación: un selector de los departamentos y municipios que tienen proyectos publicados, que llena `departamento` o `municipio`;
+    - tamaño del lote: los mismos rangos del catálogo, leídos de `config/catalog.php` (`tamano`; hoy hasta 300, de 300 a 600, de 600 a 1.000 y más de 1.000 m²);
+    - presupuesto: `precio_hasta`. Si es un campo libre o una lista de valores está por confirmar.
+
+    Envía un formulario GET al catálogo, con las mismas claves en español de la URL, así que el resultado es un catálogo filtrado (`noindex, follow`, como hoy). En el celular, los tres campos se apilan; cómo exactamente está por confirmar en la revisión en el navegador.
+  - **Franja de cifras de confianza:** de los ajustes del sitio (`site_figures`). Sin cifras, no aparece.
+  - **Tarjetas de proyecto.** Cuántas muestra el inicio y si incluye "Ver todos" están por confirmar (propuesta: como hoy, 9 y el enlace al catálogo).
+  - **"Comprar su lote en tres pasos":** 01/02/03, con una línea fina arriba de cada paso. Si se conservan los textos actuales de los pasos (el segundo habla de WhatsApp y podría nombrar la visita) está por confirmar.
+  - **"Camine el terreno antes de decidir":** "Agendar visita" (el formulario de E6 en modo selector, solo con política publicada) y WhatsApp (el general, sin repetir el botón flotante: la regla de nunca dos WhatsApp visibles sigue igual). Sin política publicada, queda solo WhatsApp.
+- **Tarjetas de proyecto** (inicio y catálogo): sin borde, foto 4:3 (miniatura, `loading="lazy"`, ancho y alto fijos), zona · municipio, nombre, "Lotes de X a Y m²" (`Format::lotSizes`), "Desde $ X" y "N disponibles" (`Unit::forSale()`). Al pasar el cursor, la foto se acerca levemente; sin animación con `prefers-reduced-motion`. El resumen de E5c-1 sigue en la tarjeta; dónde va exactamente está por confirmar.
+- **Catálogo:** las tarjetas nuevas y los filtros de hoy con el estilo v2 (mismas claves en la URL, mismo número fijo de consultas). Cualquier cambio de disposición más allá de eso está por confirmar.
+- **Rendimiento:** el proyecto destacado y los selectores del buscador suman pocas consultas fijas: la ubicación, con una consulta agregada de municipios con proyectos publicados; el tamaño, de la configuración. Las pruebas de conteo de consultas del inicio y del catálogo lo vigilan.
+- **Pruebas:**
+  - el proyecto destacado y su respaldo: sin elegir, elegido y luego despublicado (sale el último publicado), y uno en borrador nunca sale;
+  - solo el administrador lo cambia, y solo a un proyecto publicado;
+  - el buscador ofrece solo ubicaciones con proyectos publicados y los rangos de `config/catalog.php`, y lleva al catálogo con las claves correctas;
+  - el botón "Agendar visita" del encabezado y el bloque del inicio no aparecen sin política publicada, y sí con ella;
+  - sin cifras, no hay franja;
+  - las tarjetas muestran tamaño, "desde" y disponibles solo de unidades a la venta;
+  - el número de consultas no crece con los proyectos;
+  - las pruebas actuales del sitio (por `data-test`) siguen pasando.
+- **Revisión en el navegador** (escritorio y celular) antes del commit: márgenes, tamaños y la barra en píldora sobre la foto, que las pruebas no ven.
+
+### E5c-3 — Fichas del proyecto y de la unidad según el diseño v2 (plan aprobado el 2026-12-08)
+
+Mismos principios que E5c-2. No agrega tablas ni migraciones: usa los datos de E5c-1, E5b y E6. Cada bloque aparece solo si tiene datos, y sin datos tampoco aparece su título.
+
+- **Ficha del proyecto:**
+  - **Cabecera:** nombre grande, con "Agendar visita" (solo con política publicada; lleva al formulario de la página), WhatsApp (el del primer asesor público del proyecto o, sin él, el general) y "Descargar brochure" (solo con brochure; `site.brochure`, descarga, nunca se abre en el navegador).
+  - **Galería:** la portada grande y 2 fotos más. Cómo se ven las demás fotos está por confirmar (propuesta: el visor de hoy, tras un clic).
+  - **Franja de ficha técnica:** tamaño de los lotes (`Format::lotSizes`), precio desde, disponibles, primer tiempo de llegada (el de `sort_order` 1, con `Format::duration`) y tipo de escritura. Cada dato solo si existe; sin ninguno, no hay franja.
+  - **Resumen** con "Leer la descripción completa" (`<details>`; la descripción, con `descriptionHtml()`).
+  - **Servicios e infraestructura** (`project_services`, en el orden de `ProjectServiceType`, con su ícono y su detalle).
+  - **Plano general** (en el código, `masterplan`): la miniatura y, tras un clic, la imagen grande en el `<dialog>` de E5c-1. La imagen grande solo se descarga al ampliarla.
+  - **Lotes como tarjetas,** con elevación leve al pasar el cursor y filtros: disponibles, por tamaño y todos. Qué es "por tamaño" está por confirmar: un orden o los rangos de `config/catalog.php`. El estado público sigue siendo `PublicUnitStatus`, y el precio solo sale en Disponible y Separado.
+  - **Amenidades con su estado** (`ready`, `under_construction`, `planned`).
+  - **Seguridad jurídica:** tipo de escritura, licencia de parcelación (número y fecha con `Format::calendarDate`) y "El precio incluye". La redacción para la escritura en trámite está por confirmar con el dueño del producto (y, si hace falta, con el abogado), porque no debe sonar a una escritura ya entregada. Propuesta:
+    - en la franja técnica, "Escritura: en trámite";
+    - en el bloque, "Escritura en trámite: la escritura individual de cada lote se está tramitando. Su asesor le informa en qué etapa va.";
+    - con "Otra", el texto que escribió el administrador (`deed_type_other`);
+    - con "Individual", "Escritura individual".
+  - **Cómo llegar:** el mapa, solo tras el clic (Leaflet, como hoy), y los tiempos de llegada en su orden.
+  - **Al lado:** el formulario "Agende su visita" sobre fondo noche (solo con política publicada) y las condiciones de venta (`x-site.sale-terms`). Si la columna queda fija al bajar está por confirmar en la revisión en el navegador. Los asesores públicos del proyecto siguen en su bloque.
+- **Ficha de la unidad:**
+  - **Precio grande** con su cálculo: área × valor del m², redondeado al millar (`UnitPrice`). El precio solo en Disponible y Separado, como hoy.
+  - **Plan de pagos** (solo en una unidad disponible, `Project::installmentPlanFor`) con una barra de proporciones de tres tramos: separación, resto de la inicial y saldo. Los anchos salen de los montos de `InstallmentPlan` y suman el 100 %, con un texto para lectores de pantalla y los meses de cada tramo (`down_payment_installments`, `balance_installments`). Debajo, el cronograma plegable de E5b-3 (`InstallmentPlan::schedule()`).
+  - **"¿Este es su lote?":** visita (el formulario de E6 con la unidad, solo con política publicada) y WhatsApp.
+  - **"El precio incluye":** el del proyecto, solo con datos.
+- **Celular** (fichas del proyecto y de la unidad):
+  - la foto a todo el ancho y el contenido en una lámina redondeada que sube sobre ella;
+  - una barra fija abajo con "Agendar visita" y WhatsApp, que reemplaza la barra de WhatsApp de hoy (`x-site.whatsapp-bar`). Se oculta mientras el pie (`#contacto`) está a la vista, con el mismo `hideWhenVisible`, así que nunca hay dos botones de WhatsApp a la vez. Sin política publicada, la barra lleva solo WhatsApp.
+  - Si el inicio y el catálogo también llevan esta barra o siguen con el botón flotante de hoy está por confirmar (propuesta: el flotante).
+- **Rendimiento:** la ficha mantiene su número fijo de consultas (bloques cargados por adelantado, agregados en la misma consulta). La barra de proporciones y la lámina son CSS; el `<dialog>` y la barra fija, Alpine.
+- **Pruebas:**
+  - cada bloque con y sin datos (franja técnica dato por dato, servicios, plano general, seguridad jurídica con cada tipo de escritura, "El precio incluye", tiempos de llegada, brochure);
+  - la redacción de la escritura en trámite;
+  - la barra de proporciones suma el 100 % y sus tramos coinciden con `InstallmentPlan` (también con montos que no dividen exacto), y no aparece en una unidad no disponible;
+  - el cálculo área × valor del m² que se muestra coincide con el precio guardado;
+  - "Agendar visita" (cabecera, al lado, "¿Este es su lote?" y barra del celular) no aparece sin política publicada;
+  - la barra del celular y el pie nunca muestran dos WhatsApp a la vez;
+  - la imagen grande del plano general, el mapa y los videos no se piden antes del clic;
+  - el número de consultas de la ficha no crece;
+  - las pruebas actuales (por `data-test`) siguen pasando.
+- **Revisión en el navegador** (escritorio y celular) antes del commit, como en E5c-2.
+
 ### E7 — Migración desde la página anterior y redirecciones
 
 - **Comando** `legacy:import {--dry-run} {--only=projects|advisors}`.
