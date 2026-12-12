@@ -48,8 +48,8 @@ Principios:
 - microinteracciones suaves (zoom leve de la foto de las tarjetas, elevación de las tarjetas de lotes), respetando `prefers-reduced-motion`.
 
 Por pantalla:
-- **Encabezado:** logo, menú y botón "Agendar visita" (fondo noche).
-- **Inicio:**
+- **Encabezado:** logo, menú y botón "Agendar visita" (fondo noche). (Entregado en E5c-2.)
+- **Inicio** (entregado en E5c-2, con el presupuesto en `config/catalog.php` y las amenidades destacadas en las tarjetas):
   - título grande a la izquierda y texto corto a la derecha;
   - debajo, la portada del proyecto destacado a todo el ancho (radio de 28 px), con el buscador de 3 campos (ubicación, tamaño del lote, presupuesto) en una barra en píldora que flota sobre el borde inferior de la imagen;
   - franja de cifras de confianza, tomadas de los ajustes del sitio (si no hay cifras, no aparece);

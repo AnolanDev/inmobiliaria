@@ -1,8 +1,8 @@
-{{-- The trust figures of the site settings, in their order; nothing without figures. --}}
+{{-- The trust figures of the site settings, in their order; nothing (not even the given spacing) without figures. --}}
 @php($figures = \App\Models\SiteFigure::query()->orderBy('sort_order')->get())
 
 @if ($figures->isNotEmpty())
-    <section class="border-y border-line bg-white" aria-label="{{ __('Figures') }}" data-test="trust-figures">
+    <section {{ $attributes->class('border-y border-line bg-white') }} aria-label="{{ __('Figures') }}" data-test="trust-figures">
         <x-site.container class="py-10">
             <dl class="grid grid-cols-2 gap-8 md:grid-cols-4">
                 @foreach ($figures as $figure)

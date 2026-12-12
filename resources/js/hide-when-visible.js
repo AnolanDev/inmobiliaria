@@ -1,25 +1,39 @@
 /**
- * Alpine data: `hidden` turns true while the element with the given id is
- * on screen. The floating WhatsApp buttons use it to step aside when the
- * footer, which has its own WhatsApp button, comes into view: never two
- * WhatsApp buttons visible at once. Without IntersectionObserver, nothing
- * hides.
+ * Alpine data: `hidden` turns true while any element with one of the given
+ * ids is on screen (ids missing from the page are skipped). The floating
+ * WhatsApp buttons use it to step aside when the footer, or the home
+ * page's "Walk the land" block, which have their own WhatsApp button, come
+ * into view: never two WhatsApp buttons visible at once. Without
+ * IntersectionObserver, nothing hides.
  */
-export default (targetId) => ({
+export default (...targetIds) => ({
     hidden: false,
     observer: null,
 
     init() {
-        const target = document.getElementById(targetId);
+        const targets = targetIds
+            .map((id) => document.getElementById(id))
+            .filter((target) => target !== null);
 
-        if (target === null || !('IntersectionObserver' in window)) {
+        if (targets.length === 0 || !('IntersectionObserver' in window)) {
             return;
         }
 
-        this.observer = new IntersectionObserver(([entry]) => {
-            this.hidden = entry.isIntersecting;
+        const visible = new Set();
+
+        this.observer = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+                if (entry.isIntersecting) {
+                    visible.add(entry.target);
+                } else {
+                    visible.delete(entry.target);
+                }
+            }
+
+            this.hidden = visible.size > 0;
         });
-        this.observer.observe(target);
+
+        targets.forEach((target) => this.observer.observe(target));
     },
 
     destroy() {

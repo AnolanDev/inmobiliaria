@@ -17,7 +17,7 @@
         : __(':unit of :area in :project.', ['unit' => $name, 'area' => Format::area($unit->area_m2), 'project' => $project->name]);
 @endphp
 
-<x-layouts::site :title="$name.' - '.$project->name" :description="$metaDescription" :image="$project->cover?->webUrl()">
+<x-layouts::site :title="$name.' - '.$project->name" :description="$metaDescription" :image="$project->cover?->webUrl()" :visit-form="true">
     <x-site.container class="py-6">
         <x-site.breadcrumbs :items="[[__('Home'), route('home')], [__('Projects'), route('projects.catalog')], [$project->name, $projectUrl], [$name, null]]" />
     </x-site.container>

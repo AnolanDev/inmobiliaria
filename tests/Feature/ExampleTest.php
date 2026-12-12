@@ -20,7 +20,7 @@ class ExampleTest extends TestCase
             ->assertSee('<html lang="es"', false)
             ->assertSee('Encuentre su')
             ->assertSee('<span class="text-dream">lote ideal</span>', false)
-            ->assertSee('Así de fácil es comprar')
+            ->assertSee('Comprar su lote en tres pasos')
             ->assertSee('Imágenes de referencia, sujetas a cambios.')
             ->assertDontSee('/register')
             ->assertDontSee('Laravel has an incredibly rich ecosystem');

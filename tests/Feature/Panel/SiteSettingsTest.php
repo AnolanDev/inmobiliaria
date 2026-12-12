@@ -1,10 +1,13 @@
 <?php
 
+use App\Models\Project;
 use App\Models\SiteFigure;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Support\UploadLimit;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -211,6 +214,62 @@ describe('texts and contact', function () {
 
         expect($page->get('figures'))->toHaveCount(SiteFigure::MAX);
         $page->assertDontSee('data-test="add-figure-button"', escape: false);
+    });
+});
+
+describe('featured project', function () {
+    it('lets the administrator feature a published project, or go back to the last published one', function () {
+        $chosen = catalogProject(['name' => 'Destacado Inventado']);
+        catalogProject(['name' => 'Otro Inventado']);
+        Project::factory()->create(['name' => 'Borrador Inventado']);
+
+        $page = siteSettingsPage(User::factory()->admin()->create())
+            ->assertSee('Destacado Inventado')
+            ->assertDontSee('Borrador Inventado');
+
+        $page->set('featuredProjectId', (string) $chosen->id)->call('save')->assertHasNoErrors();
+        expect(storedSettings()->featured_project_id)->toBe($chosen->id);
+
+        $page->set('featuredProjectId', '')->call('save')->assertHasNoErrors();
+        expect(storedSettings()->featured_project_id)->toBeNull();
+    });
+
+    it('accepts only a published project', function (string $case) {
+        $value = match ($case) {
+            'draft' => (string) Project::factory()->create()->id,
+            'missing' => '999999999',
+            'not a number' => 'uno',
+        };
+
+        siteSettingsPage(User::factory()->admin()->create())
+            ->set('featuredProjectId', $value)
+            ->call('save')
+            ->assertHasErrors('featuredProjectId');
+
+        expect(storedSettings()->featured_project_id)->toBeNull();
+    })->with(['draft', 'missing', 'not a number']);
+
+    it('says when the featured project is no longer published, and offers the last published instead', function () {
+        $project = catalogProject(['name' => 'Retirado Inventado']);
+        SiteSetting::query()->whereKey(SiteSetting::ID)->update(['featured_project_id' => $project->id]);
+        $project->forceFill(['published_at' => null])->save();
+
+        siteSettingsPage(User::factory()->admin()->create())
+            ->assertSet('featuredProjectId', '')
+            ->assertSee('data-test="featured-project-unpublished"', escape: false)
+            ->assertSee('Retirado Inventado')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(storedSettings()->featured_project_id)->toBeNull();
+    });
+
+    it('keeps the featured project from being deleted', function () {
+        $project = catalogProject();
+        SiteSetting::query()->whereKey(SiteSetting::ID)->update(['featured_project_id' => $project->id]);
+
+        expect(fn () => DB::table('projects')->where('id', $project->id)->delete())->toThrow(QueryException::class, 'foreign key')
+            ->and(Project::query()->whereKey($project->id)->exists())->toBeTrue();
     });
 });
 

@@ -7,6 +7,7 @@ use App\Actions\Site\SaveSiteSettings;
 use App\Actions\Site\SetSiteDarkLogo;
 use App\Actions\Site\SetSiteIcon;
 use App\Actions\Site\SetSiteLogo;
+use App\Models\Project;
 use App\Models\SiteFigure;
 use App\Models\SiteSetting;
 use App\Models\User;
@@ -23,8 +24,9 @@ use Livewire\WithFileUploads;
 
 /*
  * The public site's settings (administrators only): trade name, logo and
- * icon, logo for dark backgrounds, cover title and subtitle, general WhatsApp and email, and up to four
- * trust figures. Nothing of this goes into the repository; while a field is
+ * icon, logo for dark backgrounds, cover title and subtitle, the featured
+ * project of the home page (a published one; without it, the last
+ * published), general WhatsApp and email, and up to four trust figures. Nothing of this goes into the repository; while a field is
  * empty the site shows its neutral value. Logo and icon are uploaded on
  * their own, as soon as they are chosen (PNG or WebP, never SVG).
  */
@@ -39,6 +41,8 @@ new #[Title('Website')] class extends Component
     public string $heroHighlight = '';
 
     public string $heroSubtitle = '';
+
+    public string $featuredProjectId = '';
 
     public string $whatsappNumber = '';
 
@@ -76,6 +80,7 @@ new #[Title('Website')] class extends Component
                 'hero_title' => $this->heroTitle,
                 'hero_highlight' => $this->heroHighlight,
                 'hero_subtitle' => $this->heroSubtitle,
+                'featured_project_id' => $this->featuredProjectId,
                 'whatsapp_number' => $this->whatsappNumber,
                 'contact_email' => $this->contactEmail,
                 'figures' => array_map(fn (array $figure): array => ['value' => $figure['value'], 'label' => $figure['label']], $this->figures),
@@ -195,6 +200,29 @@ new #[Title('Website')] class extends Component
         return SiteSetting::query()->findOrFail(SiteSetting::ID);
     }
 
+    /**
+     * The projects an administrator may feature: the published ones.
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, Project>
+     */
+    #[Computed]
+    public function publishedProjects(): \Illuminate\Database\Eloquent\Collection
+    {
+        return Project::query()->published()->orderBy('name')->get(['id', 'name']);
+    }
+
+    /**
+     * The featured project when it is no longer published: the home page
+     * shows the last published one instead, and the page says so.
+     */
+    #[Computed]
+    public function unpublishedFeaturedProject(): ?Project
+    {
+        $id = $this->settings->featured_project_id;
+
+        return $id === null || $this->publishedProjects->contains('id', $id) ? null : Project::query()->find($id, ['id', 'name']);
+    }
+
     #[Computed]
     public function maxImageKilobytes(): int
     {
@@ -237,6 +265,11 @@ new #[Title('Website')] class extends Component
         $this->heroTitle = (string) $settings->hero_title;
         $this->heroHighlight = (string) $settings->hero_highlight;
         $this->heroSubtitle = (string) $settings->hero_subtitle;
+        // A featured project no longer published is not offered: the field
+        // starts empty and the page says so (see unpublishedFeaturedProject).
+        $this->featuredProjectId = $settings->featured_project_id !== null && $this->publishedProjects->contains('id', $settings->featured_project_id)
+            ? (string) $settings->featured_project_id
+            : '';
         $this->whatsappNumber = $settings->whatsapp_number === null ? '' : ColombianPhone::format($settings->whatsapp_number);
         $this->contactEmail = (string) $settings->contact_email;
         $this->figures = SiteFigure::query()->orderBy('sort_order')->get()
@@ -363,6 +396,19 @@ new #[Title('Website')] class extends Component
             <flux:input wire:model.live.debounce.400ms="heroTitle" :label="__('Title')" :placeholder="__('Find your').' '.__('ideal lot')" maxlength="120" />
             <flux:input wire:model.live.debounce.400ms="heroHighlight" :label="__('Highlighted part')" :description="__('Copy it exactly as it appears in the title: it is shown in the accent color.')" maxlength="60" />
             <flux:textarea wire:model="heroSubtitle" :label="__('Subtitle')" rows="2" maxlength="240" />
+
+            <flux:select wire:model="featuredProjectId" :label="__('Featured project')" :description="__('Its cover photo is the large image of the home page. Without a choice, the last published project.')" data-test="featured-project">
+                <flux:select.option value="">{{ __('The last published project') }}</flux:select.option>
+                @foreach ($this->publishedProjects as $project)
+                    <flux:select.option value="{{ $project->id }}" wire:key="featured-{{ $project->id }}">{{ $project->name }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
+            @if ($this->unpublishedFeaturedProject !== null)
+                <flux:callout variant="warning" icon="exclamation-triangle" data-test="featured-project-unpublished">
+                    <flux:callout.text>{{ __(':name is no longer published: the home page shows the last published project. Choose another one or save to keep that.', ['name' => $this->unpublishedFeaturedProject->name]) }}</flux:callout.text>
+                </flux:callout>
+            @endif
 
             @if (filled($heroTitle))
                 @php($preview = (new SiteSetting)->forceFill(['hero_title' => $heroTitle, 'hero_highlight' => $heroHighlight === '' ? null : $heroHighlight])->heroTitleParts())

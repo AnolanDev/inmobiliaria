@@ -1,6 +1,6 @@
 {{--
     Pill button, at least 48 px tall: primary (primary blue), secondary (blue
-    border) or whatsapp (dark green). The focus ring is light green over a
+    border), night (the header's "Agendar visita") or whatsapp (dark green). The focus ring is light green over a
     night band, so it shows on white (light green alone is 1.8:1 there).
 --}}
 @props([
@@ -15,6 +15,7 @@
         match ($variant) {
             'secondary' => 'border-2 border-dream bg-white text-dream hover:bg-sand',
             'whatsapp' => 'bg-leaf text-white hover:bg-night',
+            'night' => 'bg-night text-white hover:bg-dream',
             default => 'bg-dream text-white hover:bg-night',
         },
     ];

@@ -2,7 +2,8 @@
     "Escríbanos por WhatsApp" with the general number of the site settings:
     nothing while there is none. Floating, it sits at the bottom corner of
     the pages without advisors of their own (home and catalog) and steps
-    aside while the footer, which has the same button, is in view.
+    aside while the footer or the home page's "Walk the land" block
+    (#visite-el-terreno), which have the same button, are in view.
 --}}
 @props(['floating' => false])
 
@@ -13,7 +14,7 @@
         <div class="h-20" aria-hidden="true"></div>
         <div
             class="fixed right-4 bottom-4 z-30"
-            x-data="hideWhenVisible('contacto')"
+            x-data="hideWhenVisible('contacto', 'visite-el-terreno')"
             x-show="! hidden"
             x-transition:enter="transition-opacity duration-200 motion-reduce:transition-none"
             x-transition:enter-start="opacity-0"

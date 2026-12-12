@@ -5,6 +5,18 @@
     advisors of their own (home and catalog) ask for the floating general
     WhatsApp button.
 
+    The menu starts with "Inicio" and marks the current page (home or
+    catalog) with aria-current and an underline in the accent blue; "Cómo
+    comprar" and "Contacto" are anchors and are never marked. The footer
+    ends with a discreet "Acceso para asesores" to the sign-in screen, which
+    the menu does not carry.
+
+    The header's "Agendar visita" exists only where its form does: with a
+    published privacy policy, on the pages that have the form (visitForm:
+    project, unit, and home while it has published projects), to that
+    form; elsewhere, to the form of the home page, and only while there is
+    a published project (without one, the home page has no form).
+
     Meta tags: every page gets its description, canonical address (without
     query string), Open Graph and Twitter card. The image is an absolute
     URL; without one, the logo, and without logo, none. The canonical and
@@ -19,6 +31,7 @@
     'image' => null,
     'catalog' => false,
     'generalWhatsapp' => false,
+    'visitForm' => false,
 ])
 
 @php
@@ -33,6 +46,13 @@
     $pageImage = $pageImage === null ? null : url($pageImage);
     $canonical = \App\Support\PublicUrl::of(url()->current());
     $filtered = $catalog && \App\Support\CatalogFilters::present(request()->query());
+    $visitHref = match (true) {
+        \App\Models\PrivacyPolicy::current() === null => null,
+        $visitForm => '#agendar-visita',
+        \App\Models\Project::query()->published()->exists() => route('home').'#agendar-visita',
+        default => null,
+    };
+    $menuLinkClasses = 'py-3 font-bold text-night no-underline hover:text-dream md:py-0 aria-[current=page]:underline aria-[current=page]:decoration-dream aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8';
 @endphp
 
 <!DOCTYPE html>
@@ -70,26 +90,31 @@
         </a>
 
         <header x-data="{ menu: false }" class="relative border-b border-line bg-white">
-            <x-site.container class="flex items-center justify-between gap-4 py-3">
-                <a href="{{ route('home') }}" class="text-night no-underline" aria-label="{{ __('Home') }}: {{ $tradeName }}">
+            <x-site.container class="flex items-center gap-3 py-3 sm:gap-6">
+                <a href="{{ route('home') }}" class="mr-auto min-w-0 text-night no-underline" aria-label="{{ __('Home') }}: {{ $tradeName }}">
                     <x-site.logo />
                 </a>
 
+                <nav id="site-menu" aria-label="{{ __('Main menu') }}" x-bind:class="menu ? 'flex' : 'hidden md:flex'" class="absolute inset-x-0 top-full z-40 hidden flex-col gap-1 border-b border-line bg-white px-4 pb-4 md:static md:flex md:flex-row md:items-center md:gap-8 md:border-0 md:p-0">
+                    <a href="{{ route('home') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('home')) aria-current="page" @endif>{{ __('Home') }}</a>
+                    <a href="{{ route('projects.catalog') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('projects.catalog')) aria-current="page" @endif>{{ __('Projects') }}</a>
+                    <a href="{{ route('home') }}#como-comprar" class="{{ $menuLinkClasses }}">{{ __('How to buy') }}</a>
+                    <a href="#contacto" class="{{ $menuLinkClasses }}">{{ __('Contact') }}</a>
+                </nav>
+
+                @if ($visitHref !== null)
+                    <x-site.button variant="night" :href="$visitHref" class="shrink-0 px-4 text-sm sm:px-6 sm:text-base" data-test="header-visit">{{ __('Schedule a visit') }}</x-site.button>
+                @endif
+
                 <button
                     type="button"
-                    class="inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-dream px-4 font-bold text-dream sm:hidden"
+                    class="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 border-night px-4 text-sm font-bold text-night md:hidden"
                     x-on:click="menu = ! menu"
                     x-bind:aria-expanded="menu"
                     aria-controls="site-menu"
                 >
                     {{ __('Menu') }}
                 </button>
-
-                <nav id="site-menu" aria-label="{{ __('Main menu') }}" x-bind:class="menu ? 'flex' : 'hidden sm:flex'" class="absolute inset-x-0 top-[4.5rem] z-40 hidden flex-col gap-1 border-b border-line bg-white px-4 pb-4 sm:static sm:flex sm:flex-row sm:items-center sm:gap-6 sm:border-0 sm:p-0">
-                    <a href="{{ route('projects.catalog') }}" class="py-3 font-bold text-night underline decoration-line decoration-2 hover:text-dream hover:decoration-dream sm:py-0" @if (request()->routeIs('projects.catalog')) aria-current="page" @endif>{{ __('Projects') }}</a>
-                    <a href="{{ route('home') }}#como-comprar" class="py-3 font-bold text-night underline decoration-line decoration-2 hover:text-dream hover:decoration-dream sm:py-0">{{ __('How to buy') }}</a>
-                    <a href="#contacto" class="py-3 font-bold text-night underline decoration-line decoration-2 hover:text-dream hover:decoration-dream sm:py-0">{{ __('Contact') }}</a>
-                </nav>
             </x-site.container>
         </header>
 
@@ -132,6 +157,7 @@
                         <a href="{{ route('site.privacy-policy') }}" class="underline decoration-sprout decoration-2" data-test="privacy-policy-link">{{ __('Data processing policy') }}</a>
                     @endif
                     <p>© {{ now(config()->string('app.display_timezone'))->year }} {{ $tradeName }}</p>
+                    <a href="{{ route('login') }}" rel="nofollow" class="text-xs text-white/70 underline decoration-white/40 hover:text-white" data-test="advisor-access">{{ __('Advisor access') }}</a>
                 </x-site.container>
             </div>
         </footer>

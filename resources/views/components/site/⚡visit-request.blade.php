@@ -117,7 +117,7 @@ new class extends Component {
     public function projects(): Collection
     {
         return $this->projectId === null
-            ? Project::forPublicSite()->orderBy('projects.name')->get()
+            ? Project::forPublicSite()->select(['projects.id', 'projects.name'])->orderBy('projects.name')->get()
             : new Collection;
     }
 
@@ -136,8 +136,9 @@ new class extends Component {
 @php($fieldClasses = 'min-h-12 w-full rounded-xl border border-field bg-white px-3 text-night focus:border-dream focus:outline-none focus:ring-[3px] focus:ring-sprout')
 
 <div>
-    @if ($privacyPolicyId !== null)
-        <section class="rounded-[20px] border border-line bg-white p-6" aria-labelledby="visit-request-{{ $this->getId() }}" data-test="visit-request">
+    {{-- Only with a published policy and, without a project of its own, with published projects to choose. --}}
+    @if ($privacyPolicyId !== null && ($projectId !== null || $this->projects->isNotEmpty()))
+        <section id="agendar-visita" class="scroll-mt-6 rounded-[20px] border border-line bg-white p-6 text-night" aria-labelledby="visit-request-{{ $this->getId() }}" data-test="visit-request">
             <h2 id="visit-request-{{ $this->getId() }}" class="font-display text-2xl font-extrabold text-night">{{ __('Schedule your visit') }}</h2>
 
             @if ($sent)

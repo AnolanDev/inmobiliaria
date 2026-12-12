@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Enums\PublicUnitStatus;
 use App\Enums\UnitType;
 use App\Models\Advisor;
+use App\Models\Municipality;
 use App\Models\PrivacyPolicy;
 use App\Models\Project;
+use App\Models\SiteSetting;
 use App\Models\Unit;
 use App\Support\Format;
 use Illuminate\Contracts\View\View;
@@ -14,13 +16,38 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The public project and unit pages, and the privacy policy. No session
- * needed: only published projects, read with their public columns, and
- * only a published policy; anything else is a 404. A project's brochure is
- * only ever downloaded, never shown in the browser.
+ * The public home, project and unit pages, and the privacy policy. No
+ * session needed: only published projects, read with their public columns,
+ * and only a published policy; anything else is a 404. A project's
+ * brochure is only ever downloaded, never shown in the browser.
  */
 class SitePageController extends Controller
 {
+    /** How many project cards the home page shows (then "See all projects"). */
+    public const HOME_PROJECTS = 6;
+
+    /**
+     * The home page: the cover of the featured project (or of the last
+     * published one) with the search over the catalog, the last published
+     * projects and the "Walk the land" block with the visit form. Without
+     * published projects, only the title: no cover and nothing to search.
+     */
+    public function home(): View
+    {
+        $coverProject = SiteSetting::current()->coverProject();
+
+        return view('pages.site.home', [
+            'coverProject' => $coverProject,
+            'projects' => Project::forPublicSite()
+                ->withCardData()
+                ->orderByDesc('projects.published_at')
+                ->orderByDesc('projects.id')
+                ->limit(self::HOME_PROJECTS)
+                ->get(),
+            'locations' => $coverProject === null ? [] : $this->searchLocations(),
+        ]);
+    }
+
     public function project(string $slug): View
     {
         $project = $this->publishedProject($slug);
@@ -88,6 +115,34 @@ class SitePageController extends Controller
         abort_if($policy === null, 404);
 
         return view('pages.site.privacy-policy', ['policy' => $policy]);
+    }
+
+    /**
+     * The places of the home search: the departments with published
+     * projects, each with its municipalities that have them, by name. One
+     * query.
+     *
+     * @return list<array{id: int, name: string, municipalities: list<array{id: int, name: string}>}>
+     */
+    private function searchLocations(): array
+    {
+        $rows = Municipality::query()
+            ->toBase()
+            ->join('departments', 'departments.id', '=', 'municipalities.department_id')
+            ->whereIn('municipalities.id', Project::forPublicSite()->select('projects.municipality_id'))
+            ->orderBy('departments.name')
+            ->orderBy('municipalities.name')
+            ->get(['municipalities.id', 'municipalities.name', 'departments.id AS department_id', 'departments.name AS department_name']);
+
+        $departments = [];
+
+        foreach ($rows as $row) {
+            /** @var object{id: int|string, name: string, department_id: int|string, department_name: string} $row */
+            $departments[(int) $row->department_id] ??= ['id' => (int) $row->department_id, 'name' => $row->department_name, 'municipalities' => []];
+            $departments[(int) $row->department_id]['municipalities'][] = ['id' => (int) $row->id, 'name' => $row->name];
+        }
+
+        return array_values($departments);
     }
 
     private function publishedProject(string $slug): Project

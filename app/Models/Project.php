@@ -5,11 +5,13 @@ namespace App\Models;
 use App\Enums\DeedType;
 use App\Enums\ProjectServiceType;
 use App\Enums\UnitStatus;
+use App\Enums\UnitType;
 use App\Enums\VideoSource;
 use App\Enums\Zone;
 use App\Support\InstallmentPlan;
 use App\Support\SafeMarkdown;
 use App\Support\VideoLink;
+use Closure;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -422,5 +424,48 @@ class Project extends Model
     protected function published(Builder $query): void
     {
         $query->whereNotNull('published_at');
+    }
+
+    /**
+     * What a project card shows (components/site/project-card): the units
+     * for sale now (Unit::forSale()), counted as available_units and with
+     * their lowest_price, narrowed by $narrowUnits (the catalog's unit
+     * filters); the lot sizes of every unit for sale (smallest_area,
+     * largest_area and units_not_lots); the cover, the place and the
+     * amenities. Aggregates in subqueries and eager loads: the same number
+     * of queries for any number of cards.
+     *
+     * @param  Builder<Project>  $query
+     * @param  (Closure(Builder<Unit>): void)|null  $narrowUnits
+     */
+    #[Scope]
+    protected function withCardData(Builder $query, ?Closure $narrowUnits = null): void
+    {
+        $forSale = function (Builder $units) use ($narrowUnits): void {
+            self::keepForSale($units);
+
+            if ($narrowUnits !== null) {
+                $narrowUnits($units);
+            }
+        };
+        $anyForSale = fn (Builder $units) => self::keepForSale($units);
+        $notLotsForSale = fn (Builder $units) => self::keepForSale($units)->where('units.type', '<>', UnitType::Lot);
+
+        $query
+            ->withCount(['units as available_units' => $forSale])
+            ->withMin(['units as lowest_price' => $forSale], 'price')
+            ->withMin(['units as smallest_area' => $anyForSale], 'area_m2')
+            ->withMax(['units as largest_area' => $anyForSale], 'area_m2')
+            ->withCount(['units as units_not_lots' => $notLotsForSale])
+            ->with(['cover', 'municipality.department', 'amenities']);
+    }
+
+    /**
+     * @param  Builder<Unit>  $units
+     * @return Builder<Unit>
+     */
+    private static function keepForSale(Builder $units): Builder
+    {
+        return $units->forSale();
     }
 }

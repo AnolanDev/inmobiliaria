@@ -147,16 +147,20 @@ it('offers the general WhatsApp floating on the home page and the catalog, and i
         ->not->toContain('data-test="general-whatsapp-floating"');
 });
 
-it('hides the floating WhatsApp buttons while the footer is in view', function () {
+it('hides the floating WhatsApp buttons while the footer, or the home page block with WhatsApp, is in view', function () {
     useSiteSettings(['whatsapp_number' => '+573005551234']);
     $project = catalogProject();
 
-    foreach ([route('home'), route('site.project', $project->slug)] as $url) {
-        expect($this->get($url)->assertOk()->getContent())
-            ->toContain('<footer id="contacto"')
-            ->toContain('x-data="hideWhenVisible(\'contacto\')"')
-            ->toContain('motion-reduce:transition-none');
-    }
+    expect($this->get(route('home'))->assertOk()->getContent())
+        ->toContain('<footer id="contacto"')
+        ->toContain('<section id="visite-el-terreno"')
+        ->toContain('x-data="hideWhenVisible(\'contacto\', \'visite-el-terreno\')"')
+        ->toContain('motion-reduce:transition-none');
+
+    expect($this->get(route('site.project', $project->slug))->assertOk()->getContent())
+        ->toContain('<footer id="contacto"')
+        ->toContain('x-data="hideWhenVisible(\'contacto\')"')
+        ->toContain('motion-reduce:transition-none');
 });
 
 it('uses the general number on a project page when no advisor has WhatsApp', function () {

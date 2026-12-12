@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 /*
- * The public catalog (/ and /proyectos): only published projects, filters in
- * the URL, and "available" meaning for sale now (no current reservation).
+ * The public catalog (/proyectos) and the project cards it shares with the
+ * home page: only published projects, filters in the URL, and "available"
+ * meaning for sale now (no current reservation).
  * Projects use the DIVIPOLA municipalities already loaded (catalogProject()
  * in tests/Pest.php), so Colombia stays the only country unless a test
  * creates another one.
@@ -46,14 +47,14 @@ it('shows published projects to guests on the home page and on /proyectos', func
     }
 });
 
-it('shows every published project on / without parameters, with each filter on its empty option', function () {
+it('shows every published project on /proyectos without parameters, with each filter on its empty option', function () {
     foreach (['Uno', 'Dos', 'Tres'] as $name) {
         catalogProject(['name' => "Proyecto {$name} Inventado", 'zone' => Zone::Urban]);
     }
     catalogProject(['name' => 'Proyecto Extranjero Inventado', 'zone' => Zone::Rural, 'municipality_id' => Municipality::factory()->create()->id]);
     Project::factory()->create(['name' => 'Borrador Inventado', 'municipality_id' => catalogMunicipality()->id]);
 
-    $html = $this->get(route('home'))->assertOk()->getContent();
+    $html = $this->get(route('projects.catalog'))->assertOk()->getContent();
 
     $document = new DOMDocument;
     @$document->loadHTML($html);
@@ -75,7 +76,7 @@ it('shows every published project on / without parameters, with each filter on i
             'filter-municipality' => '',
             'filter-type' => '',
             'filter-size' => '',
-            'filter-price' => '',
+            'filter-budget' => '',
             'filter-amenity' => '',
         ]);
 });
@@ -104,15 +105,16 @@ it('calls the rural zone "Campestre"', function () {
         ->assertDontSee('>Rural<', false);
 });
 
-it('pages the home page by 9 and the catalog by 12, newest first', function () {
+it('shows the last 6 published projects on the home page and pages the catalog by 12, newest first', function () {
     foreach (range(1, 13) as $number) {
         catalogProject(['name' => sprintf('Proyecto Inventado %02d', $number), 'published_at' => now()->subDays(20 - $number)]);
     }
 
-    $home = $this->get(route('home'))->assertOk()->getContent();
+    $home = $this->get(route('home'))->assertOk()->assertSee('data-test="all-projects"', false)->getContent();
     $catalog = $this->get(route('projects.catalog'))->assertOk()->getContent();
 
-    expect(substr_count($home, 'data-test="project-card"'))->toBe(9)
+    expect(substr_count($home, 'data-test="project-card"'))->toBe(6)
+        ->and($home)->toContain('Proyecto Inventado 13')->toContain('Proyecto Inventado 08')->not->toContain('Proyecto Inventado 07')
         ->and(substr_count($catalog, 'data-test="project-card"'))->toBe(12)
         ->and(catalogNames()[0])->toBe('Proyecto Inventado 13');
 
@@ -188,7 +190,7 @@ it('clears the municipality when the department changes, and offers none without
         ->tap(fn ($component) => expect($component->instance()->municipalities)->toBeEmpty());
 });
 
-it('filters by unit type and price looking only at units for sale', function () {
+it('filters by unit type and budget looking only at units for sale', function () {
     $houses = catalogProject(['name' => 'Casas Inventadas']);
     catalogUnit($houses, 150, UnitType::House);
     $soldHouse = catalogProject(['name' => 'Casa Vendida Inventada']);
@@ -203,8 +205,37 @@ it('filters by unit type and price looking only at units for sale', function () 
     Reservation::factory()->for(catalogUnit($expired, 75))->pastDeadline()->create();
 
     expect(catalogNames(['tipo' => 'house']))->toBe(['Casas Inventadas'])
-        ->and(catalogNames(['precio_hasta' => 80_000_000]))->toBe(['Vencido Inventado'])
-        ->and(catalogNames(['tipo' => 'house', 'precio_hasta' => 100_000_000]))->toBe([]);
+        ->and(catalogNames(['presupuesto' => '-100000000']))->toBe(['Vencido Inventado'])
+        ->and(catalogNames(['tipo' => 'house', 'presupuesto' => '-100000000']))->toBe([])
+        ->and(catalogNames(['presupuesto' => '250000000-']))->toEqualCanonicalizing(['Casa Vendida Inventada', 'Separado Inventado']);
+});
+
+it('takes each "up to" budget as cumulative, and only "more than" as a floor', function () {
+    catalogUnit(catalogProject(['name' => 'Cincuenta Inventado']), 50);
+    catalogUnit(catalogProject(['name' => 'Trescientos Inventado']), 300);
+    catalogUnit(catalogProject(['name' => 'Tope Inventado']), 250);
+
+    expect(catalogNames(['presupuesto' => '-60000000']))->toBe(['Cincuenta Inventado'])
+        ->and(catalogNames(['presupuesto' => '-100000000']))->toBe(['Cincuenta Inventado'])
+        ->and(catalogNames(['presupuesto' => '-250000000']))->toEqualCanonicalizing(['Cincuenta Inventado', 'Tope Inventado'])
+        ->and(catalogNames(['presupuesto' => '250000000-']))->toBe(['Trescientos Inventado']);
+
+    $this->get(route('projects.catalog', ['presupuesto' => '-100000000']))
+        ->assertOk()
+        ->assertSee('Cincuenta Inventado')
+        ->assertDontSee('Trescientos Inventado');
+
+    Livewire::withQueryParams(['presupuesto' => '-100000000'])->test('site.project-catalog')->assertSet('budget', '-100000000');
+});
+
+it('offers the budgets from the configuration', function () {
+    config(['catalog.budgets' => [['from' => null, 'to' => 70_000_000], ['from' => 70_000_000, 'to' => null]]]);
+
+    $this->get(route('projects.catalog'))
+        ->assertOk()
+        ->assertSee(__('Up to :amount', ['amount' => '$ 70.000.000']))
+        ->assertSee(__('More than :amount', ['amount' => '$ 70.000.000']))
+        ->assertDontSee(__('Up to :amount', ['amount' => '$ 60.000.000']));
 });
 
 it('shows the count and the lowest price of the chosen unit type', function () {
@@ -265,7 +296,7 @@ it('keeps the filters in the URL with Spanish keys', function () {
 
     Livewire::test('site.project-catalog')
         ->set('zone', 'rural')
-        ->set('maxPrice', '50000000')
+        ->set('budget', '-60000000')
         ->call('search')
         ->assertSetStrict('zone', 'rural')
         ->tap(fn ($component) => expect($component->instance()->projects->pluck('name')->all())->toBe([]));
@@ -278,7 +309,9 @@ it('ignores filter values that are not valid', function (array $query) {
 })->with([
     'unknown zone' => [['zona' => 'playa']],
     'department that is not a number' => [['departamento' => '1 OR 1=1']],
-    'price not offered' => [['precio_hasta' => '123']],
+    'budget not offered' => [['presupuesto' => '-123']],
+    'budget that is not a range' => [['presupuesto' => '100000000']],
+    'the old price key' => [['precio_hasta' => '50000000']],
     'unknown type' => [['tipo' => 'castle']],
     'a list instead of a value' => [['zona' => ['rural'], 'departamento' => ['1']]],
 ]);
@@ -307,20 +340,41 @@ it('escapes the texts it shows', function () {
         ->assertSee('&lt;b&gt;Piscina&lt;/b&gt;', false);
 });
 
-it('shows on the card only the amenities that exist or are being built', function () {
-    $ready = Amenity::factory()->create(['name' => 'Kiosco Inventado']);
-    // Inactive, so the amenity filter does not list it: only the card could show it.
+it('shows on the card up to 4 amenities, only those that exist or are being built', function () {
+    // Inactive, so the amenity filter does not list them: only the card could show them.
     $planned = Amenity::factory()->inactive()->create(['name' => 'Lago Inventado']);
+    $shown = collect(['Kiosco', 'Piscina', 'Sendero', 'Mirador'])->map(fn (string $name) => Amenity::factory()->inactive()->create(['name' => "{$name} Inventado"]));
     $project = catalogProject();
-    $project->amenities()->attach([
-        $ready->id => ['status' => AmenityStatus::Ready->value, 'sort_order' => 1],
-        $planned->id => ['status' => AmenityStatus::Planned->value, 'sort_order' => 2],
-    ]);
+    catalogUnit($project, 100);
+    $project->amenities()->attach([$planned->id => ['status' => AmenityStatus::Planned->value, 'sort_order' => 1]]);
+    $shown->each(fn (Amenity $amenity, int $index) => $project->amenities()->attach($amenity->id, [
+        'status' => ($index === 1 ? AmenityStatus::UnderConstruction : AmenityStatus::Ready)->value,
+        'sort_order' => $index + 2,
+    ]));
 
     $this->get(route('projects.catalog'))
         ->assertOk()
-        ->assertSee('Kiosco Inventado')
-        ->assertDontSee('Lago Inventado');
+        ->assertSeeInOrder(['data-test="card-amenities"', 'Kiosco Inventado', 'Piscina Inventado', 'Sendero Inventado', 'Mirador Inventado', 'data-test="card-lot-sizes"'], false)
+        ->assertDontSee('Lago Inventado')
+        ->assertDontSee('data-test="card-more-amenities"', false);
+});
+
+it('puts the amenities right under the name, and "+N more" past the fourth', function () {
+    $project = catalogProject(['name' => 'Lomas Inventadas', 'summary' => 'Resumen de tarjeta inventado']);
+    catalogUnit($project, 100);
+
+    foreach (range(1, 6) as $position) {
+        $project->amenities()->attach(Amenity::factory()->inactive()->create(['name' => "Amenidad {$position} Inventada"])->id, [
+            'status' => AmenityStatus::Ready->value,
+            'sort_order' => $position,
+        ]);
+    }
+
+    $this->get(route('projects.catalog'))
+        ->assertOk()
+        ->assertSeeInOrder(['Lomas Inventadas', 'Amenidad 1 Inventada', 'Amenidad 4 Inventada', '+2 más', 'Resumen de tarjeta inventado', 'data-test="card-lot-sizes"', '$ 100.000.000'], false)
+        ->assertDontSee('Amenidad 5 Inventada')
+        ->assertDontSee('Amenidad 6 Inventada');
 });
 
 it('runs the same number of queries for 3 projects as for 12', function () {
@@ -383,14 +437,14 @@ it('filters by lot size looking only at units for sale', function () {
         ->and(catalogNames(['tamano' => '1-2']))->toHaveCount(3);
 });
 
-it('needs one same unit to match the size, the type and the price', function () {
+it('needs one same unit to match the size, the type and the budget', function () {
     $project = catalogProject(['name' => 'Mixto Inventado']);
     // A small lot that is cheap and a large lot that is expensive: no single unit is large and cheap.
     Unit::factory()->for($project)->create(['area_m2' => '250.00', 'price_per_m2' => 100_000]);
     Unit::factory()->for($project)->create(['area_m2' => '1200.00', 'price_per_m2' => 250_000]);
     Unit::factory()->for($project)->create(['type' => UnitType::House, 'area_m2' => '1100.00', 'price_per_m2' => 50_000]);
 
-    expect(catalogNames(['tamano' => '1000-', 'precio_hasta' => 100_000_000]))->toBe(['Mixto Inventado'])
-        ->and(catalogNames(['tamano' => '1000-', 'tipo' => 'lot', 'precio_hasta' => 100_000_000]))->toBe([])
-        ->and(catalogNames(['tamano' => '1000-', 'tipo' => 'lot', 'precio_hasta' => 300_000_000]))->toBe(['Mixto Inventado']);
+    expect(catalogNames(['tamano' => '1000-', 'presupuesto' => '-100000000']))->toBe(['Mixto Inventado'])
+        ->and(catalogNames(['tamano' => '1000-', 'tipo' => 'lot', 'presupuesto' => '-100000000']))->toBe([])
+        ->and(catalogNames(['tamano' => '1000-', 'tipo' => 'lot', 'presupuesto' => '250000000-']))->toBe(['Mixto Inventado']);
 });

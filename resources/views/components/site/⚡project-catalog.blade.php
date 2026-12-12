@@ -8,6 +8,7 @@ use App\Models\Country;
 use App\Models\Department;
 use App\Models\Municipality;
 use App\Models\Project;
+use App\Support\BudgetRange;
 use App\Support\LotSizeRange;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,29 +20,22 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 /**
- * The public project catalog: on the home page (9 per page, with the hero)
- * and on /proyectos (12). Filters live in the URL with Spanish keys and a
- * value that is not valid is ignored. "Available" means for sale now
- * (Unit::forSale()): the type, size and price filters, the count and
- * "From $ X" only look at those units, and one same unit must match all
- * three. The lot sizes of each card ("Lots from 250 to 1.200 m²") look at
- * every unit for sale. The size ranges come from config/catalog.php.
+ * The public project catalog (/proyectos, 12 per page). Filters live in
+ * the URL with Spanish keys, the same the home search fills; a value that
+ * is not valid (or an old key, such as "precio_hasta") is ignored.
+ * "Available" means for sale now (Unit::forSale()): the type, size and
+ * budget filters, the count and "From $ X" only look at those units, and
+ * one same unit must match all three. The lot sizes of each card ("Lots
+ * from 250 to 1.200 m²") look at every unit for sale. The size ranges and
+ * the budgets come from config/catalog.php.
  */
 new class extends Component {
     use WithPagination;
 
     public const PAGE_NAME = 'pagina';
 
-    /**
-     * What "Precio hasta" offers, whole COP.
-     */
-    public const PRICE_CEILINGS = [50_000_000, 80_000_000, 100_000_000, 150_000_000, 200_000_000, 300_000_000, 500_000_000];
-
     #[Locked]
     public int $perPage = 12;
-
-    #[Locked]
-    public bool $home = false;
 
     #[Url(as: 'pais', except: '')]
     public string $country = '';
@@ -61,8 +55,8 @@ new class extends Component {
     #[Url(as: 'tamano', except: '')]
     public string $size = '';
 
-    #[Url(as: 'precio_hasta', except: '')]
-    public string $maxPrice = '';
+    #[Url(as: 'presupuesto', except: '')]
+    public string $budget = '';
 
     #[Url(as: 'amenidad', except: '')]
     public string $amenity = '';
@@ -87,7 +81,7 @@ new class extends Component {
 
     public function clearFilters(): void
     {
-        $this->reset('country', 'department', 'municipality', 'zone', 'type', 'size', 'maxPrice', 'amenity');
+        $this->reset('country', 'department', 'municipality', 'zone', 'type', 'size', 'budget', 'amenity');
         $this->resetPage(self::PAGE_NAME);
     }
 
@@ -99,19 +93,16 @@ new class extends Component {
     {
         $type = UnitType::tryFrom($this->type);
         $size = LotSizeRange::fromKey($this->size);
-        $maxPrice = $this->selectedMaxPrice();
-        $forSale = fn (Builder $units) => $units->forSale()
-            ->when($type, fn (Builder $units, UnitType $type) => $units->where('units.type', $type))
-            ->when($size, fn (Builder $units, LotSizeRange $size) => $size->apply($units));
-        $anyForSale = fn (Builder $units) => $units->forSale();
+        $budget = BudgetRange::fromKey($this->budget);
+        $narrowUnits = function (Builder $units) use ($type, $size, $budget): void {
+            $units
+                ->when($type, fn (Builder $units, UnitType $type) => $units->where('units.type', $type))
+                ->when($size, fn (Builder $units, LotSizeRange $size) => $size->apply($units))
+                ->when($budget, fn (Builder $units, BudgetRange $budget) => $budget->apply($units));
+        };
 
         return Project::forPublicSite()
-            ->withCount(['units as available_units' => $forSale])
-            ->withMin(['units as lowest_price' => $forSale], 'price')
-            ->withMin(['units as smallest_area' => $anyForSale], 'area_m2')
-            ->withMax(['units as largest_area' => $anyForSale], 'area_m2')
-            ->withCount(['units as units_not_lots' => fn (Builder $units) => $anyForSale($units)->where('units.type', '<>', UnitType::Lot)])
-            ->with(['cover', 'municipality.department', 'amenities'])
+            ->withCardData($narrowUnits)
             ->when(Zone::tryFrom($this->zone), fn (Builder $query, Zone $zone) => $query->where('projects.zone', $zone))
             ->when($this->selectedId($this->municipality), fn (Builder $query, int $id) => $query->where('projects.municipality_id', $id))
             ->when($this->selectedId($this->department), fn (Builder $query, int $id) => $query->whereIn(
@@ -124,10 +115,11 @@ new class extends Component {
                     ->join('departments', 'departments.id', '=', 'municipalities.department_id')
                     ->where('departments.country_id', $id),
             ))
-            ->when($type !== null || $size !== null || $maxPrice !== null, fn (Builder $query) => $query->whereHas(
+            ->when($type !== null || $size !== null || $budget !== null, fn (Builder $query) => $query->whereHas(
                 'units',
-                fn (Builder $units) => $forSale($units)
-                    ->when($maxPrice, fn (Builder $units, int $maxPrice) => $units->where('units.price', '<=', $maxPrice)),
+                function (Builder $units) use ($narrowUnits): void {
+                    $narrowUnits($units->forSale());
+                },
             ))
             ->when($this->selectedId($this->amenity), fn (Builder $query, int $id) => $query->whereHas(
                 'amenities',
@@ -216,7 +208,7 @@ new class extends Component {
 
     public function hasFilters(): bool
     {
-        return collect([$this->country, $this->department, $this->municipality, $this->zone, $this->type, $this->size, $this->maxPrice, $this->amenity])
+        return collect([$this->country, $this->department, $this->municipality, $this->zone, $this->type, $this->size, $this->budget, $this->amenity])
             ->contains(fn (string $value): bool => $value !== '');
     }
 
@@ -238,13 +230,6 @@ new class extends Component {
         return preg_match('/^[1-9]\d{0,9}$/', $value) === 1 ? (int) $value : null;
     }
 
-    private function selectedMaxPrice(): ?int
-    {
-        return in_array((int) $this->maxPrice, self::PRICE_CEILINGS, true) && ctype_digit($this->maxPrice)
-            ? (int) $this->maxPrice
-            : null;
-    }
-
     /**
      * @return list<string>
      */
@@ -257,24 +242,15 @@ new class extends Component {
     }
 }; ?>
 
-@use('App\Support\Format')
-
 <div>
-    <section class="bg-sand">
-        <x-site.container class="py-10 sm:py-14">
-            @if ($home)
-                <x-site.label class="text-night">{{ __('Rural · tourist · urban projects') }}</x-site.label>
-                {{-- The cover title and subtitle come from the site settings; generic while they are empty. --}}
-                @php($siteSettings = \App\Models\SiteSetting::current())
-                @php([$beforeHighlight, $highlight, $afterHighlight] = $siteSettings->heroTitleParts())
-                <h1 class="mt-3 max-w-3xl font-display text-4xl leading-tight font-black text-night sm:text-5xl" data-test="hero-title">{{ $beforeHighlight }}<span class="text-dream">{{ $highlight }}</span>{{ $afterHighlight }}</h1>
-                <p class="mt-4 max-w-2xl text-lg text-muted">{{ $siteSettings->heroSubtitle() }}</p>
-            @else
-                <h1 class="font-display text-4xl leading-tight font-black text-earth">{{ __('Projects') }}</h1>
-                <p class="mt-3 max-w-2xl text-lg text-muted">{{ __('Find your project by zone, place, price or amenity.') }}</p>
-            @endif
+    <section>
+        <x-site.container class="pt-10 pb-8 sm:pt-16">
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-end lg:gap-12">
+                <h1 class="font-display text-[38px] leading-[1.05] font-black tracking-tight text-night lg:text-[72px] xl:text-[84px]">{{ __('Projects') }}</h1>
+                <p class="max-w-md text-lg text-muted lg:pb-3">{{ __('Find your project by zone, place, price or amenity.') }}</p>
+            </div>
 
-            <div x-data="{ open: false }" class="mt-8">
+            <div x-data="{ open: false }" class="mt-10">
                 <x-site.button variant="secondary" class="w-full sm:hidden" x-on:click="open = ! open" x-bind:aria-expanded="open" aria-controls="catalog-filters">
                     {{ __('Filter projects') }}
                 </x-site.button>
@@ -284,7 +260,7 @@ new class extends Component {
                     wire:submit="search"
                     autocomplete="off"
                     x-bind:class="open ? 'grid' : 'hidden sm:grid'"
-                    class="mt-4 hidden gap-4 rounded-[20px] border border-line bg-white p-5 sm:mt-0 sm:grid sm:grid-cols-2 lg:grid-cols-3"
+                    class="mt-4 hidden gap-4 rounded-[28px] bg-sand p-5 sm:mt-0 sm:grid sm:grid-cols-2 sm:p-6 lg:grid-cols-4"
                     role="search"
                     aria-label="{{ __('Search projects') }}"
                 >
@@ -332,10 +308,10 @@ new class extends Component {
                         @endforeach
                     </x-site.select>
 
-                    <x-site.select id="filter-price" :label="__('Price up to')" wire:model="maxPrice">
-                        <option value="" @selected($maxPrice === '')>{{ __('Any price') }}</option>
-                        @foreach ($this::PRICE_CEILINGS as $ceiling)
-                            <option value="{{ $ceiling }}" wire:key="price-{{ $ceiling }}" @selected($maxPrice === (string) $ceiling)>{{ Format::money($ceiling) }}</option>
+                    <x-site.select id="filter-budget" :label="__('Budget')" wire:model="budget">
+                        <option value="" @selected($budget === '')>{{ __('Any budget') }}</option>
+                        @foreach (BudgetRange::all() as $option)
+                            <option value="{{ $option->key() }}" wire:key="budget-{{ $option->key() }}" @selected($budget === $option->key())>{{ $option->label() }}</option>
                         @endforeach
                     </x-site.select>
 
@@ -346,7 +322,7 @@ new class extends Component {
                         @endforeach
                     </x-site.select>
 
-                    <div class="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-3">
+                    <div class="flex flex-wrap items-end gap-3 sm:col-span-2 lg:col-span-4">
                         <x-site.button type="submit">{{ __('Search projects') }}</x-site.button>
                         @if ($this->hasFilters())
                             <x-site.button variant="secondary" wire:click="clearFilters">{{ __('Clear filters') }}</x-site.button>
@@ -358,12 +334,12 @@ new class extends Component {
     </section>
 
     <section class="scroll-mt-4" aria-labelledby="catalog-results">
-        <x-site.container class="py-10">
+        <x-site.container class="pt-6 pb-16">
             <h2 id="catalog-results" class="sr-only">{{ __('Projects') }}</h2>
 
             <div wire:loading.class="opacity-60" class="transition-opacity">
                 @if ($this->projects->isEmpty())
-                    <div class="rounded-[20px] border border-line bg-white p-8 text-center">
+                    <div class="border-y border-line py-12 text-center">
                         @if ($this->hasFilters())
                             <p class="font-display text-xl font-extrabold text-night">{{ __('No projects match your search.') }}</p>
                             <p class="mt-2 text-muted">{{ __('Try other filters or clear them to see every project.') }}</p>
@@ -372,13 +348,13 @@ new class extends Component {
                         @endif
                     </div>
                 @else
-                    <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                    <div class="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
                         @foreach ($this->projects as $project)
                             <x-site.project-card :project="$project" :eager="$loop->first" wire:key="project-{{ $project->id }}" />
                         @endforeach
                     </div>
 
-                    <div class="mt-10">
+                    <div class="mt-12">
                         {{ $this->projects->links('partials.site.pagination') }}
                     </div>
                 @endif

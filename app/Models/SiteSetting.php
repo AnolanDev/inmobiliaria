@@ -28,12 +28,14 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $hero_title
  * @property string|null $hero_highlight part of hero_title shown in the accent color
  * @property string|null $hero_subtitle
+ * @property int|null $featured_project_id the project on the home page cover, chosen by an administrator
  * @property string|null $whatsapp_number +57 and a ten-digit mobile
  * @property string|null $contact_email internal: where notices go, never shown on the site
  * @property int|null $updated_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User|null $updatedBy
+ * @property-read Project|null $featuredProject
  */
 class SiteSetting extends Model
 {
@@ -103,6 +105,29 @@ class SiteSetting extends Model
     public function updatedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function featuredProject(): BelongsTo
+    {
+        return $this->belongsTo(Project::class, 'featured_project_id');
+    }
+
+    /**
+     * The project on the home page cover, read for the public site
+     * (Project::forPublicSite(), with its cover and place): the one an
+     * administrator chose while it is published, or else the last published
+     * one. Null without published projects.
+     */
+    public function coverProject(): ?Project
+    {
+        $query = fn () => Project::forPublicSite()->with(['cover', 'municipality.department']);
+
+        $chosen = $this->featured_project_id === null ? null : $query()->whereKey($this->featured_project_id)->first();
+
+        return $chosen ?? $query()->orderByDesc('projects.published_at')->orderByDesc('projects.id')->first();
     }
 
     /**
