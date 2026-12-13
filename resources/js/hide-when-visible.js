@@ -1,10 +1,11 @@
 /**
  * Alpine data: `hidden` turns true while any element with one of the given
  * ids is on screen (ids missing from the page are skipped). The floating
- * WhatsApp buttons use it to step aside when the footer, or the home
- * page's "Walk the land" block, which have their own WhatsApp button, come
- * into view: never two WhatsApp buttons visible at once. Without
- * IntersectionObserver, nothing hides.
+ * WhatsApp button and the phone bar of the project and unit pages use it
+ * to step aside while a block with its own WhatsApp button is in view (the
+ * footer, the home page's "Walk the land" block, the project's header
+ * actions, the advisors, "¿Este es su lote?"): never two WhatsApp buttons
+ * visible at once. Without IntersectionObserver, nothing hides.
  */
 export default (...targetIds) => ({
     hidden: false,
@@ -19,7 +20,16 @@ export default (...targetIds) => ({
             return;
         }
 
-        const visible = new Set();
+        // Measured at once, so a bar does not flash in before the observer's first report.
+        const visible = new Set(
+            targets.filter((target) => {
+                const box = target.getBoundingClientRect();
+
+                return box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
+            }),
+        );
+
+        this.hidden = visible.size > 0;
 
         this.observer = new IntersectionObserver((entries) => {
             for (const entry of entries) {

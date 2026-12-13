@@ -74,6 +74,26 @@ it('always adds up to the price exactly', function (int $price, int $reservation
     [123_456_789, 123_456_788, 100, 1, 1],
 ]);
 
+it('gives each stretch its share of the price for the proportion bar', function (array $terms, array $shares) {
+    expect(InstallmentPlan::for(...$terms)->shares())->toBe($shares);
+})->with([
+    'exact division' => [[100_000_000, 5_000_000, 30, 1, 48], ['reservation' => 500, 'downPayment' => 2_500, 'balance' => 7_000]],
+    'the missing hundredth goes to the largest remainder' => [[99_999_999, 1_000_000, 30, 7, 48], ['reservation' => 100, 'downPayment' => 2_900, 'balance' => 7_000]],
+    'equal remainders: the earlier stretch first' => [[3, 1, 34, 1, 1], ['reservation' => 3_334, 'downPayment' => 3_333, 'balance' => 3_333]],
+    'the reservation covers the down payment' => [[10_000_000, 3_000_000, 20, 6, 12], ['reservation' => 3_000, 'downPayment' => 0, 'balance' => 7_000]],
+    'no balance' => [[50_000_000, 5_000_000, 100, 10, 48], ['reservation' => 1_000, 'downPayment' => 9_000, 'balance' => 0]],
+]);
+
+it('always adds the shares up to 100 %', function (int $price, int $reservation, int $percent, int $downPaymentCount, int $balanceCount) {
+    expect(array_sum(InstallmentPlan::for($price, $reservation, $percent, $downPaymentCount, $balanceCount)->shares()))->toBe(10_000);
+})->with([
+    [87_654_321, 3_333_333, 20, 11, 59],
+    [3_000_000_000, 10_000_000, 30, 12, 360],
+    [999_999_999_999_999, 1, 1, 120, 360],
+    [7, 0, 50, 3, 5],
+    [123_456_789, 123_456_788, 100, 1, 1],
+]);
+
 it('starts the balance the month after the last down payment installment', function () {
     expect(InstallmentPlan::for(1_200, 0, 50, 2, 3)->schedule())->toBe([
         ['month' => 1, 'stretch' => 'down_payment', 'amount' => 300],

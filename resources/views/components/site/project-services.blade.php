@@ -1,14 +1,14 @@
-{{-- A project's services and infrastructure, each with its icon and optional detail. --}}
+{{-- A project's services and infrastructure, each with its icon and optional detail, between thin lines. --}}
 @props(['services'])
 
-<ul {{ $attributes->class('grid gap-3 sm:grid-cols-2') }}>
+<ul {{ $attributes->class('grid gap-x-8 sm:grid-cols-2') }}>
     @foreach ($services as $service)
-        <li class="flex items-center gap-3 rounded-xl border border-line px-4 py-3" wire:key="service-{{ $service->id }}">
-            <flux:icon :icon="$service->service->icon()" class="shrink-0 text-leaf" />
-            <span class="flex-1">
-                <span class="block font-bold text-night">{{ $service->service->label() }}</span>
+        <li class="flex items-start gap-3 border-t border-line py-4" wire:key="service-{{ $service->id }}">
+            <flux:icon :icon="$service->service->icon()" class="mt-0.5 size-6 shrink-0 text-leaf" />
+            <span class="grid gap-0.5">
+                <span class="font-bold text-night">{{ $service->service->label() }}</span>
                 @if ($service->detail !== null)
-                    <span class="block text-sm text-muted">{{ $service->detail }}</span>
+                    <span class="text-muted">{{ $service->detail }}</span>
                 @endif
             </span>
         </li>

@@ -2,6 +2,7 @@
 
 use App\Enums\UnitStatus;
 use App\Models\Advisor;
+use App\Models\PrivacyPolicy;
 use App\Models\SiteFigure;
 use App\Models\SiteSetting;
 use App\Models\Unit;
@@ -158,10 +159,37 @@ it('hides the floating WhatsApp buttons while the footer, or the home page block
         ->toContain('motion-reduce:transition-none');
 
     expect($this->get(route('site.project', $project->slug))->assertOk()->getContent())
-        ->toContain('<footer id="contacto"')
-        ->toContain('x-data="hideWhenVisible(\'contacto\')"')
-        ->toContain('motion-reduce:transition-none');
+        ->not->toContain('data-test="general-whatsapp-floating"');
 });
+
+it('hides the phone bar while any block with a WhatsApp button is in view', function (string $page) {
+    useSiteSettings(['whatsapp_number' => '+573005551234']);
+    PrivacyPolicy::factory()->published()->create();
+    PrivacyPolicy::forgetCurrent();
+    $project = catalogProject();
+    $project->advisors()->attach(Advisor::factory()->public()->create(['whatsapp' => '+573001112233'])->id, ['sort_order' => 1]);
+    $unit = Unit::factory()->for($project)->create(['status' => UnitStatus::Available]);
+    $url = $page === 'project' ? route('site.project', $project->slug) : route('site.unit', ['slug' => $project->slug, 'unit' => $unit->id]);
+
+    $document = new DOMDocument;
+    libxml_use_internal_errors(true);
+    $document->loadHTML((string) $this->get($url)->assertOk()->getContent());
+    libxml_clear_errors();
+    $xpath = new DOMXPath($document);
+    $bar = $xpath->query('//*[@data-test="mobile-bar"]')->item(0);
+    // The ids of the blocks the bar steps aside for, and every other WhatsApp link of the page.
+    preg_match_all("/'([a-z-]+)'/", (string) $bar?->getAttribute('x-data'), $matches);
+    $outside = $xpath->query('//a[starts-with(@href, "https://wa.me/")][not(ancestor::*[@data-test="mobile-bar"])]');
+    $unguarded = collect(iterator_to_array($outside))->reject(
+        fn (DOMElement $link): bool => collect(iterator_to_array($xpath->query('ancestor::*[@id]', $link)))
+            ->contains(fn (DOMElement $block): bool => in_array($block->getAttribute('id'), $matches[1], true)),
+    );
+
+    expect($bar)->not->toBeNull()
+        ->and($bar->getAttribute('x-data'))->toStartWith('hideWhenVisible(')
+        ->and($outside->length)->toBeGreaterThan(1)
+        ->and($unguarded)->toBeEmpty();
+})->with(['project', 'unit']);
 
 it('uses the general number on a project page when no advisor has WhatsApp', function () {
     useSiteSettings(['whatsapp_number' => '+573005551234']);

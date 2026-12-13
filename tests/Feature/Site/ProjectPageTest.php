@@ -6,12 +6,14 @@ use App\Enums\ProjectServiceType;
 use App\Enums\UnitType;
 use App\Models\Advisor;
 use App\Models\Amenity;
+use App\Models\PrivacyPolicy;
 use App\Models\Project;
 use App\Models\ProjectMedia;
 use App\Models\ProjectPriceInclusion;
 use App\Models\ProjectService;
 use App\Models\ProjectTravelTime;
 use App\Models\Reservation;
+use App\Models\SiteSetting;
 use App\Models\Unit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -23,6 +25,18 @@ use Livewire\Livewire;
  * public advisors in the project's order, and nothing asked of a third
  * party (map tiles, video players) before the visitor clicks.
  */
+
+/**
+ * The page's aside, from its opening tag to its end.
+ */
+function asideOf(string $html, string $test): string
+{
+    $marker = strpos($html, 'data-test="'.$test.'"');
+    expect($marker)->not->toBeFalse();
+    $start = (int) strrpos(substr($html, 0, (int) $marker), '<aside');
+
+    return substr($html, $start, (int) strpos($html, '</aside>', $start) - $start);
+}
 
 function publicProjectPage(Project $project, array $query = []): string
 {
@@ -370,7 +384,7 @@ it('leaves out every block without data', function () {
         ->not->toContain('data-test="legal-details"')
         ->not->toContain('data-test="travel-times"')
         ->not->toContain('data-test="masterplan"')
-        ->not->toContain('data-test="lot-sizes"')
+        ->not->toContain('data-test="fact-lot-sizes"')
         ->not->toContain('data-test="brochure-download"');
 });
 
@@ -447,4 +461,243 @@ describe('brochure', function () {
 
 it('never sends the brochure path to the site', function () {
     expect(Project::PUBLIC_COLUMNS)->not->toContain('brochure_path');
+});
+
+/*
+ * The project page after design v2 (E5c-3): the facts strip, the order of
+ * the blocks, the summary with the folded description, the deed wording,
+ * the gallery and the units as cards with their filters.
+ */
+
+/**
+ * The facts strip as label => value, in its order.
+ *
+ * @return array<string, string>
+ */
+function factsStrip(string $html): array
+{
+    if (preg_match('#data-test="project-facts">(.*?)</dl>#s', $html, $strip) !== 1) {
+        return [];
+    }
+
+    preg_match_all('#<dt[^>]*>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>#s', $strip[1], $facts, PREG_SET_ORDER);
+
+    return collect($facts)->mapWithKeys(fn (array $fact): array => [
+        html_entity_decode(trim($fact[1]), ENT_QUOTES) => html_entity_decode(trim($fact[2]), ENT_QUOTES),
+    ])->all();
+}
+
+describe('facts strip', function () {
+    it('shows each fact with its data: sizes, lowest price, units available, first travel time and deed', function () {
+        $project = catalogProject(['deed_type' => DeedType::Individual]);
+        Unit::factory()->for($project)->create(['area_m2' => '300.00', 'price_per_m2' => 100_000]);
+        Unit::factory()->for($project)->create(['area_m2' => '600.00', 'price_per_m2' => 100_000]);
+        Unit::factory()->for($project)->sold()->create(['area_m2' => '100.00', 'price_per_m2' => 100_000]);
+        ProjectTravelTime::query()->forceCreate(['project_id' => $project->id, 'place' => 'Aeropuerto Inventado', 'minutes' => 90, 'sort_order' => 2]);
+        ProjectTravelTime::query()->forceCreate(['project_id' => $project->id, 'place' => 'Pueblo Inventado', 'minutes' => 45, 'sort_order' => 1]);
+
+        $facts = factsStrip(publicProjectPage($project));
+
+        expect($facts)->toBe([
+            'Tamaño de los lotes' => 'Lotes de 300 a 600 m²',
+            'Desde' => '$ 30.000.000',
+            'Disponibles' => '2 unidades',
+            'Pueblo Inventado' => '45 min',
+            'Escritura' => 'Individual',
+        ]);
+    });
+
+    it('leaves out the facts without data, and says when no unit is available', function () {
+        $project = catalogProject();
+        Unit::factory()->for($project)->sold()->create();
+
+        expect(factsStrip(publicProjectPage($project)))->toBe(['Disponibles' => 'Sin unidades disponibles']);
+    });
+
+    it('keeps "Agendar visita" with no unit available, while a policy is published', function () {
+        PrivacyPolicy::factory()->published()->create();
+        $project = catalogProject();
+
+        expect(publicProjectPage($project))
+            ->toContain('data-test="header-visit"')
+            ->toContain('data-test="project-visit"')
+            ->toContain('data-test="mobile-bar-visit"')
+            ->toContain('data-test="visit-request"');
+    });
+});
+
+it('words each deed type, never sounding like a deed already handed over while in process', function (array $attributes, string $fact, string $block, ?string $absent) {
+    $project = catalogProject($attributes);
+
+    $response = $this->get(route('site.project', $project->slug))->assertOk()->assertSeeText($block);
+
+    expect(factsStrip((string) $response->getContent())['Escritura'])->toBe($fact);
+    if ($absent !== null) {
+        $response->assertDontSeeText($absent);
+    }
+})->with([
+    'individual' => [['deed_type' => DeedType::Individual], 'Individual', 'Escritura individual', null],
+    'in process' => [['deed_type' => DeedType::InProcess], 'En trámite', 'Escritura en trámite: la escritura individual de cada lote se está tramitando. Su asesor le informa en qué etapa va.', 'Escritura individual'],
+    'other' => [['deed_type' => DeedType::Other, 'deed_type_other' => 'Escritura colectiva inventada'], 'Escritura colectiva inventada', 'Escritura colectiva inventada', null],
+]);
+
+it('puts the amenities right after the facts strip, and then the summary, video, services, site plan, units, sale terms, advisors, legal details and how to get there', function () {
+    SiteSetting::query()->whereKey(SiteSetting::ID)->update(['whatsapp_number' => '+573005551234']);
+    $project = projectWithListingDetails(['description' => 'Descripción inventada', 'video_source' => 'link', 'video_provider' => 'youtube', 'video_external_id' => 'AbCdEfGhIj0']);
+    $project->amenities()->attach(Amenity::factory()->create()->id, ['status' => AmenityStatus::Ready->value, 'sort_order' => 1]);
+    catalogUnit($project, 100);
+
+    $this->get(route('site.project', $project->slug))->assertOk()->assertSeeInOrder([
+        'data-test="project-facts"',
+        'data-test="amenities"',
+        'data-test="summary"',
+        'data-test="video"',
+        'data-test="services"',
+        'data-test="masterplan"',
+        'data-test="project-units"',
+        'data-test="sale-terms"',
+        'data-test="advisor-contacts"',
+        'data-test="legal-details"',
+        'data-test="how-to-get-there"',
+    ], false);
+});
+
+it('keeps only the visit form in the aside, and gives the main column the whole width without it', function () {
+    SiteSetting::query()->whereKey(SiteSetting::ID)->update(['whatsapp_number' => '+573005551234']);
+    $project = catalogProject();
+
+    $withoutPolicy = publicProjectPage($project);
+
+    expect($withoutPolicy)->not->toContain('data-test="project-aside"')
+        ->not->toContain('lg:grid-cols-[minmax(0,1fr)_22rem]')
+        ->toContain('data-test="sale-terms"')
+        ->toContain('data-test="advisor-contacts"');
+
+    PrivacyPolicy::factory()->published()->create();
+    PrivacyPolicy::forgetCurrent();
+    $html = publicProjectPage($project);
+    $aside = asideOf($html, 'project-aside');
+
+    expect($html)->toContain('lg:grid-cols-[minmax(0,1fr)_22rem]')
+        ->and($aside)->toContain('data-test="visit-request"')->toContain('x-data="stickyIfFits"')
+        ->not->toContain('data-test="sale-terms"')
+        ->not->toContain('data-test="advisor-contacts"');
+});
+
+it('folds the full description under the summary, and shows it open without one', function (array $attributes, bool $summary, bool $folded, bool $description) {
+    $html = publicProjectPage(catalogProject($attributes));
+
+    expect(str_contains($html, 'data-test="summary"'))->toBe($summary)
+        ->and(str_contains($html, 'data-test="description-details"'))->toBe($folded)
+        ->and(str_contains($html, 'data-test="description"'))->toBe($description)
+        ->and(str_contains($html, __('Read the full description')))->toBe($folded);
+})->with([
+    'summary and description' => [['summary' => 'Resumen inventado', 'description' => 'Descripción inventada'], true, true, true],
+    'only the summary' => [['summary' => 'Resumen inventado', 'description' => null], true, false, false],
+    'only the description' => [['summary' => null, 'description' => 'Descripción inventada'], false, false, true],
+]);
+
+it('shows the cover and 2 more photos, and the rest only in the viewer, after a click', function () {
+    $project = catalogProject();
+    $photos = collect(range(1, 4))->map(fn (int $position) => ProjectMedia::factory()->for($project)->create(['sort_order' => $position]));
+
+    $html = publicProjectPage($project);
+    $beforeClick = withoutTemplates($html);
+
+    expect($beforeClick)
+        ->toContain($photos[0]->thumbUrl())->toContain($photos[1]->thumbUrl())
+        ->not->toContain($photos[2]->thumbUrl())->not->toContain($photos[2]->webUrl())
+        ->not->toContain($photos[3]->thumbUrl())->not->toContain($photos[3]->webUrl())
+        ->toContain(__('See the :count photos', ['count' => 5]))
+        ->and($html)->toContain($photos[3]->webUrl());
+});
+
+it('has no "Agendar visita" while no policy is published, and the phone bar keeps WhatsApp', function () {
+    SiteSetting::query()->whereKey(SiteSetting::ID)->update(['whatsapp_number' => '+573005551234']);
+    // A draft is not a policy in force.
+    PrivacyPolicy::factory()->create();
+    $project = catalogProject();
+
+    $response = $this->get(route('site.project', $project->slug))->assertOk();
+
+    $response->assertDontSeeText(__('Schedule a visit'))
+        ->assertDontSee('data-test="project-visit"', false)
+        ->assertDontSee('data-test="mobile-bar-visit"', false)
+        ->assertSee('data-test="whatsapp-bar"', false);
+});
+
+describe('units as cards', function () {
+    beforeEach(function () {
+        $this->project = catalogProject();
+        Unit::factory()->for($this->project)->create(['code' => 'A-01', 'area_m2' => '900.00']);
+        Unit::factory()->for($this->project)->create(['code' => 'A-02', 'area_m2' => '300.00']);
+        Unit::factory()->for($this->project)->sold()->create(['code' => 'A-03', 'area_m2' => '100.00']);
+        Unit::factory()->for($this->project)->create(['code' => 'A-04', 'area_m2' => '300.00']);
+    });
+
+    it('shows all units or only the available ones, by code or from the smallest area', function (array $query, array $codes) {
+        $component = Livewire::withQueryParams($query)
+            ->test('site.project-units', ['projectId' => $this->project->id, 'projectSlug' => $this->project->slug]);
+
+        expect($component->instance()->units->pluck('code')->all())->toBe($codes);
+    })->with([
+        'all, by code' => [[], ['A-01', 'A-02', 'A-03', 'A-04']],
+        'available' => [['estado' => 'available'], ['A-01', 'A-02', 'A-04']],
+        'by size' => [['orden' => 'tamano'], ['A-03', 'A-02', 'A-04', 'A-01']],
+        'available by size' => [['estado' => 'available', 'orden' => 'tamano'], ['A-02', 'A-04', 'A-01']],
+        'unknown order' => [['orden' => 'precio'], ['A-01', 'A-02', 'A-03', 'A-04']],
+    ]);
+
+    it('switches between all and available, and the order by size on and off, with the pressed state', function () {
+        $component = Livewire::test('site.project-units', ['projectId' => $this->project->id, 'projectSlug' => $this->project->slug]);
+
+        $pressed = function () use ($component): array {
+            preg_match_all('/aria-pressed="true"[^>]*data-test="(units-[a-z-]+)"/', $component->html(), $matches);
+
+            return $matches[1];
+        };
+
+        expect($pressed())->toBe(['units-all']);
+
+        $component->call('showAvailable')->call('toggleSortBySize');
+
+        $component->assertSet('status', 'available')->assertSet('sort', 'tamano');
+        expect($pressed())->toBe(['units-available', 'units-by-size'])
+            ->and($component->instance()->units->pluck('code')->all())->toBe(['A-02', 'A-04', 'A-01']);
+
+        $component->call('toggleSortBySize')->call('showAll');
+
+        $component->assertSet('status', '')->assertSet('sort', '');
+        expect($pressed())->toBe(['units-all'])
+            ->and($component->instance()->units->pluck('code')->all())->toBe(['A-01', 'A-02', 'A-03', 'A-04']);
+    });
+
+    it('offers the type only when the project has more than one', function () {
+        $component = fn () => Livewire::test('site.project-units', ['projectId' => $this->project->id, 'projectSlug' => $this->project->slug]);
+
+        $component()->assertDontSeeHtml('id="units-type"');
+
+        Unit::factory()->for($this->project)->create(['code' => 'C-01', 'type' => UnitType::House]);
+
+        $component()->assertSeeHtml('id="units-type"');
+    });
+});
+
+it('shows no units block for a project without units', function () {
+    $project = catalogProject();
+
+    $component = Livewire::test('site.project-units', ['projectId' => $project->id, 'projectSlug' => $project->slug]);
+
+    $component->assertDontSeeHtml('data-test="project-units"')->assertDontSeeText(__('Units'));
+});
+
+it('shows the advisors block only with public advisors or the general WhatsApp', function () {
+    $project = catalogProject();
+
+    expect(publicProjectPage($project))->not->toContain('data-test="advisor-contacts"')->not->toContain('Quiero que me contacten');
+
+    SiteSetting::query()->whereKey(SiteSetting::ID)->update(['whatsapp_number' => '+573005551234']);
+    SiteSetting::forgetCurrent();
+
+    expect(publicProjectPage($project))->toContain('data-test="advisor-contacts"')->toContain('data-test="general-whatsapp"');
 });

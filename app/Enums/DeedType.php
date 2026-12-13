@@ -22,6 +22,20 @@ enum DeedType: string
     }
 
     /**
+     * The deed in the project page's facts strip, after "Escritura": short,
+     * and never sounding like a deed already handed over. "Other" has none:
+     * the strip shows the administrator's own text.
+     */
+    public function shortLabel(): ?string
+    {
+        if ($this === self::Other) {
+            return null;
+        }
+
+        return $this === self::Individual ? __('Individual') : __('In process');
+    }
+
+    /**
      * @return array<string, string> value => translated label
      */
     public static function options(): array

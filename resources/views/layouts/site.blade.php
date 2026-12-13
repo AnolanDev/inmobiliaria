@@ -6,8 +6,11 @@
     WhatsApp button.
 
     The menu starts with "Inicio" and marks the current page (home or
-    catalog) with aria-current and an underline in the accent blue; "Cómo
-    comprar" and "Contacto" are anchors and are never marked. The footer
+    catalog) with aria-current="page" and an underline in the accent blue;
+    on the project and unit pages, "Proyectos" gets the same underline with
+    aria-current="true" (the current section: the page is the project, not
+    the catalog). "Cómo comprar" and "Contacto" are anchors and are never
+    marked. The footer
     ends with a discreet "Acceso para asesores" to the sign-in screen, which
     the menu does not carry.
 
@@ -52,7 +55,12 @@
         \App\Models\Project::query()->published()->exists() => route('home').'#agendar-visita',
         default => null,
     };
-    $menuLinkClasses = 'py-3 font-bold text-night no-underline hover:text-dream md:py-0 aria-[current=page]:underline aria-[current=page]:decoration-dream aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8';
+    $menuLinkClasses = 'py-3 font-bold text-night no-underline hover:text-dream md:py-0 [&[aria-current]]:underline [&[aria-current]]:decoration-dream [&[aria-current]]:decoration-2 [&[aria-current]]:underline-offset-8';
+    $projectsCurrent = match (true) {
+        request()->routeIs('projects.catalog') => 'page',
+        request()->routeIs('site.project', 'site.unit') => 'true',
+        default => null,
+    };
 @endphp
 
 <!DOCTYPE html>
@@ -97,7 +105,7 @@
 
                 <nav id="site-menu" aria-label="{{ __('Main menu') }}" x-bind:class="menu ? 'flex' : 'hidden md:flex'" class="absolute inset-x-0 top-full z-40 hidden flex-col gap-1 border-b border-line bg-white px-4 pb-4 md:static md:flex md:flex-row md:items-center md:gap-8 md:border-0 md:p-0">
                     <a href="{{ route('home') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('home')) aria-current="page" @endif>{{ __('Home') }}</a>
-                    <a href="{{ route('projects.catalog') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('projects.catalog')) aria-current="page" @endif>{{ __('Projects') }}</a>
+                    <a href="{{ route('projects.catalog') }}" class="{{ $menuLinkClasses }}" @if ($projectsCurrent !== null) aria-current="{{ $projectsCurrent }}" @endif>{{ __('Projects') }}</a>
                     <a href="{{ route('home') }}#como-comprar" class="{{ $menuLinkClasses }}">{{ __('How to buy') }}</a>
                     <a href="#contacto" class="{{ $menuLinkClasses }}">{{ __('Contact') }}</a>
                 </nav>

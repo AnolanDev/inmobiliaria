@@ -90,7 +90,7 @@ class SitePageController extends Controller
     public function unit(string $slug, int $unit): View
     {
         $project = $this->publishedProject($slug);
-        $project->load(['municipality.department', 'cover']);
+        $project->load(['municipality.department', 'cover', 'priceInclusions']);
 
         $unit = Unit::forPublicSite()->where('units.project_id', $project->id)->whereKey($unit)->firstOrFail();
         $status = $unit->publicStatus();

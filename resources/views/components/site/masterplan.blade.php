@@ -9,7 +9,7 @@
 <div x-data="{ open: false }" {{ $attributes }}>
     <button
         type="button"
-        class="group block w-full overflow-hidden rounded-2xl border border-line"
+        class="group block w-full overflow-hidden rounded-[20px] bg-sand text-start focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sprout focus-visible:ring-offset-2 focus-visible:ring-offset-night"
         x-on:click="open = true; $nextTick(() => $refs.dialog.showModal())"
         aria-haspopup="dialog"
     >
@@ -20,7 +20,7 @@
             loading="lazy"
             @if ($project->masterplan_width && $project->masterplan_height) width="{{ $project->masterplan_width }}" height="{{ $project->masterplan_height }}" @endif
         />
-        <span class="block px-4 py-2 text-start text-sm font-bold text-dream">{{ __('Enlarge site plan') }}</span>
+        <span class="flex items-center gap-2 px-4 py-3 text-sm font-bold text-dream"><flux:icon.magnifying-glass-plus variant="mini" />{{ __('Enlarge site plan') }}</span>
     </button>
 
     <dialog

@@ -87,6 +87,44 @@ final readonly class InstallmentPlan
     }
 
     /**
+     * Each stretch's share of the price, in hundredths of a percent, for the
+     * plan's proportion bar: the reservation, the rest of the down payment
+     * (its installments) and the balance. They add up to exactly 10 000:
+     * each share is rounded down and the hundredths still missing go to the
+     * largest remainders (the earlier stretch first on a tie). A stretch
+     * with nothing to pay has 0. Floats only here, for display: an integer
+     * product could overflow with the largest prices UnitPrice allows.
+     *
+     * @return array{reservation: int, downPayment: int, balance: int}
+     */
+    public function shares(): array
+    {
+        $amounts = [
+            'reservation' => $this->reservation,
+            'downPayment' => array_sum($this->downPaymentInstallments),
+            'balance' => array_sum($this->balanceInstallments),
+        ];
+
+        $shares = [];
+        $remainders = [];
+
+        foreach ($amounts as $stretch => $amount) {
+            $exact = $amount / $this->price * 10_000;
+            $shares[$stretch] = (int) floor($exact);
+            $remainders[$stretch] = $exact - $shares[$stretch];
+        }
+
+        // Stable: on a tie, the earlier stretch keeps its place.
+        arsort($remainders);
+
+        foreach (array_slice(array_keys($remainders), 0, 10_000 - array_sum($shares)) as $stretch) {
+            $shares[$stretch]++;
+        }
+
+        return $shares;
+    }
+
+    /**
      * Month-by-month schedule: month 1 is the first installment after the
      * reservation.
      *

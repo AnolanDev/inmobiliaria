@@ -486,6 +486,30 @@ Requerimiento nuevo del dueño del producto, antes de E5c-3: el administrador or
 
 Mismos principios que E5c-2. No agrega tablas ni migraciones: usa los datos de E5c-1, E5b y E6. Cada bloque aparece solo si tiene datos, y sin datos tampoco aparece su título.
 
+Decisiones del 2026-12-12, al empezar E5c-3 (aprobadas por el dueño del producto; abajo ya figuran en su bloque):
+
+1. **Filtros de los lotes:** píldoras "Todos | Disponibles" (`estado`) y el interruptor "Por tamaño" (`orden=tamano`), que ordena de menor a mayor área y se combina con cualquiera de las dos. El selector de tipo (`tipo`) sigue solo con más de un tipo. La URL sigue aceptando los valores viejos de `estado` (`reserved`, `sold`, `unavailable`), aunque la pantalla ya no los ofrezca.
+2. **Video:** bloque propio después del resumen y antes de servicios; el reproductor, solo tras el clic, como hoy.
+3. **Barra del celular:** se oculta mientras esté a la vista cualquier bloque con WhatsApp (la cabecera del proyecto, los asesores, "¿Este es su lote?" y el pie), no solo el pie.
+4. **Foto de la ficha de la unidad:** la portada del proyecto; en el celular, a todo el ancho con la lámina encima, y en escritorio, una franja más baja que la del proyecto. Sin portada, ni foto ni lámina.
+5. **Casos sin datos:** sin resumen, la descripción se muestra abierta, sin `<details>`; sin descripción, solo el resumen. Con 0 disponibles, la franja técnica dice "Sin unidades disponibles" y omite "Desde", y "Agendar visita" sigue apareciendo (con política publicada): el interesado puede querer conocer el proyecto o quedar en lista.
+
+Precisiones de la construcción (2026-12-12, tras la revisión de cumplimiento):
+
+- "Disponibles" siempre tiene valor (un número o "Sin unidades disponibles"), así que la franja técnica siempre aparece.
+- Sin datos tampoco aparecen: el bloque de lotes de un proyecto sin unidades; el de asesores sin asesores públicos ni WhatsApp general (se quita el aviso "Pronto encontrará aquí…"); y "¿Este es su lote?" sin política publicada ni WhatsApp, cuyo texto nombra solo los canales que hay.
+- En una unidad que no está disponible, "¿Este es su lote?" se llama "¿Busca un lote en este proyecto?" y pregunta por las otras unidades del proyecto.
+- El WhatsApp de la cabecera, de la barra y de "¿Este es su lote?" es el del primer asesor público del proyecto **que tenga WhatsApp** o, sin él, el general (como en las fichas de hoy).
+- La foto a todo el ancho del celular es la única parte de las fichas que va fuera de `<x-site.container>`.
+
+Ajuste del 2026-12-13, tras la revisión en el navegador del dueño del producto: en escritorio, en las dos fichas, solo el bloque de visita queda fijo al bajar.
+
+- **Ficha del proyecto:** la columna lateral lleva solo "Agende su visita" (fondo noche). Las condiciones de venta y los asesores pasan a la columna principal, después de los lotes y antes de "Seguridad jurídica".
+- **Ficha de la unidad:** la columna lateral lleva solo "¿Este es su lote?" (WhatsApp y formulario). Los asesores y "Volver al proyecto" van después de las dos columnas, a todo el ancho. Así, en el celular, "¿Este es su lote?" sale justo después del plan de pagos y de "El precio incluye", antes de los asesores, y "Volver al proyecto" queda al final. Es el orden real del documento, sin clases `order-*`: lo que se ve primero es también lo que alcanzan primero el teclado y los lectores de pantalla.
+- El bloque lateral se fija con `stickyIfFits`: si no cabe en la pantalla, no se fija.
+- Sin política publicada, la columna lateral muestra lo que quede (en la unidad, el WhatsApp de "¿Este es su lote?"); si queda vacía, no existe y la columna principal ocupa todo el ancho.
+- En el celular no cambia el diseño: los bloques siguen el orden del documento y la barra fija se mantiene. Los asesores conservan su id `asesores`, así que la barra se sigue ocultando con ellos.
+
 - **Ruta de navegación** (breadcrumb; decisión del 2026-12-12) en las dos fichas: Inicio › Proyectos › Proyecto › Lote (la unidad); en la ficha del proyecto termina en el proyecto.
   - Marcado accesible: `<nav>` con `aria-label` y una lista ordenada; el último elemento, la página actual, con `aria-current="page"` y sin enlace; los separadores, ocultos para los lectores de pantalla.
   - Datos estructurados `BreadcrumbList` (JSON-LD) con los mismos elementos en el mismo orden y las URL de `App\Support\PublicUrl` (de `APP_URL`, como el `canonical`; nunca del host de la petición).
@@ -493,27 +517,31 @@ Mismos principios que E5c-2. No agrega tablas ni migraciones: usa los datos de E
 - **Ficha del proyecto:**
   - **Cabecera:** nombre grande, con "Agendar visita" (solo con política publicada; lleva al formulario de la página), WhatsApp (el del primer asesor público del proyecto o, sin él, el general) y "Descargar brochure" (solo con brochure; `site.brochure`, descarga, nunca se abre en el navegador).
   - **Galería:** la portada grande y 2 fotos más. Las demás fotos, en el visor de hoy, tras un clic.
-  - **Franja de ficha técnica:** tamaño de los lotes (`Format::lotSizes`), precio desde, disponibles, primer tiempo de llegada (el de `sort_order` 1, con `Format::duration`) y tipo de escritura. Cada dato solo si existe; sin ninguno, no hay franja.
+  - **Franja de ficha técnica:** tamaño de los lotes (`Format::lotSizes`), precio desde, disponibles, primer tiempo de llegada (el de `sort_order` 1, con `Format::duration`) y tipo de escritura. Cada dato solo si existe; sin ninguno, no hay franja. Con 0 disponibles, "Sin unidades disponibles" y sin "Desde" (decisión 5).
   - **Amenidades con su estado** (decisión del 2026-12-12): el bloque sube justo después de la franja de ficha técnica, antes de servicios y del plano general, con íconos grandes en cuadrícula y su estado (lista, en obra, proyectada: `ready`, `under_construction`, `planned`).
-  - **Resumen** con "Leer la descripción completa" (`<details>`; la descripción, con `descriptionHtml()`).
+  - **Resumen** con "Leer la descripción completa" (`<details>`; la descripción, con `descriptionHtml()`). Sin resumen, la descripción abierta; sin descripción, solo el resumen (decisión 5).
+  - **Video** (decisión 2): bloque propio después del resumen y antes de servicios; el reproductor o el `.mp4`, solo tras el clic.
   - **Servicios e infraestructura** (`project_services`, en el orden de `ProjectServiceType`, con su ícono y su detalle).
   - **Plano general** (en el código, `masterplan`): la miniatura y, tras un clic, la imagen grande en el `<dialog>` de E5c-1. La imagen grande solo se descarga al ampliarla.
-  - **Lotes como tarjetas,** con elevación leve al pasar el cursor y filtros: disponibles, por tamaño y todos. "Por tamaño" ordena de menor a mayor área; no filtra por rangos. El estado público sigue siendo `PublicUnitStatus`, y el precio solo sale en Disponible y Separado.
+  - **Lotes como tarjetas,** con elevación leve al pasar el cursor y filtros: disponibles, por tamaño y todos. "Por tamaño" ordena de menor a mayor área; no filtra por rangos. El estado público sigue siendo `PublicUnitStatus`, y el precio solo sale en Disponible y Separado. Píldoras "Todos | Disponibles" (`estado`) y el interruptor "Por tamaño" (`orden=tamano`), combinables; el selector de tipo solo con más de un tipo; la URL sigue aceptando los valores viejos de `estado` (decisión 1).
   - **Seguridad jurídica:** tipo de escritura, licencia de parcelación (número y fecha con `Format::calendarDate`) y "El precio incluye". La redacción de la escritura en trámite (aprobada el 2026-12-12) no debe sonar a una escritura ya entregada:
-    - en la franja técnica, "Escritura: en trámite";
+    - en la franja técnica, el dato "Escritura" con el valor "En trámite";
     - en el bloque, "Escritura en trámite: la escritura individual de cada lote se está tramitando. Su asesor le informa en qué etapa va.";
     - con "Otra", el texto que escribió el administrador (`deed_type_other`);
     - con "Individual", "Escritura individual".
   - **Cómo llegar:** el mapa, solo tras el clic (Leaflet, como hoy), y los tiempos de llegada en su orden.
-  - **Al lado:** el formulario "Agende su visita" sobre fondo noche (solo con política publicada) y las condiciones de venta (`x-site.sale-terms`). En escritorio, la columna queda fija al bajar si cabe en la pantalla; se confirma en la revisión en el navegador. Los asesores públicos del proyecto siguen en su bloque.
+  - **Condiciones de venta y asesores** (ajuste del 2026-12-13): en la columna principal, después de los lotes y antes de "Seguridad jurídica".
+  - **Al lado:** solo el formulario "Agende su visita" sobre fondo noche (solo con política publicada). En escritorio queda fijo al bajar si cabe en la pantalla (`stickyIfFits`); sin política, no hay columna lateral y la principal ocupa todo el ancho (ajuste del 2026-12-13).
 - **Ficha de la unidad:**
+  - **Foto** (decisión 4): la portada del proyecto; en escritorio, una franja más baja que la de la ficha del proyecto. Sin portada, ninguna.
   - **Precio grande** con su cálculo: área × valor del m², redondeado al millar (`UnitPrice`). El precio solo en Disponible y Separado, como hoy.
   - **Plan de pagos** (solo en una unidad disponible, `Project::installmentPlanFor`) con una barra de proporciones de tres tramos: separación, resto de la inicial y saldo. Los anchos salen de los montos de `InstallmentPlan` y suman el 100 %, con un texto para lectores de pantalla y los meses de cada tramo (`down_payment_installments`, `balance_installments`). Debajo, el cronograma plegable de E5b-3 (`InstallmentPlan::schedule()`).
-  - **"¿Este es su lote?":** visita (el formulario de E6 con la unidad, solo con política publicada) y WhatsApp.
+  - **"¿Este es su lote?":** visita (el formulario de E6 con la unidad, solo con política publicada) y WhatsApp. Es lo único de la columna lateral, fija al bajar si cabe (`stickyIfFits`); sin ninguno de los dos canales, no hay columna lateral (ajuste del 2026-12-13).
   - **"El precio incluye":** el del proyecto, solo con datos.
+  - **Después de las dos columnas,** a todo el ancho: los asesores y "Volver al proyecto" (ajuste del 2026-12-13).
 - **Celular** (fichas del proyecto y de la unidad):
   - la foto a todo el ancho y el contenido en una lámina redondeada que sube sobre ella;
-  - una barra fija abajo con "Agendar visita" y WhatsApp, que reemplaza la barra de WhatsApp de hoy (`x-site.whatsapp-bar`). Se oculta mientras el pie (`#contacto`) está a la vista, con el mismo `hideWhenVisible`, así que nunca hay dos botones de WhatsApp a la vez. Sin política publicada, la barra lleva solo WhatsApp.
+  - una barra fija abajo con "Agendar visita" y WhatsApp, que reemplaza la barra de WhatsApp de hoy (`x-site.whatsapp-bar`). Se oculta mientras está a la vista cualquier bloque con WhatsApp (la cabecera del proyecto, los asesores, "¿Este es su lote?" y el pie, `#contacto`; decisión 3), con el mismo `hideWhenVisible`, así que nunca hay dos botones de WhatsApp a la vez. Sin política publicada, la barra lleva solo WhatsApp.
   - El inicio y el catálogo siguen con el botón flotante de WhatsApp de hoy.
 - **Rendimiento:** la ficha mantiene su número fijo de consultas (bloques cargados por adelantado, agregados en la misma consulta). La barra de proporciones y la lámina son CSS; el `<dialog>` y la barra fija, Alpine.
 - **Pruebas:**

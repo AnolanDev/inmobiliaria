@@ -5,7 +5,7 @@
 - **Dependabot:** antes de producción, configurar `.github/dependabot.yml` para actualizaciones de versión. El kit traía uno solo para GitHub Actions; se retiró en E0 para configurarlo completo en su momento.
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
 
-## E5c + E6 (pedido del 2026-12-08; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`, en curso)
+## E5c + E6 (pedido del 2026-12-08; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado con E5c-3, falta el visto bueno del dueño tras la revisión en pantalla)
 
 Confianza, conversión y rediseño del sitio público según el diseño v2 aprobado el 2026-12-08. Va después de E5b porque depende de lo que E5b trae: el correo general, la política de datos publicada y los ajustes del sitio. Antes de escribir código: plan detallado, sin código, con la división en commits (sugerencia: datos y panel; solicitudes de visita; rediseño visual), y esperar la aprobación del dueño del producto.
 
@@ -56,7 +56,7 @@ Por pantalla:
   - tarjetas de proyecto sin borde: foto 4:3, zona · municipio, nombre, "Lotes de X a Y m²", "Desde $ X" y "N disponibles";
   - "Comprar su lote en tres pasos", con 01/02/03 y una línea superior;
   - bloque "Camine el terreno antes de decidir", con "Agendar visita" y WhatsApp.
-- **Ficha del proyecto:**
+- **Ficha del proyecto** (entregado en E5c-3):
   - nombre grande, con "Agendar visita", WhatsApp y "Brochure";
   - galería: portada grande y 2 fotos más;
   - franja de ficha técnica: tamaño de los lotes, precio desde, disponibles, primer tiempo de llegada y escritura;
@@ -67,12 +67,12 @@ Por pantalla:
   - Seguridad jurídica;
   - Cómo llegar: el mapa tras el clic, más los tiempos de llegada;
   - al lado, el formulario de visita sobre fondo noche y las condiciones de venta.
-- **Ficha de la unidad:**
+- **Ficha de la unidad** (entregado en E5c-3):
   - precio grande con su cálculo (área × valor del m²);
   - plan de pagos con una barra de proporciones (separación, resto de la inicial, saldo) y los meses de cada tramo;
   - bloque "¿Este es su lote?", con visita y WhatsApp;
   - "El precio incluye".
-- **Celular:** foto a todo el ancho, con el contenido en una lámina redondeada que sube sobre ella, y una barra fija abajo con "Agendar visita" y WhatsApp.
+- **Celular:** foto a todo el ancho, con el contenido en una lámina redondeada que sube sobre ella, y una barra fija abajo con "Agendar visita" y WhatsApp. (Entregado en E5c-3.)
 - **Catálogo:** filtro por tamaño del lote (sobre las unidades disponibles), en la URL como los demás (entregado en E5c-1; el rediseño lo lleva al buscador del inicio).
 
 El plan debe incluir:

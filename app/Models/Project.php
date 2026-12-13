@@ -292,6 +292,15 @@ class Project extends Model
     }
 
     /**
+     * The deed in the facts strip of the project page, after "Escritura":
+     * "Individual", "En trámite", or the text written for "other".
+     */
+    public function deedShortLabel(): ?string
+    {
+        return $this->deed_type === DeedType::Other ? $this->deed_type_other : $this->deed_type?->shortLabel();
+    }
+
+    /**
      * Advisors who attend the project, in the order chosen for it (then the
      * general order). The public site uses Advisor::forPublicSite($project)
      * instead: it leaves out the advisors who are not public.
