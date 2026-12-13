@@ -16,7 +16,11 @@ use Illuminate\Support\Facades\Route;
 // The public site: no session needed, only published projects.
 Route::get('/', [SitePageController::class, 'home'])->name('home');
 Route::view('proyectos', 'pages.site.projects')->name('projects.catalog');
-// A slug always has a letter: the old numeric addresses (/proyectos/123) are E7's redirects.
+// A slug always has a letter, so it never clashes with the previous website's project addresses
+// (/proyectos/24), which redirect by legacy id: no leading zero, within a BIGINT.
+Route::get('proyectos/{legacyId}', [SitePageController::class, 'legacyProject'])
+    ->where('legacyId', '[1-9][0-9]{0,17}')
+    ->name('site.legacy-project');
 Route::get('proyectos/{slug}', [SitePageController::class, 'project'])
     ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
     ->name('site.project');
@@ -28,8 +32,12 @@ Route::get('proyectos/{slug}/brochure', [SitePageController::class, 'brochure'])
     ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
     ->name('site.brochure');
 Route::get('asesores', [SitePageController::class, 'advisors'])->name('site.advisors');
-// The previous website's advisors page: its addresses live on in search engines and shared links.
+// The previous website's addresses live on in search engines and shared links (E7).
 Route::permanentRedirect('agentes', '/asesores');
+// Its blog is not imported: the list and any article, at any depth, go to the catalog. Never an article's name here.
+Route::permanentRedirect('blog/{path?}', '/proyectos')->where('path', '.*');
+// Its contact page: the footer of the home page carries the contact details.
+Route::permanentRedirect('contacto', '/#contacto');
 Route::get('politica-de-datos', [SitePageController::class, 'privacyPolicy'])->name('site.privacy-policy');
 
 // For search engines: no session, no user and no cookies, so they can be cached (Referrer-Policy stays).

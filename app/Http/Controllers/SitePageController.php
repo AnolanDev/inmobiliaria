@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\Unit;
 use App\Support\Format;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -18,7 +19,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * The public home, project, unit and advisors pages, and the privacy policy. No
  * session needed: only published projects, read with their public columns,
  * and only a published policy; anything else is a 404. A project's
- * brochure is only ever downloaded, never shown in the browser.
+ * brochure is only ever downloaded, never shown in the browser. The
+ * previous website's project addresses redirect by legacy id.
  */
 class SitePageController extends Controller
 {
@@ -66,6 +68,26 @@ class SitePageController extends Controller
             'lowestPrice' => $forSale->lowest === null ? null : (int) $forSale->lowest,
             'lotSizes' => Format::lotSizes($forSale->smallest, $forSale->largest, (int) $forSale->not_lots === 0),
         ]);
+    }
+
+    /**
+     * The previous website's page of a project (/proyectos/{id}): a 301 to
+     * its page while it is published; a 302 to the catalog while it exists
+     * unpublished (an imported draft under review), so search engines do
+     * not keep a destination yet; a 404 when no project came from there.
+     * A draft is only checked for existence, never read.
+     */
+    public function legacyProject(string $legacyId): RedirectResponse
+    {
+        $slug = Project::forPublicSite()->where('projects.legacy_id', $legacyId)->value('slug');
+
+        if ($slug !== null) {
+            return redirect()->route('site.project', $slug, 301);
+        }
+
+        abort_unless(Project::query()->where('legacy_id', $legacyId)->exists(), 404);
+
+        return redirect()->route('projects.catalog', status: 302);
     }
 
     /**

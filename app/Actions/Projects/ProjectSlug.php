@@ -6,9 +6,10 @@ use App\Models\Project;
 use Illuminate\Support\Str;
 
 /**
- * Unique URL slug for a new project. Never only digits: the previous
- * website used /proyectos/{number}, and those URLs redirect by legacy id
- * (the projects_slug_has_letter CHECK enforces it in the database too).
+ * Unique URL slug for a new project. Never only digits, so it never
+ * clashes with the previous website's project addresses, which redirect
+ * by legacy id (E7; the projects_slug_has_letter CHECK enforces it in the
+ * database too).
  */
 class ProjectSlug
 {

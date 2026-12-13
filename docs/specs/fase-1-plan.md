@@ -22,7 +22,7 @@ Rama `fase-1`, un commit por entregable (Conventional Commits), PR en borrador h
 - **Interesados:** el aviso llega al asesor asignado; si no hay asesor, a un correo general configurable. Se conservan 2 años desde su último movimiento; un comando programado elimina los vencidos y el admin puede eliminar antes (solicitudes de supresión).
 - **Política de tratamiento de datos (Ley 1581 de 2012):** la consigue el dueño del producto (abogado). El sistema publica el texto que carga el admin, con versión. El formulario de contacto no se habilita mientras no exista una versión publicada.
 - **Video del proyecto:** enlace de YouTube/Vimeo **o** archivo `.mp4` subido (máximo 50 MB por defecto, configurable), con imagen de portada y carga solo al hacer clic.
-- **Migración:** desde la página anterior se migran proyectos y asesores, con sus fotos y videos. Los interesados no se migran. Las URLs antiguas `/proyectos/{id}` redirigen con 301 a las nuevas.
+- **Migración:** desde la página anterior se migran proyectos y asesores, con sus fotos y videos. Los interesados no se migran. La dirección vieja de cada proyecto redirige a la nueva por `legacy_id`: 301 si está publicado, 302 al catálogo si no, 404 si no existe (revisado el 2026-12-13 en E7; la dirección vieja es `/proyectos/{número}`, confirmada por el dueño del producto).
 - **Producción:** la página anterior se apaga al cambiar el dominio; su base y sus archivos se conservan unas semanas como respaldo, con un usuario de solo lectura.
 - **Fuera de la Fase 1:** plano interactivo (Fase 2).
 
@@ -49,7 +49,7 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E5b | Ajustes del sitio, política de datos, cronograma y SEO (en tres commits: E5b-1, E5b-2 y E5b-3) | E5a | `feat(site): add site settings with logo, favicon and general contact`, `feat(site): add versioned privacy policy`, `feat(site): add payment schedule, meta tags and sitemap` |
 | E5c + E6 | Confianza, conversión y rediseño del sitio según el diseño v2, con las solicitudes de visita (E6) en medio; en cuatro commits: E5c-1, E6, E5c-2 y E5c-3 | E5b | `feat(projects): add summary, services, legal details, travel times, brochure and masterplan`, `feat(leads): add visit requests with consent, spam protection and lead management`, `feat(site): redesign header, home and catalog after design v2`, `feat(site): redesign project and unit pages after design v2` |
 | E5d | Página pública de asesores, orden y destacados de asesores, y redes sociales de la empresa (agregado el 2026-12-13) | E5c + E6 | `feat(site): add advisors page with manual order, featured advisors and company social links` |
-| E7 | Migración desde la página anterior y redirecciones | E2b-1, E2b-2 | `feat(import): add read-only legacy import and legacy URL redirects` |
+| E7 | Migración desde la página anterior y redirecciones, en dos commits: E7-1 (redirecciones) y E7-2 (importación; espera la estructura de la base anterior) | E2b-1, E2b-2, E5d | `feat(site): redirect legacy project, blog and contact URLs`, `feat(import): add read-only legacy import` |
 | E8b | Despliegue completo en el subdominio de pruebas | todo lo anterior | `docs: record production deployment checks` |
 | E8c | Cambio de dominio y apagado de la página anterior | E8b | `docs: record domain cutover` |
 
@@ -649,32 +649,95 @@ Decisiones del 2026-12-13 (aprobadas por el dueño del producto):
   - ningún texto de opción fijo (tamaños, presupuestos, "Cualquier…") se corta en ningún ancho. Límite: la ubicación muestra nombres de la DIVIPOLA; uno muy largo (por ejemplo, "Todo Archipiélago de San Andrés, Providencia y Santa Catalina") no cabe en el campo cerrado en ningún ancho, aunque en la lista desplegada se lee entero.
 - **Pruebas:** `aria-label`, `aria-expanded` y área táctil del botón del menú; el logo con `shrink-0`; "Agendar visita" como primer elemento del menú y envuelto en el encabezado (y fuera de ambos sin política publicada); la barra fija del inicio y del catálogo solo por debajo de 640 px y el flotante solo desde ahí, con sus enlaces ("Agendar visita" al formulario del inicio y el WhatsApp general) y sin "Agendar visita" sin política publicada; nunca dos WhatsApp (todo otro WhatsApp de la página está dentro de un bloque que oculta la barra) y la portada (carrusel y buscador) entre esos bloques; los botones de la barra del celular con su relleno corto, y ningún botón del sitio con relleno por clase.
 
-### E7 — Migración desde la página anterior y redirecciones
+### E7 — Migración desde la página anterior y redirecciones (plan revisado y aprobado el 2026-12-13)
+
+Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, del orden manual y los destacados (E5c-2b y E5d) y de la foto vertical de los asesores. **Sin migraciones nuevas:** lo que la importación necesita existe desde E2 (`projects.legacy_id` único, `projects.legacy_video_path`, `project_media.legacy_path` y `advisors.legacy_id` único).
+
+**Dos commits:**
+
+| # | Entregable | Commit |
+|---|---|---|
+| E7-1 | Redirecciones de las direcciones de la página anterior | `feat(site): redirect legacy project, blog and contact URLs` |
+| E7-2 | Importación de solo lectura (espera la estructura de la base anterior, que confirma el dueño del producto) | `feat(import): add read-only legacy import` |
+
+#### Decisiones del dueño del producto (2026-12-13)
+
+1. **Amenidades importadas:** entran con estado "Lista" (`ready`). Los proyectos entran como borrador y el reporte recuerda, por proyecto, revisar sus amenidades antes de publicarlo.
+2. **Blog:** la página anterior tiene un solo artículo y no se importa. Toda dirección `/blog` (la lista, `/blog/` y cualquier `/blog/{lo-que-sea}`, también con varios niveles) redirige con 301 a `/proyectos`, con una regla general: ningún nombre de artículo en el repositorio. Solo `/blog` y lo que va debajo de `/blog/`: `/blogger` o `/bloque` no se tocan (404).
+3. **Demás direcciones de la página anterior:** `/contacto` → 301 a `/#contacto` (el pie, con los datos de contacto); la ficha de un proyecto, `/proyectos/{id numérico}` (por ejemplo `/proyectos/24`, sin más segmentos; patrón confirmado por el dueño el 2026-12-13) → la ficha nueva por `legacy_id`; `/agentes` ya está (E5d). Cualquier otra dirección vieja da un 404 normal: nada de "todo al inicio", que los buscadores tratan como un 404 disfrazado.
+4. **Formulario de contacto general** (sin proyecto) de la página anterior: no se replica en la Fase 1. Las consultas generales van por WhatsApp y el pie. Anotado en `docs/pendientes.md` como posible mejora de la Fase 2.
+5. **La página anterior y su base se eliminan después de E8c:** la importación real corre antes, en el subdominio de pruebas (E8b), y su reporte se revisa antes de E8c. Por eso:
+   - todo archivo se copia y se procesa hacia los discos propios; nada queda apuntando a la página anterior;
+   - las redirecciones solo usan `legacy_id`, guardado en la base propia, nunca la base anterior;
+   - el sitio y `app:doctor` funcionan sin las variables `LEGACY_*`; sin ellas, `legacy:import` termina con un mensaje claro;
+   - en E8c, la guía dice quitar `LEGACY_*` del `.env`, el usuario de solo lectura y la carpeta de videos de reemplazo.
+
+#### Dudas resueltas (recomendaciones aprobadas el 2026-12-13)
+
+1. **Asesores, siempre privados.** Que la página anterior los mostrara no prueba que hayan autorizado bajo la política nueva, y la base exige la autorización registrada para un perfil público (`public_authorized_at`, CHECK). Se importan todos con `is_public` en falso y sin autorización; el reporte lista los que eran visibles antes. El dueño del producto recoge la autorización firmada de cada uno (Ley 1581) y el administrador lo hace público desde el panel, que la registra con fecha. Nunca se escribe una autorización con la fecha de importación. Mientras tanto, "Asesores" no sale en el menú y las fichas usan el WhatsApp general.
+2. **Descripción en HTML:** si trae etiquetas, se convierte a texto (un renglón por párrafo o salto de línea, entidades decodificadas, emojis conservados; los enlaces quedan como texto) y el proyecto queda marcado en el reporte. `SafeMarkdown` sola pegaría los párrafos.
+3. **Dirección vieja de un proyecto:** publicado → 301 a su ficha; existe pero no está publicado → **302** (temporal) al catálogo, para que un buscador no guarde un destino mientras el editor revisa y publica; no existe → 404. Reemplaza el "404 si no está publicado" del plan original.
+4. **Juego de caracteres:** la conexión `legacy` toma su juego de caracteres de `LEGACY_DB_CHARSET` (las tablas viejas pueden estar en `latin1` con texto UTF-8 adentro). El `--dry-run` marca todo texto con señales de daño ("Ã", "Â"…).
+5. **Segunda ejecución sobre un proyecto ya importado:** solo completa el video pendiente (el de la carpeta de reemplazo: video sobre el máximo, ya comprimido). Nunca cambia nada más, para no revivir una foto o una amenidad que el editor quitó; las fotos que faltaron van al reporte y se suben a mano.
+6. **Enlace de YouTube o Vimeo y además `.mp4`:** se importa el enlace (no gasta disco); el `.mp4` va al reporte.
+7. **`--dry-run`:** comprueba que cada archivo exista, su tipo real, su peso y sus megapíxeles, sin procesar ni escribir nada. En la importación real, cada proyecto va en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente. El reporte sale por la consola (en el hosting, el log de la tarea cron de un solo uso de la guía de E8a).
+8. **Retirar el importador:** eliminada la página anterior, se retiran `legacy:import`, la conexión y el disco `legacy` (anotado en `docs/pendientes.md`). `legacy_id` se queda para siempre, por las redirecciones.
+
+#### E7-1 — Redirecciones
+
+- `Route::permanentRedirect` en `routes/web.php`, sin controlador:
+  - `blog/{path?}` (con `where('path', '.*')`) → `/proyectos`;
+  - `contacto` → `/#contacto`.
+- `proyectos/{legacyId}` (`where('legacyId', '[1-9][0-9]{0,17}')`: sin ceros a la izquierda y dentro de un BIGINT; nunca choca con una ficha, porque un slug siempre tiene una letra, CHECK `projects_slug_has_letter`) → `SitePageController::legacyProject` (duda 3): 301 a la ficha si el proyecto con ese `legacy_id` está publicado (leído con `Project::forPublicSite()`); 302 a `/proyectos` si existe sin publicar (de un borrador solo se comprueba que existe); 404 si no existe. Patrón confirmado por el dueño del producto el 2026-12-13: `/proyectos/{id numérico}`, sin más segmentos (`/proyectos/24/algo` da 404).
+- **Pruebas** (`LegacyRedirectsTest`): ficha vieja publicada → 301 a la ficha; en borrador → 302 al catálogo; sin proyecto → 404; `/proyectos/024`, `/proyectos/24/algo` y un número de más de 18 cifras → 404; la ficha por slug sigue igual. 301 a `/proyectos` desde `/blog`, `/blog/`, `/blog/un-articulo` y `/blog/2024/05/un-articulo`, también con parámetros en la URL; `/blogger` y `/bloque` siguen en 404; `/contacto` → 301 a `/#contacto`. Con datos inventados: ningún nombre de artículo real.
+
+#### E7-2 — Importación (espera la estructura de la base anterior)
 
 - **Comando** `legacy:import {--dry-run} {--only=projects|advisors}`.
-- **Conexión `legacy`** (`LEGACY_DB_*` en `.env`), de solo lectura por partida doble: usuario de base con solo `SELECT` (lo crea el usuario) y `SET SESSION TRANSACTION READ ONLY` al conectar.
+- **Conexión `legacy`** (`LEGACY_DB_*` en `.env`, con `LEGACY_DB_CHARSET`), de solo lectura por partida doble: usuario de base con solo `SELECT` (lo crea el usuario) y `SET SESSION TRANSACTION READ ONLY` al conectar.
 - **Archivos:** disco `legacy` de solo lectura (`LEGACY_STORAGE_PATH`, la carpeta pública de la página anterior en el mismo servidor). Carpeta opcional `LEGACY_VIDEO_OVERRIDES_PATH`: si existe un archivo con la misma ruta relativa, se usa en lugar del original (para videos comprimidos, sin tocar los archivos de la página anterior).
-- **Idempotente:** `legacy_id` en proyectos y asesores, `legacy_path` en fotos y `legacy_video_path` en videos. Una segunda ejecución no duplica nada y reporta lo que ya existía.
+- **Idempotente:** por `legacy_id` en proyectos y asesores. Una segunda ejecución no duplica nada, reporta lo que ya existía y solo completa el video pendiente (duda 5).
 - **Proyectos:**
   - No se importan los borrados lógicamente (`deleted_at` no nulo).
-  - Entran como **borrador**, al final del orden manual del sitio (`sort_order` = el mayor + 1, como `SaveProject`; E5c-2b).
+  - Entran como **borrador**, al final del orden manual del sitio (`sort_order` = el mayor + 1, como `SaveProject`; E5c-2b), en el orden en que los mostraba la página anterior, y **sin destacado** (los elige el administrador en "Orden en el sitio").
+  - Slug con `ProjectSlug` (nunca solo dígitos).
   - Tipo → zona comparando sin tildes ni mayúsculas y aceptando plurales ("Turísticos" → `tourist`, "Campestre(s)" → `rural`, "Urbano(s)" → `urban`); un valor desconocido queda en el reporte.
   - Ciudad y departamento en texto → municipio por nombre normalizado; los que no coinciden, al reporte.
-  - Descripción tal cual; la financiación no se adivina del texto: el reporte lista qué proyectos deben completarla antes de publicar.
-  - **Portada:** se acepta una ruta en texto simple o un arreglo JSON de rutas (se toma la primera). **Fotos:** arreglo JSON de rutas. Las rutas repetidas entre portada y fotos se importan una vez.
-  - **Videos `.mp4`:** se copian (decisión del dueño). El reporte lista cada uno con su peso y marca los que superan el máximo; esos **no** se importan hasta que el dueño del producto los comprima y los deje en la carpeta de reemplazo, y la siguiente ejecución los toma. Si un proyecto tenía varios videos, se importa el primero y los demás van al reporte. Portada del video: la del proyecto.
-  - Fotos con el mismo procesamiento de E2b-1. Un archivo que falta no detiene la importación: va al reporte.
-  - **Amenidades** (E2c, agregado el 2026-12-06): si la página anterior las tiene, se asignan al catálogo por nombre normalizado (sin tildes ni mayúsculas); las que no coinciden van al reporte. Qué estado reciben (lista, en obra o proyectada) queda pendiente de decisión al planear E7.
-- **Asesores:** perfiles públicos con foto, redes y visibilidad. No se crean cuentas ni se envían invitaciones; el admin invita después a quien registre separaciones y vincula el perfil. Desde E5d: entran al final del orden manual (`sort_order` = el mayor + 1, en el orden de la página anterior), sin marca de destacado; la foto se procesa vertical desde el original (`processPortrait()`); "interno o externo" no se importa.
-- **Redirecciones:** `/proyectos/{id}` con `id` numérico → 301 a `/proyectos/{slug}` del proyecto con ese `legacy_id`; si no existe o no está publicado, 404. Activas desde este entregable.
-- **Pruebas:** contra una base falsa `inmobiliaria_legacy_test` con esquema y datos **inventados** (`tests/Fixtures/legacy/*.sql`, cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`):
-  - `--dry-run` no escribe nada; una segunda ejecución no duplica;
+  - Descripción: tal cual, o convertida a texto si trae HTML (duda 2).
+  - Financiación, valor del m² de referencia y unidades no se importan (las unidades llegan por la carga CSV de E3). El reporte lista, por proyecto, lo que falta para publicarlo (`Project::missingForPublication()`: municipio, zona, financiación y portada).
+  - **Portada:** se acepta una ruta en texto simple o un arreglo JSON de rutas (se toma la primera). **Fotos:** arreglo JSON de rutas. Las rutas repetidas entre portada y fotos se importan una vez. Fotos con el mismo procesamiento de E2b-1; un archivo que falta no detiene la importación: va al reporte.
+  - **Video:** enlace de YouTube o Vimeo (`VideoLink`) o `.mp4` copiado (decisión del dueño); con ambos, el enlace (duda 6). El reporte lista cada `.mp4` con su peso y marca los que superan el máximo; esos **no** se importan hasta que el dueño del producto los comprima y los deje en la carpeta de reemplazo, y la siguiente ejecución los toma. Si un proyecto tenía varios videos, se importa el primero y los demás van al reporte. Portada del video: la del proyecto.
+  - **Ubicación en el mapa:** solo si la base anterior tiene latitud y longitud numéricas; una dirección de mapa va al reporte.
+  - **Amenidades** (E2c): se asignan al catálogo por nombre normalizado (sin tildes ni mayúsculas), con estado "Lista" (decisión 1); las que no coinciden van al reporte. No se crean amenidades nuevas (el ícono lo elige el administrador).
+  - **Datos de E5c-1:** resumen, solo si la base anterior tiene una descripción corta de una línea y de hasta 280 caracteres; brochure y plano general, solo si tiene una columna para cada uno, con las validaciones del panel (PDF por contenido; imagen con `PhotoProcessor`). Servicios, tiempos de llegada y datos jurídicos no se importan (no hay de dónde sacarlos sin adivinar; son opcionales y su bloque no sale vacío).
+- **Asesores:**
+  - Siempre **privados**, sin autorización registrada (duda 1); el reporte lista los que eran visibles en la página anterior.
+  - Foto procesada vertical desde el original (`processPortrait()`, 4:5, recortada desde arriba).
+  - Teléfono y WhatsApp normalizados con `ColombianPhone`; uno inválido se descarta y va al reporte (sin el número). Redes, si las hay. "Interno o externo" no se importa.
+  - Al final del orden manual (`sort_order` = el mayor + 1, en el orden de la página anterior), sin destacado.
+  - Asignación a proyectos (con su orden, si la base anterior lo tiene).
+  - No se crean cuentas ni se envían invitaciones; el administrador invita después a quien registre separaciones y vincula el perfil.
+- **No se importan:** el blog (decisión 2), los mensajes de contacto ni los usuarios de la página anterior.
+- **Reporte:** por proyecto y por asesor, con su nombre y su número anterior; nunca teléfonos ni correos (Ley 1581).
+- **Lo que confirma el dueño del producto**, mirando solo la estructura en phpMyAdmin, sin datos:
+  - las tablas de proyectos, asesores, su relación, amenidades y blog;
+  - nombre y tipo de cada columna de proyectos y de asesores;
+  - el cotejamiento de la base y de esas tablas;
+  - las direcciones públicas de la página anterior (sus rutas, no sus datos);
+  - si la página anterior está en la misma cuenta del hosting.
+
+  Si un nombre de tabla o de columna contiene el nombre comercial, no va al repositorio tal cual.
+- **Pruebas:** contra una base falsa `inmobiliaria_legacy_test` con la misma estructura y datos **inventados** (`tests/Fixtures/legacy/*.sql`, cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`):
+  - `--dry-run` no escribe nada; una segunda ejecución no duplica y solo completa el video pendiente;
   - portada en texto y en JSON; borrados lógicos excluidos; "Turísticos" con tilde y plural; municipio sin coincidencia;
-  - foto que falta; video sobre el máximo marcado y no importado; video tomado de la carpeta de reemplazo;
-  - la conexión `legacy` rechaza escrituras;
-  - redirección 301 por `legacy_id`, 404 si no existe; un slug numérico no se puede crear.
-- **Riesgos:** cuota de disco y transferencia con los `.mp4` copiados; la base anterior nunca se nombra en el repositorio.
-- **Usuario:** crea el usuario de solo lectura; ejecuta `--dry-run` en el subdominio de pruebas y revisa el reporte; comprime los videos marcados (HandBrake, "Fast 720p30") y los deja en la carpeta de reemplazo.
+  - foto que falta; video sobre el máximo marcado y no importado; video tomado de la carpeta de reemplazo; enlace preferido sobre `.mp4`;
+  - descripción en HTML convertida, con emojis; texto dañado marcado;
+  - amenidades en "Lista"; proyectos y asesores al final del orden y sin destacado; asesores privados, sin autorización y con la foto 4:5;
+  - el reporte sin teléfonos ni correos;
+  - la conexión `legacy` rechaza escrituras; sin `LEGACY_*`, el sitio funciona y el comando falla con un mensaje claro;
+  - un proyecto importado responde en su dirección vieja (la redirección es de E7-1); un slug numérico no se puede crear.
+- **Riesgos:** cuota de disco y transferencia con los `.mp4` copiados; texto dañado por el juego de caracteres; los asesores se hacen públicos a mano, uno por uno; eliminar la página anterior antes de revisar el reporte de E8b. La base anterior nunca se nombra en el repositorio.
+- **Usuario:** confirma la estructura; crea `inmobiliaria_legacy_test` en local y la carga como root; aplica el cambio de `users.sql`; en el hosting, crea el usuario de solo lectura, ejecuta `--dry-run` en el subdominio de pruebas y revisa el reporte; comprime los videos marcados (HandBrake, "Fast 720p30") y los deja en la carpeta de reemplazo; recoge la autorización firmada de cada asesor antes de hacerlo público.
 
 ### E8b — Despliegue completo en el subdominio de pruebas
 
@@ -689,7 +752,9 @@ Decisiones del 2026-12-13 (aprobadas por el dueño del producto):
 
 - La raíz del documento del dominio principal pasa a `<ruta>/public`; se quitan la protección con contraseña y `noindex`; `APP_ENV=production`.
 - **La página anterior se apaga:** no queda en línea en ningún subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo con el usuario de solo lectura; después el dueño del producto decide eliminarlos.
-- Se comprueban las redirecciones 301 de `/proyectos/{id}` y el `sitemap.xml`.
+- Antes: el reporte de la importación real de E8b está revisado (la página anterior se elimina después).
+- Se comprueban las redirecciones de la página anterior (la ficha de un proyecto, `/blog`, `/blog/`, `/blog/a/b`, `/contacto` y `/agentes`, por ejemplo con `curl -I`) y el `sitemap.xml`. En el hosting, la regla de barra final de `public/.htaccess` hace que `/blog/` pase por dos 301 (a `/blog` y luego a `/proyectos`): el destino es el correcto.
+- Se quitan del `.env` las variables `LEGACY_*` y en el hosting el usuario de solo lectura y la carpeta de videos de reemplazo.
 
 ## Verificar en el hosting (antes de E8a)
 

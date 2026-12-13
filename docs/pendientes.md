@@ -5,7 +5,15 @@
 - **Dependabot:** antes de producción, configurar `.github/dependabot.yml` para actualizaciones de versión. El kit traía uno solo para GitHub Actions; se retiró en E0 para configurarlo completo en su momento.
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
 
-## E5d (pedido del 2026-12-13; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado, falta el visto bueno del dueño tras la revisión en pantalla)
+- **Autorización de los asesores (Ley 1581), después de la importación (E7-2):** todos los asesores importados entran privados. Antes de hacer público a cada uno, el dueño del producto recoge su autorización firmada; luego el administrador lo hace público desde el panel, que registra la fecha.
+- **Formulario de contacto general (posible mejora de la Fase 2):** la página anterior tenía un formulario de contacto sin proyecto. No se replica en la Fase 1 (decisión del 2026-12-13, E7): las consultas generales van por WhatsApp y el pie, y las visitas por "Agende su visita".
+- **Retirar el importador (después de eliminar la página anterior, tras E8c):** quitar `legacy:import`, la conexión y el disco `legacy` y sus variables. `legacy_id` se queda, por las redirecciones.
+
+## E7 (planeado y aprobado el 2026-12-13: ver `docs/specs/fase-1-plan.md`)
+
+En dos commits. E7-1, redirecciones de la página anterior: la ficha vieja de un proyecto (`/proyectos/{número}`, por `legacy_id`), `/blog` y `/contacto`. E7-2, importación de solo lectura: espera la estructura de la base anterior (tablas, columnas y cotejamiento, vistos en phpMyAdmin sin datos).
+
+## E5d (pedido del 2026-12-13; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado y aprobado por el dueño tras la revisión en pantalla del 2026-12-13)
 
 Página pública de asesores (`/asesores`, "Nuestro equipo") con "Asesores" en el menú, orden y hasta 3 destacados desde "Orden de los asesores en el sitio" (solo administrador), foto vertical 4:5 recortada desde arriba, botones "Llamar" y "Correo" (también en las fichas), redirección 301 de `/agentes` y redes sociales de la empresa en el pie. Las fotos de asesor cuadradas que ya estén cargadas se ven recortadas hasta volver a subirlas.
 
