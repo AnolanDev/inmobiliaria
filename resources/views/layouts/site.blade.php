@@ -5,13 +5,15 @@
     advisors of their own (home and catalog) ask for the floating general
     WhatsApp button.
 
-    The menu starts with "Inicio" and marks the current page (home or
-    catalog) with aria-current="page" and an underline in the accent blue;
-    on the project and unit pages, "Proyectos" gets the same underline with
+    The menu (Inicio, Proyectos, Asesores, Cómo comprar, Contacto; across
+    from 1024 px, behind "Menú" below) marks the current page (home,
+    catalog or advisors) with aria-current="page" and an underline in the
+    accent blue; on the project and unit pages, "Proyectos" gets the same underline with
     aria-current="true" (the current section: the page is the project, not
-    the catalog). "Cómo comprar" and "Contacto" are anchors and are never
-    marked. The footer
-    ends with a discreet "Acceso para asesores" to the sign-in screen, which
+    the catalog). "Asesores" is there only while an advisor is public
+    (Advisor::anyPublic()). "Cómo comprar" and "Contacto" are anchors and
+    are never marked. The footer carries the company's social networks
+    that have an address, and ends with a discreet "Acceso para asesores" to the sign-in screen, which
     the menu does not carry.
 
     The header's "Agendar visita" exists only where its form does: with a
@@ -35,6 +37,7 @@
     'catalog' => false,
     'generalWhatsapp' => false,
     'visitForm' => false,
+    'indexable' => true,
 ])
 
 @php
@@ -55,7 +58,7 @@
         \App\Models\Project::query()->published()->exists() => route('home').'#agendar-visita',
         default => null,
     };
-    $menuLinkClasses = 'py-3 font-bold text-night no-underline hover:text-dream md:py-0 [&[aria-current]]:underline [&[aria-current]]:decoration-dream [&[aria-current]]:decoration-2 [&[aria-current]]:underline-offset-8';
+    $menuLinkClasses = 'py-3 font-bold text-night no-underline hover:text-dream lg:py-0 [&[aria-current]]:underline [&[aria-current]]:decoration-dream [&[aria-current]]:decoration-2 [&[aria-current]]:underline-offset-8';
     $projectsCurrent = match (true) {
         request()->routeIs('projects.catalog') => 'page',
         request()->routeIs('site.project', 'site.unit') => 'true',
@@ -71,7 +74,7 @@
 
         <title>{{ $pageTitle }}</title>
         <meta name="description" content="{{ $pageDescription }}" />
-        @if ($filtered)
+        @if ($filtered || ! $indexable)
             <meta name="robots" content="noindex, follow" />
         @endif
         <link rel="canonical" href="{{ $canonical }}" />
@@ -99,29 +102,43 @@
 
         <header x-data="{ menu: false }" class="relative border-b border-line bg-white">
             <x-site.container class="flex items-center gap-3 py-3 sm:gap-6">
-                <a href="{{ route('home') }}" class="mr-auto min-w-0 text-night no-underline" aria-label="{{ __('Home') }}: {{ $tradeName }}">
+                {{-- The logo never shrinks, is cut or is covered: below 640 px "Agendar visita" moves into the menu and "Menú" is an icon. --}}
+                <a href="{{ route('home') }}" class="mr-auto shrink-0 text-night no-underline" aria-label="{{ __('Home') }}: {{ $tradeName }}" data-test="header-logo">
                     <x-site.logo />
                 </a>
 
-                <nav id="site-menu" aria-label="{{ __('Main menu') }}" x-bind:class="menu ? 'flex' : 'hidden md:flex'" class="absolute inset-x-0 top-full z-40 hidden flex-col gap-1 border-b border-line bg-white px-4 pb-4 md:static md:flex md:flex-row md:items-center md:gap-8 md:border-0 md:p-0">
+                <nav id="site-menu" aria-label="{{ __('Main menu') }}" x-bind:class="menu ? 'flex' : 'hidden lg:flex'" class="absolute inset-x-0 top-full z-40 hidden flex-col gap-1 border-b border-line bg-white px-4 pb-4 lg:static lg:flex lg:flex-row lg:items-center lg:gap-6 lg:border-0 lg:p-0">
+                    @if ($visitHref !== null)
+                        <x-site.button variant="night" :href="$visitHref" class="mt-3 mb-2 sm:hidden" data-test="menu-visit">{{ __('Schedule a visit') }}</x-site.button>
+                    @endif
                     <a href="{{ route('home') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('home')) aria-current="page" @endif>{{ __('Home') }}</a>
                     <a href="{{ route('projects.catalog') }}" class="{{ $menuLinkClasses }}" @if ($projectsCurrent !== null) aria-current="{{ $projectsCurrent }}" @endif>{{ __('Projects') }}</a>
+                    @if (\App\Models\Advisor::anyPublic())
+                        <a href="{{ route('site.advisors') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('site.advisors')) aria-current="page" @endif data-test="menu-advisors">{{ __('Advisors') }}</a>
+                    @endif
                     <a href="{{ route('home') }}#como-comprar" class="{{ $menuLinkClasses }}">{{ __('How to buy') }}</a>
                     <a href="#contacto" class="{{ $menuLinkClasses }}">{{ __('Contact') }}</a>
                 </nav>
 
                 @if ($visitHref !== null)
-                    <x-site.button variant="night" :href="$visitHref" class="shrink-0 px-4 text-sm sm:px-6 sm:text-base" data-test="header-visit">{{ __('Schedule a visit') }}</x-site.button>
+                    {{-- In a wrapper: a display class on the button itself would fight its inline-flex. --}}
+                    <div class="hidden shrink-0 sm:block">
+                        <x-site.button variant="night" :href="$visitHref" data-test="header-visit">{{ __('Schedule a visit') }}</x-site.button>
+                    </div>
                 @endif
 
                 <button
                     type="button"
-                    class="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 border-night px-4 text-sm font-bold text-night md:hidden"
+                    class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border-2 border-night font-bold text-night focus-visible:ring-[3px] focus-visible:ring-dream focus-visible:ring-offset-2 focus-visible:outline-none sm:size-auto sm:min-h-12 sm:px-4 sm:text-sm lg:hidden"
                     x-on:click="menu = ! menu"
+                    aria-expanded="false"
                     x-bind:aria-expanded="menu"
                     aria-controls="site-menu"
+                    aria-label="{{ __('Menu') }}"
+                    data-test="menu-button"
                 >
-                    {{ __('Menu') }}
+                    <flux:icon.bars-3 class="size-6 sm:hidden" />
+                    <span class="hidden sm:inline">{{ __('Menu') }}</span>
                 </button>
             </x-site.container>
         </header>
@@ -147,6 +164,23 @@
                         <p class="font-display text-2xl font-black text-white" data-test="footer-name">{{ $tradeName }}</p>
                     @endif
                     <p class="max-w-sm text-white/80">{{ __('Lots and homes with direct financing and no interest.') }}</p>
+                    {{-- The company's networks with an address (site settings): inline icons, nothing asked of the networks until a click. --}}
+                    @if ($siteSettings->socialLinks() !== [])
+                        <ul class="mt-2 flex flex-wrap gap-2" aria-label="{{ __('Social networks') }}" data-test="footer-social">
+                            @foreach ($siteSettings->socialLinks() as $network => $link)
+                                <li>
+                                    <a
+                                        href="{{ $link['url'] }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="{{ __(':network (opens in a new tab)', ['network' => $link['label']]) }}"
+                                        class="flex size-12 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sprout"
+                                        data-test="footer-social-{{ $network }}"
+                                    ><x-dynamic-component :component="'site.social.'.$network" class="size-6" /></a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </div>
 
                 <div class="grid content-start justify-items-start gap-3">
@@ -171,6 +205,15 @@
         </footer>
 
         @if ($generalWhatsapp)
+            {{-- Below 640 px, the phone bar ("Agendar visita" does not fit in the header); from 640 px, the floating WhatsApp. --}}
+            <x-site.mobile-bar
+                :phones-only="true"
+                :visit-href="$visitHref"
+                :number="$siteSettings->whatsapp_number"
+                :message="__('Hello, I would like information about the projects.')"
+                :label="__('Write on WhatsApp')"
+                :hide-when="['portada', 'visite-el-terreno', 'contacto']"
+            />
             <x-site.general-whatsapp :floating="true" />
         @endif
 

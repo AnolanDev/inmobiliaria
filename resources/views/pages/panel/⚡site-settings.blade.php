@@ -23,8 +23,9 @@ use Livewire\WithFileUploads;
 
 /*
  * The public site's settings (administrators only): trade name, logo and
- * icon, logo for dark backgrounds, cover title and subtitle, general WhatsApp and email, and up to four
- * trust figures. Nothing of this goes into the repository; while a field is
+ * icon, logo for dark backgrounds, cover title and subtitle, general WhatsApp and email, the
+ * company's social networks (icons in the footer) and up to four trust
+ * figures. Nothing of this goes into the repository; while a field is
  * empty the site shows its neutral value. Logo and icon are uploaded on
  * their own, as soon as they are chosen (PNG or WebP, never SVG).
  */
@@ -43,6 +44,14 @@ new #[Title('Website')] class extends Component
     public string $whatsappNumber = '';
 
     public string $contactEmail = '';
+
+    public string $facebookUrl = '';
+
+    public string $instagramUrl = '';
+
+    public string $tiktokUrl = '';
+
+    public string $linkedinUrl = '';
 
     /** @var list<array{key: string, value: string, label: string}> */
     public array $figures = [];
@@ -78,6 +87,10 @@ new #[Title('Website')] class extends Component
                 'hero_subtitle' => $this->heroSubtitle,
                 'whatsapp_number' => $this->whatsappNumber,
                 'contact_email' => $this->contactEmail,
+                'facebook_url' => $this->facebookUrl,
+                'instagram_url' => $this->instagramUrl,
+                'tiktok_url' => $this->tiktokUrl,
+                'linkedin_url' => $this->linkedinUrl,
                 'figures' => array_map(fn (array $figure): array => ['value' => $figure['value'], 'label' => $figure['label']], $this->figures),
             ]);
         } catch (ValidationException $exception) {
@@ -239,6 +252,10 @@ new #[Title('Website')] class extends Component
         $this->heroSubtitle = (string) $settings->hero_subtitle;
         $this->whatsappNumber = $settings->whatsapp_number === null ? '' : ColombianPhone::format($settings->whatsapp_number);
         $this->contactEmail = (string) $settings->contact_email;
+        $this->facebookUrl = (string) $settings->facebook_url;
+        $this->instagramUrl = (string) $settings->instagram_url;
+        $this->tiktokUrl = (string) $settings->tiktok_url;
+        $this->linkedinUrl = (string) $settings->linkedin_url;
         $this->figures = SiteFigure::query()->orderBy('sort_order')->get()
             ->map(fn (SiteFigure $figure): array => ['key' => Str::random(8), 'value' => $figure->value, 'label' => $figure->label])
             ->values()
@@ -383,6 +400,23 @@ new #[Title('Website')] class extends Component
 
             <flux:input wire:model="whatsappNumber" :label="__('General WhatsApp')" :description="__('A mobile number. With it, the site shows the button “Write to us on WhatsApp”.')" inputmode="tel" />
             <flux:input wire:model="contactEmail" type="email" :label="__('General email')" :description="__('Where the site\'s notices arrive. It is never shown on the site.')" />
+
+            <flux:text data-test="advisors-order-note">
+                {{ __('The advisors page shows the public advisors in the order and with the featured ones chosen in') }}
+                <flux:link :href="route('advisors.arrange')" wire:navigate>{{ __('Order of the advisors on the site') }}</flux:link>.
+            </flux:text>
+        </section>
+
+        <section class="space-y-6" aria-labelledby="social-heading">
+            <div>
+                <flux:heading size="lg" id="social-heading">{{ __('Social networks') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('The company\'s pages, as icons in the footer of the site. Only the ones with an address are shown.') }}</flux:text>
+            </div>
+
+            <flux:input wire:model="facebookUrl" type="url" label="Facebook" placeholder="https://www.facebook.com/…" maxlength="255" data-test="facebook-url" />
+            <flux:input wire:model="instagramUrl" type="url" label="Instagram" placeholder="https://www.instagram.com/…" maxlength="255" data-test="instagram-url" />
+            <flux:input wire:model="tiktokUrl" type="url" label="TikTok" placeholder="https://www.tiktok.com/@…" maxlength="255" data-test="tiktok-url" />
+            <flux:input wire:model="linkedinUrl" type="url" label="LinkedIn" placeholder="https://www.linkedin.com/company/…" maxlength="255" data-test="linkedin-url" />
         </section>
 
         <section class="space-y-4" aria-labelledby="figures-heading">

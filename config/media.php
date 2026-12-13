@@ -31,11 +31,13 @@ return [
     ],
 
     /*
-     * Advisor portraits: one square WebP, same size and megapixel limits
-     * as the photos.
+     * Advisor portraits: one vertical WebP (4:5), cropped from the top so
+     * the head stays, with the same weight and megapixel limits as the
+     * photos.
      */
     'advisors' => [
-        'photo_size' => 480,
+        'photo_width' => 800,
+        'photo_height' => 1000,
     ],
 
     /*

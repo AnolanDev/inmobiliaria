@@ -11,7 +11,10 @@
     The search is a plain GET form to the catalog with its own URL keys:
     the place select fills "departamento" (and "municipio") through hidden
     fields; size and budget come from config/catalog.php. Empty fields are
-    left out of the URL.
+    left out of the URL. Stacked below 640 px, in two columns (Ubicación |
+    Tamaño, Presupuesto | Buscar) up to 1023 px, and one pill row from
+    1024 px, the first width where the longest option of each field fits
+    whole.
 --}}
 @use('App\Support\BudgetRange')
 @use('App\Support\LotSizeRange')
@@ -34,7 +37,8 @@
     </section>
 
     @if ($coverProjects->isNotEmpty())
-        <div data-test="home-cover">
+        {{-- #portada: the floating WhatsApp steps aside while any of it is in view. --}}
+        <div id="portada" data-test="home-cover">
             <x-site.container class="pt-8 sm:pt-12">
                 <x-site.home-cover :projects="$coverProjects" />
 
@@ -46,7 +50,7 @@
                     x-data="{ place: '' }"
                     x-on:submit="for (const field of $el.elements) { if (field.name && field.value === '') field.disabled = true }"
                     x-on:pageshow.window="for (const field of $el.elements) { if (field.tagName === 'SELECT') field.disabled = false }"
-                    class="relative z-10 mx-3 -mt-16 grid gap-1 rounded-[28px] bg-white p-3 shadow-xl sm:mx-8 sm:-mt-12 md:grid-cols-[repeat(3,minmax(0,1fr))_auto] md:items-center md:rounded-full md:p-2 md:pl-4"
+                    class="relative z-10 mx-2 -mt-16 grid gap-y-1 rounded-[28px] bg-white p-3 shadow-xl sm:mx-8 sm:-mt-12 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto] lg:items-center lg:rounded-full lg:p-2 lg:pl-4"
                     data-test="home-search"
                 >
                     <div class="grid gap-0.5 px-3 py-2">
@@ -67,7 +71,7 @@
                         <input type="hidden" name="municipio" disabled x-bind:disabled="! place.includes('-')" x-bind:value="place.split('-')[1] ?? ''">
                     </div>
 
-                    <div class="grid gap-0.5 border-line px-3 py-2 max-md:border-t md:border-l">
+                    <div class="grid gap-0.5 border-line px-3 py-2 max-sm:border-t sm:border-l">
                         <label for="search-size" class="font-label text-xs font-semibold tracking-[0.18em] text-muted uppercase">{{ __('Lot size') }}</label>
                         <select id="search-size" name="tamano" class="min-h-10 w-full rounded-lg border-0 bg-transparent p-0 font-bold text-night focus:ring-[3px] focus:ring-dream focus:ring-offset-2 focus:outline-none">
                             <option value="">{{ __('Any size') }}</option>
@@ -77,7 +81,7 @@
                         </select>
                     </div>
 
-                    <div class="grid gap-0.5 border-line px-3 py-2 max-md:border-t md:border-l">
+                    <div class="grid gap-0.5 border-t border-line px-3 py-2 lg:border-t-0 lg:border-l">
                         <label for="search-budget" class="font-label text-xs font-semibold tracking-[0.18em] text-muted uppercase">{{ __('Budget') }}</label>
                         <select id="search-budget" name="presupuesto" class="min-h-10 w-full rounded-lg border-0 bg-transparent p-0 font-bold text-night focus:ring-[3px] focus:ring-dream focus:ring-offset-2 focus:outline-none">
                             <option value="">{{ __('Any budget') }}</option>
@@ -87,7 +91,9 @@
                         </select>
                     </div>
 
-                    <x-site.button type="submit" class="mt-2 md:mt-0">{{ __('Search') }}</x-site.button>
+                    <div class="mt-2 grid border-line sm:mt-0 sm:items-center sm:border-t sm:border-l sm:px-3 sm:py-2 lg:border-0 lg:p-0">
+                        <x-site.button type="submit" class="w-full">{{ __('Search') }}</x-site.button>
+                    </div>
                 </form>
             </x-site.container>
         </div>

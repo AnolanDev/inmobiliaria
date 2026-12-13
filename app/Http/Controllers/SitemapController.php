@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Models\Advisor;
 use App\Models\PrivacyPolicy;
 use App\Models\Project;
 use App\Models\Unit;
@@ -59,6 +60,11 @@ class SitemapController extends Controller
             ['loc' => PublicUrl::of(route('home')), 'lastmod' => null],
             ['loc' => PublicUrl::of(route('projects.catalog')), 'lastmod' => null],
         ];
+
+        // Without public advisors, the advisors page is a notice that is not indexed.
+        if (Advisor::anyPublic()) {
+            $entries[] = ['loc' => PublicUrl::of(route('site.advisors')), 'lastmod' => null];
+        }
 
         if ($policy !== null) {
             $entries[] = ['loc' => PublicUrl::of(route('site.privacy-policy')), 'lastmod' => $policy->published_at];

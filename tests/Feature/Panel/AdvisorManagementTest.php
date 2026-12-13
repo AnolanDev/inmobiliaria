@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Advisors\SaveAdvisor;
 use App\Models\Advisor;
 use App\Models\Project;
 use App\Models\Reservation;
@@ -150,6 +151,31 @@ describe('saving', function () {
     });
 });
 
+describe('order on the site', function () {
+    it('puts a new profile at the end of the manual order', function () {
+        Advisor::factory()->create(['sort_order' => 41]);
+
+        advisorForm(User::factory()->editor()->create())->set('name', 'Nuevo Inventado')->call('save')->assertHasNoErrors();
+
+        expect(Advisor::query()->where('name', 'Nuevo Inventado')->sole()->sort_order)->toBe((int) Advisor::query()->max('sort_order'))
+            ->and(Advisor::query()->where('name', 'Nuevo Inventado')->sole()->sort_order)->toBeGreaterThan(41);
+    });
+
+    it('has no order field: the order changes only in "Orden en el sitio", and saving ignores one sent', function () {
+        $advisor = Advisor::factory()->create(['sort_order' => 7]);
+
+        advisorForm(User::factory()->editor()->create(), $advisor)
+            ->assertDontSeeHtml('wire:model="sort_order"')
+            ->set('name', 'Nombre Cambiado')
+            ->call('save')
+            ->assertHasNoErrors();
+        app(SaveAdvisor::class)->handle($advisor->fresh(), ['name' => 'Otro Nombre', 'email' => null, 'phone' => null, 'whatsapp' => null, 'user_id' => null, 'sort_order' => 1]);
+
+        expect($advisor->fresh()?->sort_order)->toBe(7)
+            ->and($advisor->fresh()?->name)->toBe('Otro Nombre');
+    });
+});
+
 describe('public profile', function () {
     it('cannot be public without the advisor authorization', function () {
         advisorForm(User::factory()->editor()->create())
@@ -223,7 +249,7 @@ describe('photo', function () {
         Storage::fake('public');
     });
 
-    it('saves a square WebP without metadata, under a random name', function () {
+    it('saves a vertical (4:5) WebP without metadata, under a random name', function () {
         $advisor = Advisor::factory()->create();
 
         $upload = jpegWithExif('GPS-INVENTADO-6.2518-75.5636');
@@ -240,7 +266,8 @@ describe('photo', function () {
 
         expect($path)->toStartWith('advisors/'.$advisor->id.'/')
             ->and($path)->not->toContain('retrato')
-            ->and(getimagesizefromstring($bytes))->toMatchArray([0 => 480, 1 => 480, 'mime' => 'image/webp'])
+            ->and(getimagesizefromstring($bytes))->toMatchArray(['mime' => 'image/webp'])
+            ->and((int) getimagesizefromstring($bytes)[0] * 5)->toBe((int) getimagesizefromstring($bytes)[1] * 4)
             ->and($bytes)->not->toContain('GPS-INVENTADO');
     });
 
@@ -252,7 +279,41 @@ describe('photo', function () {
             ->call('savePhoto');
 
         expect(getimagesizefromstring((string) Storage::disk('public')->get((string) $advisor->fresh()?->photo_path)))
-            ->toMatchArray([0 => 200, 1 => 200]);
+            ->toMatchArray([0 => 160, 1 => 200]);
+    });
+
+    it('reduces a large photo to 800 × 1000', function () {
+        $advisor = Advisor::factory()->create();
+
+        advisorForm(User::factory()->editor()->create(), $advisor)
+            ->set('photo', fakePhoto('grande.jpg', 2400, 2400))
+            ->call('savePhoto');
+
+        expect(getimagesizefromstring((string) Storage::disk('public')->get((string) $advisor->fresh()?->photo_path)))
+            ->toMatchArray([0 => 800, 1 => 1000]);
+    });
+
+    it('crops from the top, so a portrait keeps the head', function () {
+        // A tall photo: the top 300 px red, the rest blue. A centered crop would keep only blue.
+        $image = imagecreatetruecolor(800, 3000);
+        imagefill($image, 0, 0, (int) imagecolorallocate($image, 0, 0, 255));
+        imagefilledrectangle($image, 0, 0, 799, 299, (int) imagecolorallocate($image, 255, 0, 0));
+        ob_start();
+        imagepng($image);
+        $png = (string) ob_get_clean();
+        $advisor = Advisor::factory()->create();
+
+        advisorForm(User::factory()->editor()->create(), $advisor)
+            ->set('photo', UploadedFile::fake()->createWithContent('retrato-alto.png', $png))
+            ->call('savePhoto');
+
+        $saved = imagecreatefromstring((string) Storage::disk('public')->get((string) $advisor->fresh()?->photo_path));
+        expect($saved)->not->toBeFalse();
+        $top = imagecolorsforindex($saved, (int) imagecolorat($saved, 400, 50));
+        $bottom = imagecolorsforindex($saved, (int) imagecolorat($saved, 400, 950));
+
+        expect($top['red'])->toBeGreaterThan(200)->and($top['blue'])->toBeLessThan(60)
+            ->and($bottom['blue'])->toBeGreaterThan(200)->and($bottom['red'])->toBeLessThan(60);
     });
 
     it('rejects files that are not photos', function () {

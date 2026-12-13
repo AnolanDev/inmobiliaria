@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The advisor's portrait: a centered square in WebP, without EXIF/GPS
+ * The advisor's portrait: vertical (4:5) and cropped from the top, in WebP, without EXIF/GPS
  * metadata, under a random name. Replaces the previous one.
  */
 class SetAdvisorPhoto
@@ -35,7 +35,11 @@ class SetAdvisorPhoto
         ])->validate();
 
         try {
-            $square = $this->photoProcessor->processSquare((string) $file->getRealPath(), config()->integer('media.advisors.photo_size'));
+            $portrait = $this->photoProcessor->processPortrait(
+                (string) $file->getRealPath(),
+                config()->integer('media.advisors.photo_width'),
+                config()->integer('media.advisors.photo_height'),
+            );
         } catch (InvalidPhoto $exception) {
             throw ValidationException::withMessages(['photo' => $exception->getMessage()]);
         }
@@ -44,7 +48,7 @@ class SetAdvisorPhoto
         $path = 'advisors/'.$advisor->id.'/'.Str::random(40).'.webp';
         $previousPhoto = $advisor->photo_path;
 
-        $disk->put($path, $square['bytes']);
+        $disk->put($path, $portrait['bytes']);
         $advisor->forceFill(['photo_path' => $path])->save();
 
         if ($previousPhoto !== null) {

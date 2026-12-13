@@ -33,6 +33,15 @@ class AdvisorPolicy
         return $user->role === Role::Admin;
     }
 
+    /**
+     * The manual order of the advisors page and its featured advisors
+     * ("Orden en el sitio").
+     */
+    public function arrange(User $user): bool
+    {
+        return $user->role === Role::Admin;
+    }
+
     private function manages(User $user): bool
     {
         return in_array($user->role, [Role::Admin, Role::Editor], true);

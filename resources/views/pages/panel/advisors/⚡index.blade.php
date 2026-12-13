@@ -50,8 +50,7 @@ new #[Title('Advisors')] class extends Component {
         return Advisor::query()
             ->withCount('projects')
             ->when($this->search !== '', fn ($query) => $query->where('name', 'like', '%'.$this->search.'%'))
-            ->orderBy('sort_order')
-            ->orderBy('name')
+            ->inSiteOrder()
             ->paginate(20);
     }
 }; ?>
@@ -63,11 +62,18 @@ new #[Title('Advisors')] class extends Component {
             <flux:subheading>{{ __('The people who attend the projects. Their contact data appears on the public site only if the profile is public.') }}</flux:subheading>
         </div>
 
-        @can('create', \App\Models\Advisor::class)
-            <flux:button variant="primary" icon="plus" :href="route('advisors.create')" wire:navigate data-test="new-advisor-button">
-                {{ __('New advisor') }}
-            </flux:button>
-        @endcan
+        <div class="flex flex-wrap gap-2">
+            @can('arrange', \App\Models\Advisor::class)
+                <flux:button icon="arrows-up-down" :href="route('advisors.arrange')" wire:navigate data-test="arrange-advisors-button">
+                    {{ __('Order on the site') }}
+                </flux:button>
+            @endcan
+            @can('create', \App\Models\Advisor::class)
+                <flux:button variant="primary" icon="plus" :href="route('advisors.create')" wire:navigate data-test="new-advisor-button">
+                    {{ __('New advisor') }}
+                </flux:button>
+            @endcan
+        </div>
     </div>
 
     @error('advisor')
@@ -91,7 +97,7 @@ new #[Title('Advisors')] class extends Component {
                     <flux:table.cell variant="strong">
                         <div class="flex items-center gap-3">
                             @if ($advisor->photoUrl())
-                                <img src="{{ $advisor->photoUrl() }}" alt="" class="size-8 rounded-full object-cover" />
+                                <img src="{{ $advisor->photoUrl() }}" alt="" class="size-8 rounded-full object-cover object-top" />
                             @else
                                 <flux:avatar size="sm" :name="$advisor->name" />
                             @endif

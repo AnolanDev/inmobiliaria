@@ -1,27 +1,46 @@
 {{--
-    On phones and tablets, a bar fixed at the bottom of the project and unit
-    pages: "Agendar visita" (to the page's form, only with a published
-    privacy policy, like the form) and WhatsApp (the first advisor of the
-    project with WhatsApp, or else the site's general number). Nothing
-    without either.
+    A bar fixed at the bottom of the screen: "Agendar visita" (to a visit
+    form, only with a published privacy policy, like the form) and WhatsApp.
+    Nothing without either.
+
+    - Project and unit pages (the defaults), on phones and tablets (below
+      1024 px): the form of the page, and the first advisor of the project
+      with WhatsApp, or else the site's general number.
+    - Home page and catalog, on phones only (below 640 px, where "Agendar
+      visita" does not fit in the header; from 640 px the floating
+      WhatsApp takes over): the form of "Camine el terreno" on the home
+      page (from the catalog, the one of the home page) and the general
+      number.
 
     Never two WhatsApp buttons at once: it steps aside while any block with
-    one is in view (the project's header actions, the advisors, "¿Este es
-    su lote?" and the footer; ids missing from the page are skipped). It
-    waits for Alpine (x-cloak) so it never paints over the header's
-    WhatsApp before knowing it should step aside.
+    one is in view (by default the project's header actions, the advisors,
+    "¿Este es su lote?" and the footer; ids missing from the page are
+    skipped). It waits for Alpine (x-cloak) so it never paints over those
+    blocks before knowing it should step aside.
 --}}
-@props(['number', 'message', 'label'])
+@props([
+    'number',
+    'message',
+    'label',
+    'visitHref' => '#agendar-visita',
+    'hideWhen' => ['ficha-acciones', 'asesores', 'este-es-su-lote', 'contacto'],
+    'phonesOnly' => false,
+])
 
 @use('App\Support\WhatsAppLink')
 
-@php($withVisit = \App\Models\PrivacyPolicy::current() !== null)
+@php
+    $withVisit = $visitHref !== null && \App\Models\PrivacyPolicy::current() !== null;
+    // Written whole, so Tailwind finds both.
+    $hiddenFrom = $phonesOnly ? 'sm:hidden' : 'lg:hidden';
+    $watched = collect($hideWhen)->map(fn (string $id): string => "'".$id."'")->implode(', ');
+@endphp
 
 @if ($number !== null || $withVisit)
-    <div class="h-20 lg:hidden" aria-hidden="true"></div>
+    <div class="h-20 {{ $hiddenFrom }}" aria-hidden="true"></div>
     <div
-        class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 lg:hidden"
-        x-data="hideWhenVisible('ficha-acciones', 'asesores', 'este-es-su-lote', 'contacto')"
+        class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 {{ $hiddenFrom }}"
+        x-data="hideWhenVisible({{ $watched }})"
         x-cloak
         x-show="! hidden"
         x-transition:enter="transition-opacity duration-200 motion-reduce:transition-none"
@@ -34,12 +53,13 @@
     >
         <div class="mx-auto flex max-w-xl gap-3">
             @if ($withVisit)
-                <x-site.button variant="night" href="#agendar-visita" class="flex-1 px-4" data-test="mobile-bar-visit">{{ __('Schedule a visit') }}</x-site.button>
+                <x-site.button variant="night" :href="$visitHref" class="flex-1" padding="px-4" data-test="mobile-bar-visit">{{ __('Schedule a visit') }}</x-site.button>
             @endif
             @if ($number !== null)
                 <x-site.button
                     variant="whatsapp"
-                    class="flex-1 px-4"
+                    class="flex-1"
+                    padding="px-4"
                     :href="WhatsAppLink::to($number, $message)"
                     target="_blank"
                     rel="noopener noreferrer"

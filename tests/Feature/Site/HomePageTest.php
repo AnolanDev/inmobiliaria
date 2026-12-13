@@ -219,7 +219,7 @@ describe('projects', function () {
 });
 
 describe('Agendar visita', function () {
-    it('does not exist without a published policy: neither the header button nor the forms', function () {
+    it('does not exist without a published policy: neither the header button, nor the one in the menu, nor the forms', function () {
         $project = catalogProject();
         $unit = catalogUnit($project, 100);
         PrivacyPolicy::factory()->create();
@@ -227,6 +227,7 @@ describe('Agendar visita', function () {
         foreach ([route('home'), route('projects.catalog'), route('site.project', $project->slug), route('site.unit', [$project->slug, $unit->id])] as $url) {
             $this->get($url)->assertOk()
                 ->assertDontSee('data-test="header-visit"', false)
+                ->assertDontSee('data-test="menu-visit"', false)
                 ->assertDontSee('data-test="visit-request"', false);
         }
     });

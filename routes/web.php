@@ -27,6 +27,9 @@ Route::get('proyectos/{slug}/unidades/{unit}', [SitePageController::class, 'unit
 Route::get('proyectos/{slug}/brochure', [SitePageController::class, 'brochure'])
     ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
     ->name('site.brochure');
+Route::get('asesores', [SitePageController::class, 'advisors'])->name('site.advisors');
+// The previous website's advisors page: its addresses live on in search engines and shared links.
+Route::permanentRedirect('agentes', '/asesores');
 Route::get('politica-de-datos', [SitePageController::class, 'privacyPolicy'])->name('site.privacy-policy');
 
 // For search engines: no session, no user and no cookies, so they can be cached (Referrer-Policy stays).
@@ -125,6 +128,9 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
     Route::livewire('asesores/crear', 'pages::panel.advisors.form')
         ->can('create', Advisor::class)
         ->name('advisors.create');
+    Route::livewire('asesores/orden', 'pages::panel.advisors.arrange')
+        ->can('arrange', Advisor::class)
+        ->name('advisors.arrange');
     Route::livewire('asesores/{advisor}/editar', 'pages::panel.advisors.form')
         ->whereNumber('advisor')
         ->can('update', 'advisor')

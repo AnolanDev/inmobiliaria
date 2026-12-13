@@ -5,7 +5,11 @@
 - **Dependabot:** antes de producción, configurar `.github/dependabot.yml` para actualizaciones de versión. El kit traía uno solo para GitHub Actions; se retiró en E0 para configurarlo completo en su momento.
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
 
-## E5c + E6 (pedido del 2026-12-08; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado con E5c-3, falta el visto bueno del dueño tras la revisión en pantalla)
+## E5d (pedido del 2026-12-13; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado, falta el visto bueno del dueño tras la revisión en pantalla)
+
+Página pública de asesores (`/asesores`, "Nuestro equipo") con "Asesores" en el menú, orden y hasta 3 destacados desde "Orden de los asesores en el sitio" (solo administrador), foto vertical 4:5 recortada desde arriba, botones "Llamar" y "Correo" (también en las fichas), redirección 301 de `/agentes` y redes sociales de la empresa en el pie. Las fotos de asesor cuadradas que ya estén cargadas se ven recortadas hasta volver a subirlas.
+
+## E5c + E6 (pedido del 2026-12-08; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado con E5c-3 y aprobado por el dueño tras la revisión en pantalla del 2026-12-13)
 
 Confianza, conversión y rediseño del sitio público según el diseño v2 aprobado el 2026-12-08. Va después de E5b porque depende de lo que E5b trae: el correo general, la política de datos publicada y los ajustes del sitio. Antes de escribir código: plan detallado, sin código, con la división en commits (sugerencia: datos y panel; solicitudes de visita; rediseño visual), y esperar la aprobación del dueño del producto.
 

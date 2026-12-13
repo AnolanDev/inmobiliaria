@@ -3,7 +3,11 @@
     nothing while there is none. Floating, it sits at the bottom corner of
     the pages without advisors of their own (home and catalog) and steps
     aside while the footer or the home page's "Walk the land" block
-    (#visite-el-terreno), which have the same button, are in view.
+    (#visite-el-terreno), which have the same button, are in view, and
+    while the home page's cover (#portada: carousel and search) is, so it
+    never covers the carousel's pause button and dots (WCAG 2.2.2) or the
+    search. Only from 640 px: below, the phone bar (x-site.mobile-bar)
+    carries "Agendar visita" and the same WhatsApp.
 --}}
 @props(['floating' => false])
 
@@ -11,10 +15,11 @@
 
 @if ($link !== null)
     @if ($floating)
-        <div class="h-20" aria-hidden="true"></div>
+        <div class="hidden h-20 sm:block" aria-hidden="true"></div>
         <div
-            class="fixed right-4 bottom-4 z-30"
-            x-data="hideWhenVisible('contacto', 'visite-el-terreno')"
+            class="fixed right-4 bottom-4 z-30 hidden sm:block"
+            x-data="hideWhenVisible('contacto', 'visite-el-terreno', 'portada')"
+            x-cloak
             x-show="! hidden"
             x-transition:enter="transition-opacity duration-200 motion-reduce:transition-none"
             x-transition:enter-start="opacity-0"

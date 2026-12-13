@@ -19,6 +19,6 @@
         <span class="flex size-10 items-center justify-center rounded-xl bg-dream text-white">
             <x-app-logo-icon class="size-6" />
         </span>
-        <span class="font-display text-lg font-black">{{ $siteSettings->tradeName() }}</span>
+        <span class="max-w-40 font-display text-lg leading-tight font-black">{{ $siteSettings->tradeName() }}</span>
     </span>
 @endif

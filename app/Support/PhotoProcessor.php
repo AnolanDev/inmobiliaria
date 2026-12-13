@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Intervention\Image\Alignment;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\Encoders\PngEncoder;
 use Intervention\Image\Encoders\WebpEncoder;
@@ -45,19 +46,24 @@ final class PhotoProcessor
     }
 
     /**
-     * A centered square of $size pixels (smaller if the photo is smaller;
-     * never enlarged), for portraits.
+     * An advisor's portrait: $width × $height (4:5), or smaller in the same
+     * proportion when the photo is smaller (never enlarged). The crop is
+     * anchored at the top, not at the center, so a portrait keeps the head.
      *
      * @return array{bytes: string, width: int, height: int}
      *
      * @throws InvalidPhoto
      */
-    public function processSquare(string $path, int $size): array
+    public function processPortrait(string $path, int $width, int $height): array
     {
-        return $this->transform($path, function (ImageInterface $image) use ($size): array {
-            $side = min($size, $image->width(), $image->height());
+        return $this->transform($path, function (ImageInterface $image) use ($width, $height): array {
+            $scale = min(1, $image->width() / $width, $image->height() / $height);
 
-            return $this->encode($image->cover($side, $side));
+            return $this->encode($image->cover(
+                max(1, (int) floor($width * $scale)),
+                max(1, (int) floor($height * $scale)),
+                Alignment::TOP,
+            ));
         });
     }
 

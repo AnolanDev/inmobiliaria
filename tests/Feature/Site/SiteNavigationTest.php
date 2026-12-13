@@ -1,12 +1,16 @@
 <?php
 
+use App\Models\Advisor;
+use App\Models\PrivacyPolicy;
+use App\Models\SiteSetting;
 use App\Models\Unit;
+use Illuminate\Support\Facades\File;
 
 /*
- * The site menu (Inicio, Proyectos, Cómo comprar, Contacto) marks the
- * current page, only for Inicio and Proyectos; the footer ends with a
- * discreet "Acceso para asesores" to the sign-in screen, which the menu
- * does not carry.
+ * The site menu (Inicio, Proyectos, Asesores while an advisor is public,
+ * Cómo comprar, Contacto) marks the current page, never the anchors; the
+ * footer ends with a discreet "Acceso para asesores" to the sign-in screen,
+ * which the menu does not carry.
  */
 
 /**
@@ -48,11 +52,18 @@ function menuLinks(string $menu): array
     return ['links' => $links, 'current' => $current];
 }
 
-it('starts the menu with "Inicio", before "Proyectos"', function () {
+it('starts the menu with "Inicio", before "Proyectos", and offers "Asesores" only while an advisor is public', function () {
+    Advisor::query()->update(['is_public' => false]);
     $links = menuLinks(siteChrome(route('projects.catalog'))['menu'])['links'];
 
     expect(array_keys($links))->toBe(['Inicio', 'Proyectos', 'Cómo comprar', 'Contacto'])
         ->and($links['Inicio'])->toBe(route('home'));
+
+    Advisor::factory()->public()->create();
+    $links = menuLinks(siteChrome(route('projects.catalog'))['menu'])['links'];
+
+    expect(array_keys($links))->toBe(['Inicio', 'Proyectos', 'Asesores', 'Cómo comprar', 'Contacto'])
+        ->and($links['Asesores'])->toBe(route('site.advisors'));
 });
 
 it('marks only the current page, and never the anchors', function (string $page, array $current) {
@@ -173,4 +184,59 @@ it('keeps a project name from closing the structured data script', function () {
 
     expect($html)->not->toContain('</script><script>alert(1)')
         ->and(breadcrumbList($html)['itemListElement'][2]['name'])->toBe('</script><script>alert(1)</script>');
+});
+
+it('gives the phone bar\'s buttons their shorter side padding, through the button\'s padding parameter', function () {
+    PrivacyPolicy::factory()->published()->create();
+    SiteSetting::query()->whereKey(SiteSetting::ID)->update(['whatsapp_number' => '+573005551234']);
+    $project = catalogProject();
+    $html = (string) $this->get(route('site.project', $project->slug))->assertOk()->getContent();
+
+    foreach (['mobile-bar-visit', 'whatsapp-bar'] as $button) {
+        preg_match('/<a[^>]*class="([^"]*)"[^>]*data-test="'.$button.'"/', $html, $match);
+        $classes = explode(' ', $match[1] ?? '');
+
+        expect($classes)->toContain('px-4')->not->toContain('px-6');
+    }
+});
+
+it('never pads a site button with a class: px-* only goes through its padding parameter', function () {
+    $offenders = [];
+
+    foreach (File::allFiles(resource_path('views')) as $file) {
+        preg_match_all('/<x-site\.button\b(.*?)>/s', $file->getContents(), $tags);
+
+        foreach ($tags[1] as $attributes) {
+            if (preg_match('/(?<![:\w-])class="[^"]*(?<![\w-])(?:[a-z]+:)*p[xlrse]?-/', $attributes)) {
+                $offenders[] = $file->getRelativePathname();
+            }
+        }
+    }
+
+    expect($offenders)->toBe([]);
+});
+
+it('names the menu button "Menú", an icon alone below 640 px, with its state and a 44 px touch area', function () {
+    $html = (string) $this->get(route('home'))->assertOk()->getContent();
+    preg_match('/<button[^>]*data-test="menu-button"[^>]*>(.*?)<\/button>/s', $html, $button);
+
+    expect($button[0] ?? '')
+        ->toContain('aria-label="Menú"')
+        ->toContain('aria-expanded="false"')
+        ->toContain('x-bind:aria-expanded="menu"')
+        ->toContain('aria-controls="site-menu"')
+        ->toContain('size-11')
+        ->and($button[1] ?? '')->toContain('<svg')->toContain('<span class="hidden sm:inline">Menú</span>');
+});
+
+it('keeps the logo whole and, below 640 px, moves "Agendar visita" to the top of the menu as a button', function () {
+    PrivacyPolicy::factory()->published()->create();
+    catalogProject();
+    $html = (string) $this->get(route('home'))->assertOk()->getContent();
+    $menu = siteChrome(route('home'))['menu'];
+
+    expect($html)->toMatch('/<a href="[^"]*" class="[^"]*\bshrink-0\b[^"]*"[^>]*data-test="header-logo"/')
+        ->toMatch('/<div class="hidden shrink-0 sm:block">\s*<a href="#agendar-visita"[^>]*data-test="header-visit"/')
+        ->and(trim((string) str($menu)->after('>')))->toStartWith('<a href="#agendar-visita"')
+        ->and($menu)->toMatch('/<a href="#agendar-visita" class="[^"]*\bsm:hidden\b[^"]*" data-test="menu-visit">\s*Agendar visita\s*<\/a>/');
 });

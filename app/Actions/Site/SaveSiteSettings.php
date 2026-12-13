@@ -2,10 +2,12 @@
 
 namespace App\Actions\Site;
 
+use App\Enums\SocialNetwork;
 use App\Models\SiteFigure;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Support\ColombianPhone;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -13,13 +15,15 @@ use Illuminate\Validation\ValidationException;
 /**
  * Saves the site's texts and general contact: trade name, cover title (with
  * the part shown in the accent color) and subtitle, general WhatsApp,
- * general email (internal) and up to four trust figures, which replace the
- * previous ones in the given order. Empty means "use the neutral value".
+ * general email (internal), the company's social networks (each one an
+ * https address of that network) and up to four trust figures, which
+ * replace the previous ones in the given order. Empty means "use the
+ * neutral value" (for a network: no icon).
  */
 class SaveSiteSettings
 {
     /**
-     * @param  array{trade_name?: mixed, hero_title?: mixed, hero_highlight?: mixed, hero_subtitle?: mixed, whatsapp_number?: mixed, contact_email?: mixed, figures?: mixed}  $input
+     * @param  array{trade_name?: mixed, hero_title?: mixed, hero_highlight?: mixed, hero_subtitle?: mixed, whatsapp_number?: mixed, contact_email?: mixed, facebook_url?: mixed, instagram_url?: mixed, tiktok_url?: mixed, linkedin_url?: mixed, figures?: mixed}  $input
      *
      * @throws ValidationException
      */
@@ -28,7 +32,13 @@ class SaveSiteSettings
         $input = array_map(fn (mixed $value): mixed => is_string($value) && trim($value) === '' ? null : (is_string($value) ? trim($value) : $value), $input);
         $input['figures'] = self::filledFigures($input['figures'] ?? []);
 
-        $validator = Validator::make($input, [
+        $rules = [];
+
+        foreach (SiteSetting::SOCIAL_COLUMNS as $network => $column) {
+            $rules[$column] = ['nullable', 'string', 'max:255', self::socialLinkRule(SocialNetwork::from($network))];
+        }
+
+        $validator = Validator::make($input, $rules + [
             'trade_name' => ['nullable', 'string', 'max:120'],
             'hero_title' => ['nullable', 'string', 'max:120'],
             'hero_highlight' => ['nullable', 'string', 'max:60'],
@@ -50,7 +60,7 @@ class SaveSiteSettings
             }
         });
 
-        /** @var array{trade_name: string|null, hero_title: string|null, hero_highlight: string|null, hero_subtitle: string|null, whatsapp_number: string|null, contact_email: string|null, figures: list<array{value: string, label: string}>} $validated */
+        /** @var array{trade_name: string|null, hero_title: string|null, hero_highlight: string|null, hero_subtitle: string|null, whatsapp_number: string|null, contact_email: string|null, facebook_url?: string|null, instagram_url?: string|null, tiktok_url?: string|null, linkedin_url?: string|null, figures: list<array{value: string, label: string}>} $validated */
         $validated = $validator->validate();
 
         DB::transaction(function () use ($by, $validated): void {
@@ -63,6 +73,10 @@ class SaveSiteSettings
                 'hero_subtitle' => $validated['hero_subtitle'] ?? null,
                 'whatsapp_number' => ($validated['whatsapp_number'] ?? null) === null ? null : ColombianPhone::normalize((string) $validated['whatsapp_number'], mobileOnly: true),
                 'contact_email' => $validated['contact_email'] ?? null,
+                'facebook_url' => $validated['facebook_url'] ?? null,
+                'instagram_url' => $validated['instagram_url'] ?? null,
+                'tiktok_url' => $validated['tiktok_url'] ?? null,
+                'linkedin_url' => $validated['linkedin_url'] ?? null,
                 'updated_by' => $by->id,
             ])->save();
 
@@ -75,6 +89,15 @@ class SaveSiteSettings
         });
 
         SiteSetting::forgetCurrent();
+    }
+
+    private static function socialLinkRule(SocialNetwork $network): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($network): void {
+            if (! is_string($value) || ! $network->accepts($value)) {
+                $fail(__('Paste the link of a :network page, starting with https://.', ['network' => $network->label()]));
+            }
+        };
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SocialNetwork;
 use App\Support\WhatsAppLink;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,10 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $hero_subtitle
  * @property string|null $whatsapp_number +57 and a ten-digit mobile
  * @property string|null $contact_email internal: where notices go, never shown on the site
+ * @property string|null $facebook_url the company's networks, as icons in the footer (https, CHECK)
+ * @property string|null $instagram_url
+ * @property string|null $tiktok_url
+ * @property string|null $linkedin_url
  * @property int|null $updated_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -38,6 +43,18 @@ use Illuminate\Support\Facades\Storage;
 class SiteSetting extends Model
 {
     public const ID = 1;
+
+    /**
+     * The company's social networks and their columns, in the order of the
+     * footer. YouTube and X are networks too (SocialNetwork), each one
+     * column away.
+     */
+    public const SOCIAL_COLUMNS = [
+        'facebook' => 'facebook_url',
+        'instagram' => 'instagram_url',
+        'tiktok' => 'tiktok_url',
+        'linkedin' => 'linkedin_url',
+    ];
 
     /** Where the request keeps the settings once read. */
     private const REQUEST_KEY = 'site_settings';
@@ -176,6 +193,28 @@ class SiteSetting extends Model
         return filled($this->hero_subtitle)
             ? (string) $this->hero_subtitle
             : __('Lots and homes with direct financing and no interest. Find yours by zone, place, price or amenity.');
+    }
+
+    /**
+     * The company's networks that have an address, in the order of
+     * SocialNetwork.
+     *
+     * @return array<string, array{label: string, url: string}> network value => label and URL
+     */
+    public function socialLinks(): array
+    {
+        $links = [];
+
+        foreach (SocialNetwork::cases() as $network) {
+            $column = self::SOCIAL_COLUMNS[$network->value] ?? null;
+            $url = $column === null ? null : $this->getAttribute($column);
+
+            if (is_string($url) && $url !== '') {
+                $links[$network->value] = ['label' => $network->label(), 'url' => $url];
+            }
+        }
+
+        return $links;
     }
 
     /**

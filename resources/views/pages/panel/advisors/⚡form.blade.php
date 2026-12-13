@@ -41,7 +41,6 @@ new class extends Component {
     /** @var array<string, string> network value => URL */
     public array $social_links = [];
 
-    public string $sort_order = '0';
 
     public string $user_id = '';
 
@@ -69,7 +68,6 @@ new class extends Component {
         $this->email = (string) $advisor->email;
         $this->phone = $advisor->phone === null ? '' : ColombianPhone::format($advisor->phone);
         $this->whatsapp = $advisor->whatsapp === null ? '' : ColombianPhone::format($advisor->whatsapp);
-        $this->sort_order = (string) $advisor->sort_order;
         $this->user_id = (string) $advisor->user_id;
         $this->is_public = $advisor->is_public;
         $this->public_authorization = $advisor->is_public;
@@ -104,7 +102,6 @@ new class extends Component {
             'phone' => $this->phone,
             'whatsapp' => $this->whatsapp,
             'social_links' => $this->social_links,
-            'sort_order' => $this->sort_order,
             'user_id' => $this->user_id,
             'is_public' => $this->is_public,
             'public_authorization' => $this->public_authorization,
@@ -198,7 +195,8 @@ new class extends Component {
 
         <div class="flex flex-wrap items-center gap-4" data-test="advisor-photo">
             @if ($advisor->photoUrl())
-                <img src="{{ $advisor->photoUrl() }}" alt="{{ $advisor->name }}" class="size-24 rounded-full object-cover" />
+                {{-- The portrait as the site shows it: vertical (4:5), cropped from the top. --}}
+                <img src="{{ $advisor->photoUrl() }}" alt="{{ $advisor->name }}" class="aspect-[4/5] w-24 rounded-lg object-cover object-top" data-test="advisor-photo-preview" />
             @else
                 <flux:avatar size="xl" :name="$advisor->name" />
             @endif
@@ -226,7 +224,7 @@ new class extends Component {
                     @endif
                     <flux:text size="sm" x-show="busy" x-cloak x-text="percent + ' %'"></flux:text>
                 </div>
-                <flux:text size="sm">{{ __('JPG, PNG or WebP, up to :max. It is cropped square, without location data.', ['max' => UploadLimit::label($maxKilobytes)]) }}</flux:text>
+                <flux:text size="sm">{{ __('JPG, PNG or WebP, up to :max. It is cropped vertical (4:5) from the top, without location data.', ['max' => UploadLimit::label($maxKilobytes)]) }}</flux:text>
                 <template x-for="failure in failures" :key="failure.name">
                     <flux:text size="sm" class="text-red-600 dark:text-red-400" x-text="failure.message"></flux:text>
                 </template>
@@ -248,8 +246,6 @@ new class extends Component {
             <flux:input wire:model="email" type="email" :label="__('Email')" />
 
             <div class="grid gap-6 sm:grid-cols-2">
-                <flux:input wire:model="sort_order" type="number" min="0" max="9999" :label="__('Order on the site')" :description:trailing="__('Lower numbers appear first.')" />
-
                 <flux:select wire:model="user_id" :label="__('Panel account')" :description:trailing="__('Optional: the account this advisor uses to log in.')">
                     <flux:select.option value="">{{ __('None') }}</flux:select.option>
                     @foreach ($this->users as $user)

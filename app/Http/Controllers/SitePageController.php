@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The public home, project and unit pages, and the privacy policy. No
+ * The public home, project, unit and advisors pages, and the privacy policy. No
  * session needed: only published projects, read with their public columns,
  * and only a published policy; anything else is a 404. A project's
  * brochure is only ever downloaded, never shown in the browser.
@@ -101,6 +101,28 @@ class SitePageController extends Controller
             'status' => $status,
             'plan' => $status === PublicUnitStatus::Available ? $project->installmentPlanFor($unit->price) : null,
             'advisors' => Advisor::forPublicSite($project)->get(),
+        ]);
+    }
+
+    /**
+     * "Nuestro equipo": the public advisors (authorized, by the database's
+     * CHECK), the featured ones first and then the rest, each group in the
+     * manual order; each with the published projects they attend, in the
+     * order of the site. Two queries for any number of advisors.
+     */
+    public function advisors(): View
+    {
+        $advisors = Advisor::forPublicSite()
+            ->with(['projects' => fn ($projects) => $projects
+                // Like Project::forPublicSite(): published ones, with their public columns only.
+                ->select(array_map(fn (string $column): string => 'projects.'.$column, Project::PUBLIC_COLUMNS))
+                ->published()
+                ->inSiteOrder()])
+            ->get();
+
+        return view('pages.site.advisors', [
+            'featured' => $advisors->filter(fn (Advisor $advisor): bool => $advisor->featured_slot !== null)->values(),
+            'others' => $advisors->filter(fn (Advisor $advisor): bool => $advisor->featured_slot === null)->values(),
         ]);
     }
 

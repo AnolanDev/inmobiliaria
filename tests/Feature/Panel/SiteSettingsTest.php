@@ -220,6 +220,52 @@ it('sends to "Orden en el sitio" to choose the projects of the cover', function 
         ->assertSee('data-test="cover-projects-note"', escape: false);
 });
 
+it('sends to "Orden de los asesores en el sitio" for the advisors page', function () {
+    siteSettingsPage(User::factory()->admin()->create())
+        ->assertSeeHtml('href="'.route('advisors.arrange').'"')
+        ->assertSee('data-test="advisors-order-note"', escape: false);
+});
+
+describe('social networks', function () {
+    it('saves the company\'s networks, and an empty one goes away', function () {
+        SiteSetting::query()->whereKey(SiteSetting::ID)->update(['linkedin_url' => 'https://www.linkedin.com/company/vieja-inventada']);
+
+        siteSettingsPage(User::factory()->admin()->create())
+            ->assertSet('linkedinUrl', 'https://www.linkedin.com/company/vieja-inventada')
+            ->set('facebookUrl', ' https://www.facebook.com/tierras-inventadas ')
+            ->set('instagramUrl', 'https://www.instagram.com/tierras.inventadas')
+            ->set('tiktokUrl', 'https://www.tiktok.com/@tierras.inventadas')
+            ->set('linkedinUrl', '')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(storedSettings()->only(array_values(SiteSetting::SOCIAL_COLUMNS)))->toBe([
+            'facebook_url' => 'https://www.facebook.com/tierras-inventadas',
+            'instagram_url' => 'https://www.instagram.com/tierras.inventadas',
+            'tiktok_url' => 'https://www.tiktok.com/@tierras.inventadas',
+            'linkedin_url' => null,
+        ]);
+    });
+
+    it('rejects an address that is not an https page of that network, without saving anything', function (string $property, string $value) {
+        siteSettingsPage(User::factory()->admin()->create())
+            ->set('tradeName', 'Tierras Inventadas')
+            ->set($property, $value)
+            ->call('save')
+            ->assertHasErrors($property);
+
+        expect(storedSettings()->trade_name)->toBeNull();
+    })->with([
+        'http' => ['facebookUrl', 'http://www.facebook.com/tierras-inventadas'],
+        'another domain' => ['instagramUrl', 'https://www.example.com/tierras.inventadas'],
+        'another network' => ['tiktokUrl', 'https://www.instagram.com/tierras.inventadas'],
+        'the home page of the network' => ['linkedinUrl', 'https://www.linkedin.com/'],
+        'with a user' => ['facebookUrl', 'https://alguien@www.facebook.com/tierras-inventadas'],
+        'with a port' => ['facebookUrl', 'https://www.facebook.com:8443/tierras-inventadas'],
+        'a script' => ['facebookUrl', 'javascript:alert(1)'],
+    ]);
+});
+
 describe('logo and icon', function () {
     beforeEach(function () {
         Storage::fake('public');

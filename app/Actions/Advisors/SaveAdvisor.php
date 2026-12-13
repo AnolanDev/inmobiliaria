@@ -18,12 +18,14 @@ use Illuminate\Validation\ValidationException;
  * Contact data is personal (Ley 1581): a profile becomes public only when
  * the form confirms that the advisor authorized it, and that moment is
  * recorded in public_authorized_at. Making the profile private again keeps
- * the date of the last authorization.
+ * the date of the last authorization. A new profile goes to the end of the
+ * manual order of the site; the order changes only in "Orden en el sitio"
+ * (MoveAdvisor, administrators only), so a sort_order sent here is ignored.
  */
 class SaveAdvisor
 {
     /**
-     * @param  array{name?: mixed, email?: mixed, phone?: mixed, whatsapp?: mixed, social_links?: mixed, sort_order?: mixed, user_id?: mixed, is_public?: mixed, public_authorization?: mixed}  $input
+     * @param  array{name?: mixed, email?: mixed, phone?: mixed, whatsapp?: mixed, social_links?: mixed, user_id?: mixed, is_public?: mixed, public_authorization?: mixed}  $input
      *
      * @throws ValidationException
      */
@@ -41,7 +43,6 @@ class SaveAdvisor
             'phone' => ['nullable', 'string', 'max:30', ColombianPhone::rule(mobileOnly: false)],
             'whatsapp' => ['nullable', 'string', 'max:30', ColombianPhone::rule(mobileOnly: true)],
             'social_links' => ['nullable', 'array:'.implode(',', array_column(SocialNetwork::cases(), 'value'))],
-            'sort_order' => ['nullable', 'integer', 'between:0,9999'],
             'user_id' => ['nullable', 'integer', Rule::exists('users', 'id'), Rule::unique('advisors', 'user_id')->ignore($advisor?->id)],
             'is_public' => ['boolean'],
             'public_authorization' => ['boolean'],
@@ -69,7 +70,7 @@ class SaveAdvisor
             }
         });
 
-        /** @var array{name: string, email: string|null, phone: string|null, whatsapp: string|null, social_links?: array<string, string|null>|null, sort_order: int|string|null, user_id: int|string|null, is_public?: bool|int|string} $validated */
+        /** @var array{name: string, email: string|null, phone: string|null, whatsapp: string|null, social_links?: array<string, string|null>|null, user_id: int|string|null, is_public?: bool|int|string} $validated */
         $validated = $validator->validate();
 
         $advisor ??= new Advisor;
@@ -94,10 +95,15 @@ class SaveAdvisor
                 'phone' => $validated['phone'] === null ? null : ColombianPhone::normalize($validated['phone']),
                 'whatsapp' => $validated['whatsapp'] === null ? null : ColombianPhone::normalize($validated['whatsapp'], mobileOnly: true),
                 'social_links' => self::socialLinks($validated['social_links'] ?? null),
-                'sort_order' => (int) ($validated['sort_order'] ?? 0),
                 'user_id' => $userId,
                 'is_public' => $isPublic,
-            ])->save();
+            ]);
+
+            if (! $advisor->exists) {
+                $advisor->sort_order = (int) Advisor::query()->max('sort_order') + 1;
+            }
+
+            $advisor->save();
         });
 
         return $advisor;

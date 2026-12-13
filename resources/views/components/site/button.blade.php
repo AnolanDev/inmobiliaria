@@ -8,11 +8,14 @@
 @props([
     'variant' => 'primary',
     'href' => null,
+    // The side padding: a class added from outside cannot override it (both would apply, and the stylesheet's order decides).
+    'padding' => 'px-6',
 ])
 
 @php
     $classes = [
-        'inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 py-3 font-bold no-underline transition',
+        'inline-flex min-h-12 items-center justify-center gap-2 rounded-full py-3 font-bold no-underline transition',
+        $padding,
         'focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sprout focus-visible:ring-offset-2 focus-visible:ring-offset-night',
         match ($variant) {
             'secondary' => 'border-2 border-dream bg-white text-dream hover:bg-sand',

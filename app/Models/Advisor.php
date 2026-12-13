@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SocialNetwork;
 use Database\Factories\AdvisorFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,11 +26,12 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $email
  * @property string|null $phone +57 and ten digits
  * @property string|null $whatsapp +57 and a ten-digit mobile
- * @property string|null $photo_path square WebP on the media disk
+ * @property string|null $photo_path vertical (4:5) WebP on the media disk, cropped from the top
  * @property array<string, string>|null $social_links network value => URL
  * @property bool $is_public
  * @property Carbon|null $public_authorized_at last authorization to publish contact data
- * @property int $sort_order
+ * @property int $sort_order the manual order of the public site ("Orden en el sitio"), changed only with MoveAdvisor
+ * @property int|null $featured_slot 1 to MAX_FEATURED while featured on the advisors page; the slot orders nothing
  * @property int|null $user_id
  * @property int|null $legacy_id
  * @property Carbon|null $created_at
@@ -46,7 +48,15 @@ class Advisor extends Model
      * What the public site may read: never the panel account, the import id
      * or the authorization record.
      */
-    public const PUBLIC_COLUMNS = ['id', 'name', 'email', 'phone', 'whatsapp', 'photo_path', 'social_links', 'sort_order'];
+    public const PUBLIC_COLUMNS = ['id', 'name', 'email', 'phone', 'whatsapp', 'photo_path', 'social_links', 'sort_order', 'featured_slot'];
+
+    /**
+     * Featured advisors of the advisors page: a slot from 1 to 3, unique and
+     * checked by the database (advisors_featured_slot_valid).
+     */
+    public const MAX_FEATURED = 3;
+
+    private const ANY_PUBLIC_REQUEST_KEY = 'advisors.any_public';
 
     /**
      * @var array<string, mixed>
@@ -66,6 +76,7 @@ class Advisor extends Model
             'is_public' => 'boolean',
             'public_authorized_at' => 'datetime',
             'sort_order' => 'integer',
+            'featured_slot' => 'integer',
             'legacy_id' => 'integer',
         ];
     }
@@ -88,7 +99,35 @@ class Advisor extends Model
                 ->where('advisor_project.project_id', $project?->id)
                 ->orderBy('advisor_project.sort_order'))
             ->orderBy('advisors.sort_order')
-            ->orderBy('advisors.name');
+            ->orderBy('advisors.name')
+            ->orderBy('advisors.id');
+    }
+
+    /**
+     * Whether any advisor is public, read once per request: the site's menu
+     * and the sitemap link to the advisors page only then.
+     */
+    public static function anyPublic(): bool
+    {
+        $attributes = request()->attributes;
+
+        if (! $attributes->has(self::ANY_PUBLIC_REQUEST_KEY)) {
+            $attributes->set(self::ANY_PUBLIC_REQUEST_KEY, self::query()->where('is_public', true)->exists());
+        }
+
+        return (bool) $attributes->get(self::ANY_PUBLIC_REQUEST_KEY);
+    }
+
+    /**
+     * The manual order of the public site ("Orden en el sitio"), with the
+     * name and the id as tiebreakers.
+     *
+     * @param  Builder<Advisor>  $query
+     */
+    #[Scope]
+    protected function inSiteOrder(Builder $query): void
+    {
+        $query->orderBy('advisors.sort_order')->orderBy('advisors.name')->orderBy('advisors.id');
     }
 
     /**

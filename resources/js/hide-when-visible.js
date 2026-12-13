@@ -5,7 +5,9 @@
  * to step aside while a block with its own WhatsApp button is in view (the
  * footer, the home page's "Walk the land" block, the project's header
  * actions, the advisors, "¿Este es su lote?"): never two WhatsApp buttons
- * visible at once. Without IntersectionObserver, nothing hides.
+ * visible at once. On the home page, the floating one (from 640 px) and
+ * the phone bar (below) also step aside while the cover (#portada) is in
+ * view, so they never cover the carousel's controls or the search. Without IntersectionObserver, nothing hides.
  */
 export default (...targetIds) => ({
     hidden: false,

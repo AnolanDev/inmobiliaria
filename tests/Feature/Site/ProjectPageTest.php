@@ -223,6 +223,22 @@ it('shows only public advisors, in the order chosen for the project, with their 
         ->assertSee('https://wa.me/573001112233?text='.rawurlencode('Hola, me interesa el proyecto Valle Inventado.'), false);
 });
 
+it('offers "Llamar" and "Correo" on the project and unit pages, never the number or the address as text', function (string $page) {
+    $project = catalogProject();
+    $unit = catalogUnit($project, 100);
+    $project->advisors()->attach(Advisor::factory()->public()->create([
+        'name' => 'Zoila Inventada', 'phone' => '+576045553333', 'email' => 'zoila.inventada@example.com',
+    ])->id, ['sort_order' => 1]);
+
+    $html = (string) $this->get($page === 'project' ? route('site.project', $project->slug) : route('site.unit', [$project->slug, $unit->id]))
+        ->assertOk()->getContent();
+    $contacts = (string) str($html)->after('data-test="advisor-contacts"')->before('</section>');
+
+    expect($contacts)->toContain('href="tel:+576045553333"')->toContain('aria-label="Llamar a Zoila Inventada"')
+        ->toContain('href="mailto:zoila.inventada@example.com"')->toContain('aria-label="Enviar un correo a Zoila Inventada"')
+        ->and(strip_tags($html))->not->toContain('604 555 3333')->not->toContain('zoila.inventada@example.com');
+})->with(['project', 'unit']);
+
 it('asks nothing of the map server or the video players before a click', function (array $video) {
     $project = catalogProject(['latitude' => 6.2442, 'longitude' => -75.5812, ...$video]);
 
