@@ -72,6 +72,8 @@ class SaveProject
 
         if (! $project->exists) {
             $project->slug = $this->projectSlug->for($validated['name']);
+            // New projects go to the end of the manual order of the site.
+            $project->sort_order = (int) Project::query()->max('sort_order') + 1;
         }
 
         if (array_key_exists('summary', $validated)) {

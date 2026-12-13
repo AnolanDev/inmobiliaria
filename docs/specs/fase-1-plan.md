@@ -397,7 +397,7 @@ Decisiones del dueño del producto (2026-12-07): prórrogas de máximo 8 días c
 Los puntos que el plan del 2026-12-08 dejó abiertos los decidió el dueño del producto el 2026-12-12; abajo ya figuran como decididos.
 
 - **Principios del diseño v2** (valen para E5c-2 y E5c-3): la marca actual, con las mismas fuentes y colores, sin serif ni paleta nueva; imagen protagonista; títulos muy grandes (h1 de 72 a 84 px en escritorio y de 38 px en el celular); mucho aire; líneas finas en vez de cajas con borde; un solo acento por pantalla, el azul principal, en acciones y precios (el verde de marca, solo en superficies y títulos grandes); microinteracciones suaves (zoom leve de la foto de las tarjetas, elevación de las tarjetas de lotes) que se apagan con `prefers-reduced-motion`. Todo dentro de `<x-site.container>`, con componentes propios en `resources/views/components/site/` y sin librerías nuevas (CSS, Alpine y `<dialog>`).
-- **Tabla `site_settings`** (migración `add_featured_project_to_site_settings`, la aplica el dueño del producto): columna `featured_project_id`, FK a `projects`, opcional, `restrict` (los proyectos nunca se borran).
+- **Tabla `site_settings`** (migración `add_featured_project_to_site_settings`, la aplica el dueño del producto): columna `featured_project_id`, FK a `projects`, opcional, `restrict` (los proyectos nunca se borran). E5c-2b la reemplaza por la marca "Destacado" de cada proyecto y la quita.
 - **Proyecto destacado:** lo elige el administrador en "Sitio web" (`/panel/sitio`, `SiteSettingPolicy`), entre los publicados. Si no eligió ninguno, o el elegido ya no está publicado, sale el último publicado (`published_at` más reciente). Se lee con `Project::forPublicSite()`. Sin ningún proyecto publicado, el inicio muestra el título sin la portada (y sin el buscador, que no tendría qué buscar).
 - **Encabezado** (todas las páginas del sitio): logo, menú y botón "Agendar visita" con fondo noche. El menú lleva los enlaces de hoy con "Inicio" primero (Inicio, Proyectos, Cómo comprar, Contacto; decisión del 2026-12-12), en escritorio y en el celular, y el logo sigue llevando al inicio. Marca la página actual con `aria-current="page"` y un subrayado en el azul de acento: solo Inicio y Proyectos ("Cómo comprar" y "Contacto" son anclas y no se marcan). El botón existe solo con una política de datos publicada (`PrivacyPolicy::current()`), igual que el formulario de E6, y solo si tiene un formulario al que llegar (sin proyectos publicados, el inicio no lo tiene).
   - En las fichas del proyecto y de la unidad lleva al formulario de la misma página.
@@ -433,6 +433,54 @@ Los puntos que el plan del 2026-12-08 dejó abiertos los decidió el dueño del 
   - el número de consultas no crece con los proyectos;
   - las pruebas actuales del sitio (por `data-test`) siguen pasando.
 - **Revisión en el navegador** (escritorio y celular) antes del commit: márgenes, tamaños y la barra en píldora sobre la foto, que las pruebas no ven.
+
+### E5c-2b — Orden manual de los proyectos y varios destacados (plan aprobado el 2026-12-12)
+
+Requerimiento nuevo del dueño del producto, antes de E5c-3: el administrador ordena los proyectos a mano y marca hasta 5 como destacados, que rotan en la portada del inicio. Reemplaza el proyecto destacado único de E5c-2 (`site_settings.featured_project_id`). Decisiones del 2026-12-12: un borrador se puede destacar; el carrusel lleva botón de pausa y reproducción; el intervalo es de 7 segundos; se agregan el deslizamiento con el dedo y los botones "Subir" y "Bajar".
+
+- **Migraciones** (nuevas; las ya aplicadas no se editan; las aplica el dueño del producto):
+  - `2026_12_13_010000_add_site_order_to_projects`: `projects.sort_order` (entero sin signo, obligatorio, con índice, como el de las amenidades). Numera los proyectos existentes en el orden que el sitio mostraba hasta hoy: primero los publicados, del más reciente al más antiguo (`published_at` y luego `id`, descendentes), y después los borradores en el orden en que se crearon. Así el sitio no cambia al aplicarla.
+  - `2026_12_13_020000_move_featured_project_to_projects`: `projects.featured_slot` (opcional, de 1 a 5, índice único y CHECK `projects_featured_slot_valid`). Pasa el destacado de hoy (`site_settings.featured_project_id`) a la posición 1 y luego quita esa columna con su FK. El `down` la vuelve a crear (FK `restrict`) con el primer destacado del orden manual y quita `featured_slot`.
+  - El paso de datos de cada una (numerar y pasar el destacado) es un método público de la migración, para que una prueba lo ejecute: las pruebas corren sobre un esquema ya migrado y el usuario de la aplicación no puede alterar tablas. Después de aplicarlas, una consulta de solo lectura en la base local confirma que el destacado de hoy quedó marcado.
+- **Límite de 5 destacados:** un CHECK no puede contar filas, así que la marca es un cupo con posición: `featured_slot` de 1 a 5, único, con CHECK. La base no admite un sexto, ni desde phpMyAdmin (como `site_figures`). La posición no ordena nada: solo ocupa el cupo; la portada sigue el orden manual.
+  - `App\Actions\Projects\SetProjectFeatured` toma la primera posición libre. Sin ninguna: "Ya hay 5 proyectos destacados: quite uno antes de destacar otro." Si dos administradores chocan en la misma posición (1062): "Otro administrador acaba de cambiar los destacados. Intente de nuevo." Quitar la marca libera la posición.
+  - Un borrador se puede destacar (decisión 1): ocupa cupo, nunca sale en el sitio y la pantalla lo indica ("Borrador: no se ve en el sitio"). Despublicar un destacado no le quita la marca: al volver a publicarlo, vuelve a la portada.
+- **Panel, "Orden en el sitio"** (`/panel/proyectos/orden`, ruta `projects.arrange`, registrada antes de `proyectos/{project}`): solo el administrador (`ProjectPolicy::arrange`); se llega desde la lista de proyectos (el enlace solo lo ve el administrador) y desde "Sitio web".
+  - La lista de proyectos del panel va paginada y con buscador, así que no sirve para arrastrar. Esta pantalla muestra todos los proyectos, sin paginar, en el orden manual y con su estado. Los borradores también tienen su lugar: al publicarse salen en esa posición.
+  - **Arrastrar** con `wire:sort`, como los tiempos de llegada. Aquí no hay formulario: cada vez que se suelta un proyecto se guarda, como en el catálogo de amenidades.
+  - **"Subir" y "Bajar"** en cada fila (agregado b): botones accesibles con teclado y con nombre ("Subir Nombre del proyecto", "Bajar Nombre del proyecto"). El primero no tiene "Subir" y el último no tiene "Bajar". Tras mover, el foco sigue en la fila movida (en el mismo botón o, si ya no existe, en el otro) y un mensaje para lectores de pantalla dice la nueva posición.
+  - Arrastrar y los botones usan la misma acción, `App\Actions\Projects\MoveProject`, como `MoveAmenity`: bloquea la lista completa y la renumera. Mueve a una posición al arrastrar, o un lugar arriba o abajo con los botones, calculado sobre la lista ya bloqueada.
+  - **Casilla "Destacado"** en cada fila y un contador "N de 5".
+  - Ni el orden ni la marca cambian `updated_at` (de él sale el `lastmod` del sitemap, y la página del proyecto no cambió).
+  - Un proyecto nuevo queda al final: `SaveProject` le da el número siguiente al mayor, como `SaveAmenity`. La importación de E7 debe hacer lo mismo.
+  - Cada acción autoriza por su cuenta.
+  - "Sitio web": se quitan el selector "Proyecto destacado" y su aviso; queda una línea con el enlace a "Orden en el sitio".
+- **Sitio público:**
+  - El catálogo (con y sin filtros) y las 6 tarjetas del inicio van en el orden manual (`sort_order` y luego `id`), siempre solo publicados (`Project::forPublicSite()`). Las tarjetas del inicio son las 6 primeras del orden y pueden repetir a los destacados.
+  - Portada: los destacados publicados, en el orden manual. Sin destacados, el primer publicado del orden; sin publicados, solo el título, como en E5c-2. `SiteSetting::coverProject()` se reemplaza por `Project::homeCovers()`.
+  - Número fijo de consultas: los destacados en una consulta, con portada y municipio cargados por adelantado; la de respaldo, solo si no hay destacados.
+- **Carrusel de la portada** (Alpine y CSS, sin librerías: componente `x-site.home-cover` y `coverCarousel` en `resources/js`, como `hideWhenVisible`):
+  - Diapositivas apiladas en la misma celda, con fundido; cada una con su foto y la etiqueta con el nombre del proyecto. El buscador queda fuera del carrusel, fijo encima.
+  - Avance automático cada 7 segundos (decisión 3). Se pausa mientras el mouse está encima (no el dedo: un toque también simula el mouse), mientras el foco del teclado está dentro (`:focus-visible`) y mientras la pestaña no está a la vista (también si la página se abrió en una pestaña de fondo).
+  - Puntos para elegir (botones con nombre: "Ver 2 de 3: Nombre del proyecto"; el actual, marcado).
+  - Botón de pausa y reproducción visible (decisión 2, WCAG 2.2.2: lo que se mueve solo por más de 5 segundos debe poder detenerse, y pausar al pasar el mouse o al enfocar no sirve en el celular ni con un lector de pantalla).
+  - Tocar la foto, elegir un punto o deslizar detienen el avance automático hasta que se pulse "Reproducir", que lo reanuda aunque el mouse o el foco sigan dentro: el visitante lo pidió.
+  - **Deslizar con el dedo** (agregado a): hacia la izquierda pasa a la siguiente y hacia la derecha a la anterior, con Alpine y eventos táctiles pasivos. El área lleva `touch-action: pan-y`, así que el desplazamiento vertical de la página sigue siendo del navegador: solo cuenta un gesto claramente horizontal.
+  - Con `prefers-reduced-motion`, sin fundido y detenido desde el inicio: solo avanza si el visitante pulsa "Reproducir". Los puntos, los botones y el deslizamiento siguen funcionando.
+  - Lectores de pantalla: región con `aria-roledescription` "carrusel" y `aria-label` "Proyectos destacados"; cada diapositiva, un grupo "2 de 3"; las que no se ven, con `inert`; `aria-live` "off" mientras rota y "polite" cuando está detenido, así que solo se anuncia el cambio que hace el usuario.
+  - Fotos: solo la primera con `fetchpriority="high"`. Las diapositivas apiladas están todas a la vista, así que `loading="lazy"` no las retrasaría: las demás reciben su dirección después de que la página termina de cargar, una antes de mostrarse. Sin JavaScript se ve solo la primera.
+  - Con un solo destacado no rota: sin puntos ni botón.
+- **Pruebas:**
+  - el orden manual en el inicio y en el catálogo, con y sin filtros; un proyecto nuevo queda al final; mover renumera; un borrador conserva su lugar;
+  - "Subir" y "Bajar" mueven un lugar con `MoveProject`; el primero no tiene "Subir" y el último no tiene "Bajar"; los botones tienen nombre;
+  - solo el administrador: la pantalla y cada acción (arrastrar, subir, bajar, marcar), también si la sesión cambia de manos después de abrirla; el editor y el asesor reciben 403;
+  - el sexto destacado se rechaza con su mensaje; la base rechaza una sexta posición, una fuera de 1 a 5 y una repetida;
+  - la portada: los destacados en el orden manual; un borrador destacado nunca sale; con uno solo, sin controles; sin destacados, el primero del orden; sin publicados, solo el título; solo la primera foto con prioridad alta;
+  - ni el orden ni la marca cambian `updated_at`;
+  - el número de consultas no crece (1 y 5 destacados; 3 y 12 proyectos);
+  - el paso de datos de las migraciones: la numeración sigue el orden de antes; el destacado anterior queda en la posición 1 (también un borrador) y sin destacado no se marca nada;
+  - las pruebas de E5c-2 que cambian: "los últimos 6 publicados" pasa a "los 6 primeros del orden manual", y las del selector de destacado se reemplazan por estas.
+- **Revisión en el navegador** (escritorio y celular): el carrusel (avance, pausa, puntos, deslizar sin trabar el desplazamiento vertical, movimiento reducido) y "Orden en el sitio" (arrastrar y los botones con teclado).
 
 ### E5c-3 — Fichas del proyecto y de la unidad según el diseño v2 (plan aprobado el 2026-12-08)
 
@@ -490,7 +538,7 @@ Mismos principios que E5c-2. No agrega tablas ni migraciones: usa los datos de E
 - **Idempotente:** `legacy_id` en proyectos y asesores, `legacy_path` en fotos y `legacy_video_path` en videos. Una segunda ejecución no duplica nada y reporta lo que ya existía.
 - **Proyectos:**
   - No se importan los borrados lógicamente (`deleted_at` no nulo).
-  - Entran como **borrador**.
+  - Entran como **borrador**, al final del orden manual del sitio (`sort_order` = el mayor + 1, como `SaveProject`; E5c-2b).
   - Tipo → zona comparando sin tildes ni mayúsculas y aceptando plurales ("Turísticos" → `tourist`, "Campestre(s)" → `rural`, "Urbano(s)" → `urban`); un valor desconocido queda en el reporte.
   - Ciudad y departamento en texto → municipio por nombre normalizado; los que no coinciden, al reporte.
   - Descripción tal cual; la financiación no se adivina del texto: el reporte lista qué proyectos deben completarla antes de publicar.

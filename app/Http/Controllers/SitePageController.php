@@ -8,7 +8,6 @@ use App\Models\Advisor;
 use App\Models\Municipality;
 use App\Models\PrivacyPolicy;
 use App\Models\Project;
-use App\Models\SiteSetting;
 use App\Models\Unit;
 use App\Support\Format;
 use Illuminate\Contracts\View\View;
@@ -27,24 +26,24 @@ class SitePageController extends Controller
     public const HOME_PROJECTS = 6;
 
     /**
-     * The home page: the cover of the featured project (or of the last
-     * published one) with the search over the catalog, the last published
-     * projects and the "Walk the land" block with the visit form. Without
-     * published projects, only the title: no cover and nothing to search.
+     * The home page: the cover that rotates among the featured projects (or
+     * shows the first one of the manual order) with the search over the
+     * catalog, the first projects of the manual order and the "Walk the
+     * land" block with the visit form. Without published projects, only the
+     * title: no cover and nothing to search.
      */
     public function home(): View
     {
-        $coverProject = SiteSetting::current()->coverProject();
+        $coverProjects = Project::homeCovers();
 
         return view('pages.site.home', [
-            'coverProject' => $coverProject,
+            'coverProjects' => $coverProjects,
             'projects' => Project::forPublicSite()
                 ->withCardData()
-                ->orderByDesc('projects.published_at')
-                ->orderByDesc('projects.id')
+                ->inSiteOrder()
                 ->limit(self::HOME_PROJECTS)
                 ->get(),
-            'locations' => $coverProject === null ? [] : $this->searchLocations(),
+            'locations' => $coverProjects->isEmpty() ? [] : $this->searchLocations(),
         ]);
     }
 

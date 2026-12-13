@@ -49,6 +49,15 @@ class ProjectPolicy
     }
 
     /**
+     * The manual order of the projects on the public site and the featured
+     * ones of the home page cover ("Orden en el sitio").
+     */
+    public function arrange(User $user): bool
+    {
+        return $user->role === Role::Admin;
+    }
+
+    /**
      * The legal details (deed type, subdivision license, what the price
      * includes): public on the site, changed only by administrators.
      */

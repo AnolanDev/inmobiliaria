@@ -166,6 +166,20 @@ describe('creating and editing', function () {
             ->and($project->isPublished())->toBeFalse();
     })->with(['admin', 'editor']);
 
+    it('puts a new project at the end of the manual order of the site', function () {
+        $last = Project::factory()->create(['sort_order' => 40]);
+
+        fillProjectForm(projectForm(User::factory()->admin()->create()), Municipality::factory()->create())
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $created = Project::query()->latest('id')->firstOrFail();
+
+        expect($created->sort_order)->toBe((int) Project::query()->max('sort_order'))
+            ->and($created->sort_order)->toBeGreaterThan($last->sort_order)
+            ->and(Project::query()->inSiteOrder()->get()->last()?->id)->toBe($created->id);
+    });
+
     it('saves a draft without financing', function () {
         fillProjectForm(projectForm(User::factory()->editor()->create()), Municipality::factory()->create(), [
             'reservation_amount' => '',

@@ -20,7 +20,8 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 /**
- * The public project catalog (/proyectos, 12 per page). Filters live in
+ * The public project catalog (/proyectos, 12 per page, in the manual order
+ * of "Orden en el sitio"). Filters live in
  * the URL with Spanish keys, the same the home search fills; a value that
  * is not valid (or an old key, such as "precio_hasta") is ignored.
  * "Available" means for sale now (Unit::forSale()): the type, size and
@@ -125,8 +126,7 @@ new class extends Component {
                 'amenities',
                 fn (Builder $amenities) => $amenities->whereKey($id)->whereIn('amenity_project.status', $this->countingAmenityStatuses()),
             ))
-            ->orderByDesc('projects.published_at')
-            ->orderByDesc('projects.id')
+            ->inSiteOrder()
             ->paginate($this->perPage, pageName: self::PAGE_NAME);
     }
 

@@ -105,9 +105,10 @@ it('calls the rural zone "Campestre"', function () {
         ->assertDontSee('>Rural<', false);
 });
 
-it('shows the last 6 published projects on the home page and pages the catalog by 12, newest first', function () {
+it('shows the first 6 projects of the manual order on the home page and pages the catalog by 12 in that order', function () {
+    // The manual order runs against the publication dates: the order wins.
     foreach (range(1, 13) as $number) {
-        catalogProject(['name' => sprintf('Proyecto Inventado %02d', $number), 'published_at' => now()->subDays(20 - $number)]);
+        catalogProject(['name' => sprintf('Proyecto Inventado %02d', $number), 'sort_order' => 14 - $number, 'published_at' => now()->subDays($number)]);
     }
 
     $home = $this->get(route('home'))->assertOk()->assertSee('data-test="all-projects"', false)->getContent();
@@ -116,12 +117,34 @@ it('shows the last 6 published projects on the home page and pages the catalog b
     expect(substr_count($home, 'data-test="project-card"'))->toBe(6)
         ->and($home)->toContain('Proyecto Inventado 13')->toContain('Proyecto Inventado 08')->not->toContain('Proyecto Inventado 07')
         ->and(substr_count($catalog, 'data-test="project-card"'))->toBe(12)
-        ->and(catalogNames()[0])->toBe('Proyecto Inventado 13');
+        ->and(array_slice(catalogNames(), 0, 3))->toBe(['Proyecto Inventado 13', 'Proyecto Inventado 12', 'Proyecto Inventado 11']);
 
     $this->get(route('projects.catalog', ['pagina' => 2]))
         ->assertOk()
         ->assertSee('Proyecto Inventado 01')
         ->assertDontSee('Proyecto Inventado 13');
+});
+
+it('keeps the manual order with filters, the id breaking ties', function () {
+    // "Segundo" and "Empate" share their place: the older one goes first.
+    catalogProject(['name' => 'Segundo Inventado', 'zone' => Zone::Rural, 'sort_order' => 2]);
+    catalogProject(['name' => 'Primero Inventado', 'zone' => Zone::Rural, 'sort_order' => 1]);
+    catalogProject(['name' => 'Urbano Inventado', 'zone' => Zone::Urban, 'sort_order' => 0]);
+    catalogProject(['name' => 'Empate Inventado', 'zone' => Zone::Rural, 'sort_order' => 2]);
+
+    expect(catalogNames(['zona' => 'rural']))->toBe(['Primero Inventado', 'Segundo Inventado', 'Empate Inventado']);
+});
+
+it('shows a draft, once published, in the place it already had', function () {
+    catalogProject(['name' => 'Primero Inventado', 'sort_order' => 1]);
+    $draft = catalogProject(['name' => 'Medio Inventado', 'sort_order' => 2, 'published_at' => null]);
+    catalogProject(['name' => 'Último Inventado', 'sort_order' => 3]);
+
+    expect(catalogNames())->toBe(['Primero Inventado', 'Último Inventado']);
+
+    $draft->forceFill(['published_at' => now()])->save();
+
+    expect(catalogNames())->toBe(['Primero Inventado', 'Medio Inventado', 'Último Inventado']);
 });
 
 it('counts only the units for sale now, and "From" is the lowest of them', function () {

@@ -61,6 +61,8 @@ use InvalidArgumentException;
  * @property float|null $latitude
  * @property float|null $longitude
  * @property Carbon|null $published_at
+ * @property int $sort_order place in the manual order of the public site (the id breaks ties); drafts have theirs too
+ * @property int|null $featured_slot 1 to MAX_FEATURED while featured on the home page cover; the slot orders nothing
  * @property int|null $legacy_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -80,6 +82,12 @@ class Project extends Model
     use HasFactory;
 
     public const DEFAULT_RESERVATION_DAYS = 8;
+
+    /**
+     * Featured projects at most: the slots 1 to 5 of featured_slot, unique
+     * and checked by the database.
+     */
+    public const MAX_FEATURED = 5;
 
     /**
      * What the public site may read: never reservation_days (an internal
@@ -118,6 +126,8 @@ class Project extends Model
             'reservation_days' => 'integer',
             'reference_price_per_m2' => 'integer',
             'published_at' => 'datetime',
+            'sort_order' => 'integer',
+            'featured_slot' => 'integer',
             'legacy_id' => 'integer',
             'video_source' => VideoSource::class,
             'latitude' => 'float',
@@ -141,6 +151,23 @@ class Project extends Model
         return self::query()
             ->select(array_map(fn (string $column): string => 'projects.'.$column, self::PUBLIC_COLUMNS))
             ->published();
+    }
+
+    /**
+     * The projects of the home page cover, read for the public site: the
+     * featured published ones in the manual order (at most MAX_FEATURED);
+     * without any, the first published one of that order; without published
+     * projects, none. A featured draft never shows.
+     *
+     * @return Collection<int, Project>
+     */
+    public static function homeCovers(): Collection
+    {
+        $covers = fn (): Builder => self::forPublicSite()->with(['cover', 'municipality'])->inSiteOrder();
+
+        $featured = $covers()->whereNotNull('projects.featured_slot')->get();
+
+        return $featured->isNotEmpty() ? $featured : $covers()->limit(1)->get();
     }
 
     /**
@@ -415,6 +442,18 @@ class Project extends Model
         return $this->municipality === null
             ? $this->name
             : __(':project in :place', ['project' => $this->name, 'place' => $this->municipality->name.', '.$this->municipality->department->name]);
+    }
+
+    /**
+     * The manual order of the public site ("Orden en el sitio"), with the id
+     * as tiebreaker.
+     *
+     * @param  Builder<Project>  $query
+     */
+    #[Scope]
+    protected function inSiteOrder(Builder $query): void
+    {
+        $query->orderBy('projects.sort_order')->orderBy('projects.id');
     }
 
     /**

@@ -54,6 +54,9 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
     Route::livewire('proyectos/crear', 'pages::panel.projects.form')
         ->can('create', Project::class)
         ->name('projects.create');
+    Route::livewire('proyectos/orden', 'pages::panel.projects.arrange')
+        ->can('arrange', Project::class)
+        ->name('projects.arrange');
     Route::livewire('proyectos/{project}', 'pages::panel.projects.show')
         ->whereNumber('project')
         ->can('view', 'project')

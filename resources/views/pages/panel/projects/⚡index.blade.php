@@ -46,11 +46,18 @@ new #[Title('Projects')] class extends Component {
             <flux:subheading>{{ __('Projects, their location and their financing terms.') }}</flux:subheading>
         </div>
 
-        @can('create', \App\Models\Project::class)
-            <flux:button variant="primary" icon="plus" :href="route('projects.create')" wire:navigate data-test="new-project-button">
-                {{ __('New project') }}
-            </flux:button>
-        @endcan
+        <div class="flex flex-wrap gap-2">
+            @can('arrange', \App\Models\Project::class)
+                <flux:button icon="arrows-up-down" :href="route('projects.arrange')" wire:navigate data-test="arrange-projects-button">
+                    {{ __('Order on the site') }}
+                </flux:button>
+            @endcan
+            @can('create', \App\Models\Project::class)
+                <flux:button variant="primary" icon="plus" :href="route('projects.create')" wire:navigate data-test="new-project-button">
+                    {{ __('New project') }}
+                </flux:button>
+            @endcan
+        </div>
     </div>
 
     <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" :placeholder="__('Search by name')" class="max-w-sm" />

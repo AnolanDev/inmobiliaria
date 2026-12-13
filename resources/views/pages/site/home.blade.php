@@ -1,8 +1,9 @@
 {{--
     The home page after design v2: the big title (from the site settings)
-    with the subtitle beside it; the cover of the featured project with the
-    search floating over its bottom edge; the trust figures; the last
-    published projects; "Buy your lot in three steps"; and "Walk the land
+    with the subtitle beside it; the cover (x-site.home-cover: the featured
+    projects in rotation, or the first one of the manual order) with the
+    search fixed over its bottom edge; the trust figures; the first
+    projects of the manual order; "Buy your lot in three steps"; and "Walk the land
     before you decide", with the visit form (project selector mode) and the
     general WhatsApp. Without published projects: the title, no cover and
     no search.
@@ -18,7 +19,6 @@
 @php
     $siteSettings = \App\Models\SiteSetting::current();
     [$beforeHighlight, $highlight, $afterHighlight] = $siteSettings->heroTitleParts();
-    $cover = $coverProject?->cover;
     $hasVisitForm = \App\Models\PrivacyPolicy::current() !== null && $projects->isNotEmpty();
     $showVisitBlock = $hasVisitForm || $siteSettings->whatsapp_number !== null;
 @endphp
@@ -33,32 +33,10 @@
         </x-site.container>
     </section>
 
-    @if ($coverProject !== null)
-        <section aria-label="{{ __('Featured project') }}" data-test="home-cover">
+    @if ($coverProjects->isNotEmpty())
+        <div data-test="home-cover">
             <x-site.container class="pt-8 sm:pt-12">
-                <div class="relative overflow-hidden rounded-[28px] bg-sand">
-                    @if ($cover !== null)
-                        <img
-                            src="{{ $cover->webUrl() }}"
-                            @if ($cover->width > config()->integer('media.photos.thumb_width'))
-                                srcset="{{ $cover->thumbUrl() }} {{ config()->integer('media.photos.thumb_width') }}w, {{ $cover->webUrl() }} {{ $cover->width }}w"
-                                sizes="(min-width: 1152px) 1088px, 100vw"
-                            @endif
-                            width="{{ $cover->width }}"
-                            height="{{ $cover->height }}"
-                            alt="{{ $cover->alt !== '' ? $cover->alt : $coverProject->name }}"
-                            fetchpriority="high"
-                            decoding="async"
-                            class="aspect-[4/5] h-auto w-full object-cover sm:aspect-[16/9] lg:aspect-[21/9]"
-                        >
-                    @else
-                        <div class="aspect-[4/5] w-full sm:aspect-[16/9] lg:aspect-[21/9]"></div>
-                    @endif
-
-                    <a href="{{ route('site.project', $coverProject->slug) }}" class="absolute top-4 left-4 max-w-[calc(100%-2rem)] rounded-full bg-white/95 px-4 py-2 text-sm font-bold text-night no-underline shadow-sm hover:text-dream sm:top-6 sm:left-6" data-test="home-cover-project">
-                        {{ $coverProject->name }}@if ($coverProject->municipality !== null)<span class="font-normal text-muted"> · {{ $coverProject->municipality->name }}</span>@endif
-                    </a>
-                </div>
+                <x-site.home-cover :projects="$coverProjects" />
 
                 <form
                     method="GET"
@@ -112,7 +90,7 @@
                     <x-site.button type="submit" class="mt-2 md:mt-0">{{ __('Search') }}</x-site.button>
                 </form>
             </x-site.container>
-        </section>
+        </div>
     @endif
 
     <x-site.trust-figures class="mt-12" />

@@ -9,10 +9,11 @@ use App\Support\CatalogFilters;
 use Illuminate\Support\Facades\DB;
 
 /*
- * The home page after design v2: the cover of the featured project (or of
- * the last published one) with the search over the catalog, the project
- * cards, the three steps and the "Walk the land" block; and the header's
- * "Agendar visita", which only exists with a published privacy policy.
+ * The home page after design v2: the cover (the featured projects in the
+ * manual order, rotating when there are several, or the first project of
+ * that order) with the search over the catalog, the project cards, the
+ * three steps and the "Walk the land" block; and the header's "Agendar
+ * visita", which only exists with a published privacy policy.
  */
 
 function homePage(): string
@@ -29,6 +30,28 @@ function homeSettings(array $values): void
     SiteSetting::forgetCurrent();
 }
 
+/**
+ * The names on the cover's slides, in order.
+ *
+ * @return list<string>
+ */
+function coverSlides(): array
+{
+    preg_match_all('/data-test="home-cover-project">\s*([^<]+?)\s*(?:<span|<\/a>)/', homePage(), $matches);
+
+    return $matches[1];
+}
+
+/**
+ * A published project (with its cover photo), featured in the given slot.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function featuredProject(string $name, int $slot, array $attributes = []): Project
+{
+    return catalogProject(['name' => $name, 'featured_slot' => $slot, ...$attributes]);
+}
+
 function publishPolicy(): void
 {
     PrivacyPolicy::factory()->published()->create();
@@ -36,19 +59,61 @@ function publishPolicy(): void
 }
 
 describe('cover', function () {
-    it('shows the featured project while it is published, or else the last published one', function () {
-        $featured = catalogProject(['name' => 'Destacado Inventado', 'published_at' => now()->subWeek()]);
-        catalogProject(['name' => 'Reciente Inventado', 'published_at' => now()->subDay()]);
-        Project::factory()->create(['name' => 'Borrador Inventado', 'municipality_id' => catalogMunicipality()->id]);
-        $cover = fn (): string => (string) str(homePage())->after('data-test="home-cover-project"')->before('</a>');
+    beforeEach(function () {
+        // Whatever the database already holds stays off the cover.
+        Project::query()->update(['published_at' => null, 'featured_slot' => null]);
+    });
 
-        expect($cover())->toContain('Reciente Inventado');
+    it('shows the featured published projects in the manual order, never a featured draft', function () {
+        featuredProject('Segundo Inventado', 1, ['sort_order' => 3]);
+        featuredProject('Primero Inventado', 2, ['sort_order' => 1]);
+        catalogProject(['name' => 'Corriente Inventado', 'sort_order' => 0]);
+        Project::factory()->create(['name' => 'Borrador Inventado', 'featured_slot' => 3, 'sort_order' => 2, 'municipality_id' => catalogMunicipality()->id]);
 
-        homeSettings(['featured_project_id' => $featured->id]);
-        expect($cover())->toContain('Destacado Inventado');
+        expect(coverSlides())->toBe(['Primero Inventado', 'Segundo Inventado']);
+    });
 
-        $featured->forceFill(['published_at' => null])->save();
-        expect($cover())->toContain('Reciente Inventado')->not->toContain('Borrador Inventado');
+    it('shows the first published project of the manual order without featured ones', function () {
+        catalogProject(['name' => 'Tercero Inventado', 'sort_order' => 3]);
+        catalogProject(['name' => 'Primero Inventado', 'sort_order' => 1]);
+        Project::factory()->create(['name' => 'Borrador Inventado', 'featured_slot' => 1, 'sort_order' => 0, 'municipality_id' => catalogMunicipality()->id]);
+
+        expect(coverSlides())->toBe(['Primero Inventado']);
+    });
+
+    it('rotates only with several featured projects, with dots, a pause button and slides for screen readers', function () {
+        featuredProject('Solo Inventado', 1);
+        $single = (string) str(homePage())->after('data-test="home-cover"')->before('role="search"');
+
+        expect($single)->not->toContain('coverCarousel')->not->toContain('data-test="cover-controls"')->not->toContain('aria-roledescription');
+
+        featuredProject('Otro Inventado', 2);
+        featuredProject('Tercero Inventado', 3);
+        $carousel = (string) str(homePage())->after('data-test="home-cover"')->before('role="search"');
+
+        expect($carousel)
+            ->toContain('x-data="coverCarousel(3)"')
+            ->toContain('aria-roledescription="carrusel"')
+            ->toContain('aria-label="Proyectos destacados"')
+            ->toContain('aria-label="2 de 3"')
+            ->toContain('touch-pan-y')
+            ->toContain('aria-label="Pausar el carrusel"')
+            ->toContain('aria-label="Ver 2 de 3: Otro Inventado"')
+            ->and(substr_count($carousel, 'data-test="cover-dot"'))->toBe(3)
+            // Hidden slides are inert until the carousel shows them.
+            ->and(substr_count($carousel, ' inert'))->toBe(2);
+    });
+
+    it('gives high priority only to the first photo; the others wait for the carousel', function () {
+        featuredProject('Primero Inventado', 1, ['sort_order' => 1]);
+        featuredProject('Segundo Inventado', 2, ['sort_order' => 2]);
+
+        $slides = explode('data-test="cover-slide"', (string) str(homePage())->after('data-test="home-cover"')->before('data-test="cover-controls"'));
+
+        expect(substr_count($slides[1], 'fetchpriority="high"'))->toBe(1)
+            ->and($slides[2])->not->toContain('fetchpriority')
+            ->toContain('<template x-if="warmed.includes(1)">')
+            ->toContain('loading="lazy"');
     });
 
     it('shows only the title without published projects: no cover and no search', function () {
@@ -129,14 +194,14 @@ describe('projects', function () {
             ->not->toContain('$ 20.000.000')->not->toContain('2.000 m²');
     });
 
-    it('runs the same number of queries for 3 published projects as for 12', function () {
+    it('runs the same number of queries for 3 published projects as for 12, and for 1 featured as for 5', function () {
         homeSettings(['whatsapp_number' => '+573005551234']);
         publishPolicy();
-        $queriesFor = function (int $projects): int {
-            Project::query()->published()->update(['published_at' => null]);
+        $queriesFor = function (int $projects, int $featured): int {
+            Project::query()->update(['published_at' => null, 'featured_slot' => null]);
 
             foreach (range(1, $projects) as $number) {
-                catalogUnit(catalogProject(['municipality_id' => catalogMunicipality($number)->id]), 100);
+                catalogUnit(catalogProject(['municipality_id' => catalogMunicipality($number)->id, 'featured_slot' => $number <= $featured ? $number : null]), 100);
             }
 
             SiteSetting::forgetCurrent();
@@ -149,7 +214,7 @@ describe('projects', function () {
             return count(DB::getQueryLog());
         };
 
-        expect($queriesFor(3))->toBe($queriesFor(12));
+        expect($queriesFor(3, 1))->toBe($queriesFor(12, 5));
     });
 });
 
