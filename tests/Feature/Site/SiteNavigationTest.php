@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\File;
 
 /*
  * The site menu (Inicio, Proyectos, Asesores while an advisor is public,
- * Cómo comprar, Contacto) marks the current page, never the anchors; the
+ * Cómo comprar, Contacto) marks the current page, never the anchor; the
  * footer ends with a discreet "Acceso para asesores" to the sign-in screen,
  * which the menu does not carry.
  */
@@ -57,7 +57,9 @@ it('starts the menu with "Inicio", before "Proyectos", and offers "Asesores" onl
     $links = menuLinks(siteChrome(route('projects.catalog'))['menu'])['links'];
 
     expect(array_keys($links))->toBe(['Inicio', 'Proyectos', 'Cómo comprar', 'Contacto'])
-        ->and($links['Inicio'])->toBe(route('home'));
+        ->and($links['Inicio'])->toBe(route('home'))
+        ->and($links['Cómo comprar'])->toBe(route('home').'#como-comprar')
+        ->and($links['Contacto'])->toBe(route('site.contact'));
 
     Advisor::factory()->public()->create();
     $links = menuLinks(siteChrome(route('projects.catalog'))['menu'])['links'];
@@ -66,7 +68,7 @@ it('starts the menu with "Inicio", before "Proyectos", and offers "Asesores" onl
         ->and($links['Asesores'])->toBe(route('site.advisors'));
 });
 
-it('marks only the current page, and never the anchors', function (string $page, array $current) {
+it('marks only the current page, and never the anchor', function (string $page, array $current) {
     $project = catalogProject();
     $unit = catalogUnit($project, 100);
 
@@ -76,6 +78,7 @@ it('marks only the current page, and never the anchors', function (string $page,
         'filtered catalog' => route('projects.catalog', ['zona' => 'rural']),
         'project' => route('site.project', $project->slug),
         'unit' => route('site.unit', [$project->slug, $unit->id]),
+        'contact' => route('site.contact'),
     };
 
     expect(menuLinks(siteChrome($url)['menu'])['current'])->toBe($current);
@@ -85,6 +88,7 @@ it('marks only the current page, and never the anchors', function (string $page,
     'catalog with a filter' => ['filtered catalog', ['Proyectos']],
     'project' => ['project', []],
     'unit' => ['unit', []],
+    'contact' => ['contact', ['Contacto']],
 ]);
 
 it('puts the access for advisors in the footer, not in the menu', function () {

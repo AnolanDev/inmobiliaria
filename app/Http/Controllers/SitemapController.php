@@ -20,9 +20,11 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
  * sitemap.xml and robots.txt for search engines. The absolute addresses
  * hang from APP_URL (PublicUrl), never from the host of the request, so no
  * domain lives in the repository and an alias never leaks into them. The sitemap
- * lists what the public site shows: home, catalog, the privacy policy once
- * published, published projects and their units for sale or reserved,
- * never drafts nor sold or blocked units. A fixed number of queries.
+ * lists what the public site shows: home, catalog, the advisors page while
+ * an advisor is public, the contact page while it has something to show,
+ * the privacy policy once published, published projects and their units
+ * for sale or reserved, never drafts nor sold or blocked units. A fixed
+ * number of queries.
  */
 class SitemapController extends Controller
 {
@@ -64,6 +66,11 @@ class SitemapController extends Controller
         // Without public advisors, the advisors page is a notice that is not indexed.
         if (Advisor::anyPublic()) {
             $entries[] = ['loc' => PublicUrl::of(route('site.advisors')), 'lastmod' => null];
+        }
+
+        // Without any channel nor visit form, the contact page is a notice that is not indexed.
+        if (SitePageController::contactPage()['hasContent']) {
+            $entries[] = ['loc' => PublicUrl::of(route('site.contact')), 'lastmod' => null];
         }
 
         if ($policy !== null) {

@@ -30,6 +30,10 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $hero_highlight part of hero_title shown in the accent color
  * @property string|null $hero_subtitle
  * @property string|null $whatsapp_number +57 and a ten-digit mobile
+ * @property string|null $public_phone +57 and ten digits, mobile or landline: "Llamar" on the contact page and in the footer (CHECK)
+ * @property string|null $public_email lowercase: "Correo" on the contact page and in the footer
+ * @property string|null $office_address one line of plain text, up to 200 characters
+ * @property string|null $opening_hours plain text, up to 200 characters, with its line breaks
  * @property string|null $contact_email internal: where notices go, never shown on the site
  * @property string|null $facebook_url the company's networks, as icons in the footer (https, CHECK)
  * @property string|null $instagram_url
@@ -215,6 +219,21 @@ class SiteSetting extends Model
         }
 
         return $links;
+    }
+
+    /**
+     * Whether the contact page has something to show besides the visit
+     * form: a channel (WhatsApp, phone, email), the address, the opening
+     * hours or a social network. The internal email does not count.
+     */
+    public function hasPublicContact(): bool
+    {
+        return $this->whatsapp_number !== null
+            || $this->public_phone !== null
+            || $this->public_email !== null
+            || $this->office_address !== null
+            || $this->opening_hours !== null
+            || $this->socialLinks() !== [];
     }
 
     /**

@@ -23,8 +23,9 @@ use Livewire\WithFileUploads;
 
 /*
  * The public site's settings (administrators only): trade name, logo and
- * icon, logo for dark backgrounds, cover title and subtitle, general WhatsApp and email, the
- * company's social networks (icons in the footer) and up to four trust
+ * icon, logo for dark backgrounds, cover title and subtitle, general WhatsApp, the
+ * public contact details (phone, email, office address and opening hours),
+ * the email for notices (internal), the company's social networks (icons in the footer) and up to four trust
  * figures. Nothing of this goes into the repository; while a field is
  * empty the site shows its neutral value. Logo and icon are uploaded on
  * their own, as soon as they are chosen (PNG or WebP, never SVG).
@@ -42,6 +43,14 @@ new #[Title('Website')] class extends Component
     public string $heroSubtitle = '';
 
     public string $whatsappNumber = '';
+
+    public string $publicPhone = '';
+
+    public string $publicEmail = '';
+
+    public string $officeAddress = '';
+
+    public string $openingHours = '';
 
     public string $contactEmail = '';
 
@@ -86,6 +95,10 @@ new #[Title('Website')] class extends Component
                 'hero_highlight' => $this->heroHighlight,
                 'hero_subtitle' => $this->heroSubtitle,
                 'whatsapp_number' => $this->whatsappNumber,
+                'public_phone' => $this->publicPhone,
+                'public_email' => $this->publicEmail,
+                'office_address' => $this->officeAddress,
+                'opening_hours' => $this->openingHours,
                 'contact_email' => $this->contactEmail,
                 'facebook_url' => $this->facebookUrl,
                 'instagram_url' => $this->instagramUrl,
@@ -251,6 +264,10 @@ new #[Title('Website')] class extends Component
         $this->heroHighlight = (string) $settings->hero_highlight;
         $this->heroSubtitle = (string) $settings->hero_subtitle;
         $this->whatsappNumber = $settings->whatsapp_number === null ? '' : ColombianPhone::format($settings->whatsapp_number);
+        $this->publicPhone = $settings->public_phone === null ? '' : ColombianPhone::format($settings->public_phone);
+        $this->publicEmail = (string) $settings->public_email;
+        $this->officeAddress = (string) $settings->office_address;
+        $this->openingHours = (string) $settings->opening_hours;
         $this->contactEmail = (string) $settings->contact_email;
         $this->facebookUrl = (string) $settings->facebook_url;
         $this->instagramUrl = (string) $settings->instagram_url;
@@ -399,7 +416,11 @@ new #[Title('Website')] class extends Component
             <flux:heading size="lg" id="contact-heading">{{ __('General contact') }}</flux:heading>
 
             <flux:input wire:model="whatsappNumber" :label="__('General WhatsApp')" :description="__('A mobile number. With it, the site shows the button “Write to us on WhatsApp”.')" inputmode="tel" />
-            <flux:input wire:model="contactEmail" type="email" :label="__('General email')" :description="__('Where the site\'s notices arrive. It is never shown on the site.')" />
+            <flux:input wire:model="publicPhone" :label="__('Contact phone')" :description="__('A mobile or a landline. Shown on the site with the button “Call”.')" inputmode="tel" data-test="public-phone" />
+            <flux:input wire:model="publicEmail" type="email" :label="__('Contact email')" :description="__('Shown on the site with the button “Email”. It can be different from the email for notices.')" maxlength="254" data-test="public-email" />
+            <flux:input wire:model="officeAddress" :label="__('Office address')" :description="__('Shown on the site as text, in a single line, without a map.')" maxlength="200" data-test="office-address" />
+            <flux:textarea wire:model="openingHours" :label="__('Opening hours')" :description="__('Shown on the site as text. Each line on its own, such as “Monday to Friday…” and “Saturdays…”.')" rows="2" maxlength="200" data-test="opening-hours" />
+            <flux:input wire:model="contactEmail" type="email" :label="__('Email for notices (internal)')" :description="__('Where the site\'s notices arrive. It is never shown on the site.')" />
 
             <flux:text data-test="advisors-order-note">
                 {{ __('The advisors page shows the public advisors in the order and with the featured ones chosen in') }}

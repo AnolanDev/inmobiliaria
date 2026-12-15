@@ -6,12 +6,16 @@
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
 
 - **Autorización de los asesores (Ley 1581), después de la importación (E7-2):** todos los asesores importados entran privados. Antes de hacer público a cada uno, el dueño del producto recoge su autorización firmada; luego el administrador lo hace público desde el panel, que registra la fecha.
-- **Formulario de contacto general (posible mejora de la Fase 2):** la página anterior tenía un formulario de contacto sin proyecto. No se replica en la Fase 1 (decisión del 2026-12-13, E7): las consultas generales van por WhatsApp y el pie, y las visitas por "Agende su visita".
+- **Formulario de contacto general (posible mejora de la Fase 2):** la página anterior tenía un formulario de contacto sin proyecto. No se replica en la Fase 1 (decisión del 2026-12-13, E7, confirmada el 2026-12-14 en E5e): las consultas generales van por los canales de la página `/contacto` y del pie (WhatsApp, teléfono y correo de la empresa), y las visitas por "Agende su visita", que exige un proyecto.
 - **Retirar el importador (después de eliminar la página anterior, tras E8c):** quitar `legacy:import`, la conexión y el disco `legacy` y sus variables. `legacy_id` se queda, por las redirecciones.
+
+## E5e (pedido del 2026-12-14; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado el 2026-12-14, pendiente de la revisión en pantalla del dueño)
+
+Página `/contacto` ("Contáctenos") con los canales de la empresa y el formulario "Agende su visita" con selector de proyecto; "Contacto" del menú lleva ahí y se quita la redirección de E7-1 a `/#contacto`. Teléfono, correo, dirección de la oficina y horario de atención públicos en "Sitio web". Sin la franja blanca debajo del pie. Va antes de E8a.
 
 ## E7 (planeado y aprobado el 2026-12-13: ver `docs/specs/fase-1-plan.md`)
 
-En dos commits. E7-1, redirecciones de la página anterior: la ficha vieja de un proyecto (`/proyectos/{número}`, por `legacy_id`), `/blog` y `/contacto`. E7-2, importación de solo lectura: estructura de la base anterior confirmada y plan aprobado el 2026-12-13.
+En dos commits. E7-1, redirecciones de la página anterior: la ficha vieja de un proyecto (`/proyectos/{número}`, por `legacy_id`), `/blog` y `/contacto` (la de `/contacto` se quitó en E5e: ahora es la página de contacto). E7-2, importación de solo lectura: estructura de la base anterior confirmada y plan aprobado el 2026-12-13.
 
 ## E5d (pedido del 2026-12-13; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado y aprobado por el dueño tras la revisión en pantalla del 2026-12-13)
 

@@ -7,20 +7,24 @@
 
     The menu (Inicio, Proyectos, Asesores, Cómo comprar, Contacto; across
     from 1024 px, behind "Menú" below) marks the current page (home,
-    catalog or advisors) with aria-current="page" and an underline in the
-    accent blue; on the project and unit pages, "Proyectos" gets the same underline with
-    aria-current="true" (the current section: the page is the project, not
-    the catalog). "Asesores" is there only while an advisor is public
-    (Advisor::anyPublic()). "Cómo comprar" and "Contacto" are anchors and
-    are never marked. The footer carries the company's social networks
-    that have an address, and ends with a discreet "Acceso para asesores" to the sign-in screen, which
-    the menu does not carry.
+    catalog, advisors or contact) with aria-current="page" and an underline
+    in the accent blue; on the project and unit pages, "Proyectos" gets the
+    same underline with aria-current="true" (the current section: the page
+    is the project, not the catalog). "Asesores" is there only while an
+    advisor is public (Advisor::anyPublic()). "Cómo comprar" is an anchor
+    and is never marked. The footer (id "contacto": the floating WhatsApp
+    and the phone bar step aside while it is in view) carries the company's
+    social networks that have an address, the general WhatsApp, "Llamar"
+    and "Correo" with the public phone and email, the office address and
+    the opening hours, each one only with its data, and ends with a
+    discreet "Acceso para asesores" to the sign-in screen, which the menu
+    does not carry.
 
     The header's "Agendar visita" exists only where its form does: with a
     published privacy policy, on the pages that have the form (visitForm:
-    project, unit, and home while it has published projects), to that
-    form; elsewhere, to the form of the home page, and only while there is
-    a published project (without one, the home page has no form).
+    project, unit, contact, and home while it has published projects), to
+    that form; elsewhere, to the form of the contact page, and only while
+    there is a published project (without one, no page has the form).
 
     Meta tags: every page gets its description, canonical address (without
     query string), Open Graph and Twitter card. The image is an absolute
@@ -55,7 +59,7 @@
     $visitHref = match (true) {
         \App\Models\PrivacyPolicy::current() === null => null,
         $visitForm => '#agendar-visita',
-        \App\Models\Project::query()->published()->exists() => route('home').'#agendar-visita',
+        \App\Models\Project::forPublicSite()->exists() => route('site.contact').'#agendar-visita',
         default => null,
     };
     $menuLinkClasses = 'py-3 font-bold text-night no-underline hover:text-dream lg:py-0 [&[aria-current]]:underline [&[aria-current]]:decoration-dream [&[aria-current]]:decoration-2 [&[aria-current]]:underline-offset-8';
@@ -117,7 +121,7 @@
                         <a href="{{ route('site.advisors') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('site.advisors')) aria-current="page" @endif data-test="menu-advisors">{{ __('Advisors') }}</a>
                     @endif
                     <a href="{{ route('home') }}#como-comprar" class="{{ $menuLinkClasses }}">{{ __('How to buy') }}</a>
-                    <a href="#contacto" class="{{ $menuLinkClasses }}">{{ __('Contact') }}</a>
+                    <a href="{{ route('site.contact') }}" class="{{ $menuLinkClasses }}" @if (request()->routeIs('site.contact')) aria-current="page" @endif>{{ __('Contact') }}</a>
                 </nav>
 
                 @if ($visitHref !== null)
@@ -165,29 +169,24 @@
                     @endif
                     <p class="max-w-sm text-white/80">{{ __('Lots and homes with direct financing and no interest.') }}</p>
                     {{-- The company's networks with an address (site settings): inline icons, nothing asked of the networks until a click. --}}
-                    @if ($siteSettings->socialLinks() !== [])
-                        <ul class="mt-2 flex flex-wrap gap-2" aria-label="{{ __('Social networks') }}" data-test="footer-social">
-                            @foreach ($siteSettings->socialLinks() as $network => $link)
-                                <li>
-                                    <a
-                                        href="{{ $link['url'] }}"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        aria-label="{{ __(':network (opens in a new tab)', ['network' => $link['label']]) }}"
-                                        class="flex size-12 items-center justify-center rounded-full text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-sprout"
-                                        data-test="footer-social-{{ $network }}"
-                                    ><x-dynamic-component :component="'site.social.'.$network" class="size-6" /></a>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
+                    <x-site.social-links :links="$siteSettings->socialLinks()" class="mt-2" />
                 </div>
 
                 <div class="grid content-start justify-items-start gap-3">
                     <x-site.label class="text-sprout">{{ __('Contact') }}</x-site.label>
                     <p class="text-white/80">{{ __('Each project page shows its advisors: write to them on WhatsApp and they will answer your questions.') }}</p>
                     <a href="{{ route('projects.catalog') }}" class="font-bold text-white underline decoration-sprout decoration-2">{{ __('See the projects') }}</a>
-                    <x-site.general-whatsapp class="mt-2" />
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        <x-site.general-whatsapp />
+                        {{-- The company's public phone and email: buttons only, the contact page writes them as text. --}}
+                        <x-site.contact-actions :name="$tradeName" :phone="$siteSettings->public_phone" :email="$siteSettings->public_email" test="footer" />
+                    </div>
+                    @if ($siteSettings->office_address !== null)
+                        <p class="flex gap-2 text-white/80" data-test="footer-address"><flux:icon.map-pin variant="mini" class="mt-0.5 shrink-0" /><span><span class="sr-only">{{ __('Office address') }}: </span>{{ $siteSettings->office_address }}</span></p>
+                    @endif
+                    @if ($siteSettings->opening_hours !== null)
+                        <p class="flex gap-2 text-white/80" data-test="footer-hours"><flux:icon.clock variant="mini" class="mt-0.5 shrink-0" /><span class="whitespace-pre-line"><span class="sr-only">{{ __('Opening hours') }}: </span>{{ $siteSettings->opening_hours }}</span></p>
+                    @endif
                 </div>
             </x-site.container>
 

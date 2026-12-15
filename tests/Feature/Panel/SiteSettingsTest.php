@@ -458,3 +458,88 @@ describe('logo and icon', function () {
             ->and(Storage::disk('public')->allFiles())->toHaveCount(4);
     });
 });
+
+describe('public contact', function () {
+    it('saves the public phone, email, office address and opening hours, apart from the email for notices', function () {
+        siteSettingsPage(User::factory()->admin()->create())
+            ->assertSee('Correo para avisos (interno)')
+            ->assertSee('Teléfono de contacto')
+            ->set('publicPhone', '(601) 555-1234')
+            ->set('publicEmail', ' Hola@Example.com ')
+            ->set('officeAddress', 'Calle 1 # 2-3, Pueblo Inventado')
+            ->set('openingHours', "Lunes a viernes, 8:00 a 17:00\r\nSábados, 8:00 a 12:00")
+            ->set('contactEmail', 'avisos@example.com')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertSet('publicPhone', '+57 601 555 1234');
+
+        expect(storedSettings()->only(['public_phone', 'public_email', 'office_address', 'opening_hours', 'contact_email']))->toBe([
+            'public_phone' => '+576015551234',
+            'public_email' => 'hola@example.com',
+            'office_address' => 'Calle 1 # 2-3, Pueblo Inventado',
+            'opening_hours' => "Lunes a viernes, 8:00 a 17:00\nSábados, 8:00 a 12:00",
+            'contact_email' => 'avisos@example.com',
+        ]);
+    });
+
+    it('takes a mobile as the public phone, and an empty field removes the detail', function () {
+        SiteSetting::query()->whereKey(SiteSetting::ID)->update(['public_email' => 'viejo@example.com', 'office_address' => 'Dirección vieja', 'opening_hours' => 'Horario viejo']);
+
+        siteSettingsPage(User::factory()->admin()->create())
+            ->assertSet('officeAddress', 'Dirección vieja')
+            ->set('publicPhone', '300 555 1234')
+            ->set('publicEmail', '')
+            ->set('officeAddress', ' ')
+            ->set('openingHours', '')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(storedSettings()->only(['public_phone', 'public_email', 'office_address', 'opening_hours']))->toBe([
+            'public_phone' => '+573005551234',
+            'public_email' => null,
+            'office_address' => null,
+            'opening_hours' => null,
+        ]);
+    });
+
+    it('rejects invalid public details without saving anything', function (string $property, string $value) {
+        siteSettingsPage(User::factory()->admin()->create())
+            ->set('tradeName', 'Tierras Inventadas')
+            ->set($property, $value)
+            ->call('save')
+            ->assertHasErrors($property);
+
+        expect(storedSettings()->trade_name)->toBeNull();
+    })->with([
+        'phone too short' => ['publicPhone', '300 555'],
+        'phone of another country' => ['publicPhone', '+1 305 555 1234'],
+        'invalid email' => ['publicEmail', 'hola-en-ninguna-parte'],
+        'address over 200 characters' => ['officeAddress', str_repeat('a', 201)],
+        'address in two lines' => ['officeAddress', "Calle 1 # 2-3\nPueblo Inventado"],
+        'hours over 200 characters' => ['openingHours', str_repeat('a', 201)],
+    ]);
+
+    it('accepts an address and hours of exactly 200 characters, accents included', function () {
+        $address = str_repeat('á', 200);
+        $hours = str_repeat('ñ', 100)."\n".str_repeat('é', 99);
+
+        siteSettingsPage(User::factory()->admin()->create())
+            ->set('officeAddress', $address)
+            ->set('openingHours', $hours)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        expect(storedSettings()->office_address)->toBe($address)
+            ->and(storedSettings()->opening_hours)->toBe($hours);
+    });
+
+    it('leaves the public details to administrators only', function () {
+        $page = siteSettingsPage(User::factory()->admin()->create());
+        $this->actingAs(User::factory()->editor()->create());
+
+        $page->set('publicPhone', '300 555 1234')->set('publicEmail', 'hola@example.com')->call('save')->assertForbidden();
+
+        expect(storedSettings()->public_phone)->toBeNull()
+            ->and(storedSettings()->public_email)->toBeNull();
+    });
+});

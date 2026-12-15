@@ -216,7 +216,7 @@ it('links the advisors page from the menu and the sitemap only while an advisor 
                 'Proyectos' => route('projects.catalog'),
                 'Asesores' => route('site.advisors'),
                 'Cómo comprar' => route('home').'#como-comprar',
-                'Contacto' => '#contacto',
+                'Contacto' => route('site.contact'),
             ],
             'current' => ['Asesores'],
         ])

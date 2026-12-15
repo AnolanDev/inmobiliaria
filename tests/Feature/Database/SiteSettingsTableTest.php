@@ -28,7 +28,16 @@ it('rejects inconsistent settings with the right constraint', function (array $v
     'highlight without title' => [['hero_highlight' => 'lote'], 'site_settings_highlight_needs_title'],
     'landline as WhatsApp' => [['whatsapp_number' => '+576015551234'], 'site_settings_whatsapp_valid'],
     'WhatsApp without +57' => [['whatsapp_number' => '3005551234'], 'site_settings_whatsapp_valid'],
+    'public phone without +57' => [['public_phone' => '6015551234'], 'site_settings_public_phone_valid'],
+    'public phone too short' => [['public_phone' => '+57300555'], 'site_settings_public_phone_valid'],
+    'public phone that is neither mobile nor landline' => [['public_phone' => '+575015551234'], 'site_settings_public_phone_valid'],
 ]);
+
+it('takes a mobile or a landline as the public phone', function (string $phone) {
+    DB::table('site_settings')->where('id', 1)->update(['public_phone' => $phone]);
+
+    expect(DB::table('site_settings')->value('public_phone'))->toBe($phone);
+})->with(['mobile' => '+573005551234', 'landline' => '+576015551234']);
 
 it('keeps at most four trust figures, one per position', function () {
     foreach ([1, 2, 3, 4] as $position) {

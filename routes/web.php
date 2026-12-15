@@ -32,12 +32,12 @@ Route::get('proyectos/{slug}/brochure', [SitePageController::class, 'brochure'])
     ->where('slug', '[a-z0-9-]*[a-z][a-z0-9-]*')
     ->name('site.brochure');
 Route::get('asesores', [SitePageController::class, 'advisors'])->name('site.advisors');
+// Also the previous website's contact address: it shows the new page, no redirect (E5e).
+Route::get('contacto', [SitePageController::class, 'contact'])->name('site.contact');
 // The previous website's addresses live on in search engines and shared links (E7).
 Route::permanentRedirect('agentes', '/asesores');
 // Its blog is not imported: the list and any article, at any depth, go to the catalog. Never an article's name here.
 Route::permanentRedirect('blog/{path?}', '/proyectos')->where('path', '.*');
-// Its contact page: the footer of the home page carries the contact details.
-Route::permanentRedirect('contacto', '/#contacto');
 Route::get('politica-de-datos', [SitePageController::class, 'privacyPolicy'])->name('site.privacy-policy');
 
 // For search engines: no session, no user and no cookies, so they can be cached (Referrer-Policy stays).

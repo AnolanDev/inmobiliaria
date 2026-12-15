@@ -16,7 +16,9 @@
     one is in view (by default the project's header actions, the advisors,
     "¿Este es su lote?" and the footer; ids missing from the page are
     skipped). It waits for Alpine (x-cloak) so it never paints over those
-    blocks before knowing it should step aside.
+    blocks before knowing it should step aside. No space is kept for it
+    after the footer: the footer is always among those blocks, so the bar
+    never covers the end of the page.
 --}}
 @props([
     'number',
@@ -37,7 +39,6 @@
 @endphp
 
 @if ($number !== null || $withVisit)
-    <div class="h-20 {{ $hiddenFrom }}" aria-hidden="true"></div>
     <div
         class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 {{ $hiddenFrom }}"
         x-data="hideWhenVisible({{ $watched }})"

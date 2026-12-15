@@ -7,7 +7,9 @@
     while the home page's cover (#portada: carousel and search) is, so it
     never covers the carousel's pause button and dots (WCAG 2.2.2) or the
     search. Only from 640 px: below, the phone bar (x-site.mobile-bar)
-    carries "Agendar visita" and the same WhatsApp.
+    carries "Agendar visita" and the same WhatsApp. No space is kept for it
+    after the footer: it steps aside while the footer is in view, so it
+    never covers the end of the page.
 --}}
 @props(['floating' => false])
 
@@ -15,7 +17,6 @@
 
 @if ($link !== null)
     @if ($floating)
-        <div class="hidden h-20 sm:block" aria-hidden="true"></div>
         <div
             class="fixed right-4 bottom-4 z-30 hidden sm:block"
             x-data="hideWhenVisible('contacto', 'visite-el-terreno', 'portada')"

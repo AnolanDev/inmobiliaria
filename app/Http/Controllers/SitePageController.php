@@ -8,6 +8,7 @@ use App\Models\Advisor;
 use App\Models\Municipality;
 use App\Models\PrivacyPolicy;
 use App\Models\Project;
+use App\Models\SiteSetting;
 use App\Models\Unit;
 use App\Support\Format;
 use Illuminate\Contracts\View\View;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The public home, project, unit and advisors pages, and the privacy policy. No
+ * The public home, project, unit, advisors and contact pages, and the privacy policy. No
  * session needed: only published projects, read with their public columns,
  * and only a published policy; anything else is a 404. A project's
  * brochure is only ever downloaded, never shown in the browser. The
@@ -146,6 +147,36 @@ class SitePageController extends Controller
             'featured' => $advisors->filter(fn (Advisor $advisor): bool => $advisor->featured_slot !== null)->values(),
             'others' => $advisors->filter(fn (Advisor $advisor): bool => $advisor->featured_slot === null)->values(),
         ]);
+    }
+
+    /**
+     * "Contáctenos": the company's public channels (general WhatsApp, phone,
+     * email), its office address, opening hours and social networks, and
+     * the visit form with the published projects to choose (only with a
+     * published privacy policy). Without any of them, a short notice that
+     * is not indexed. Never the internal email for notices.
+     */
+    public function contact(): View
+    {
+        return view('pages.site.contact', ['settings' => SiteSetting::current(), ...self::contactPage()]);
+    }
+
+    /**
+     * What the contact page has: the visit form (a published privacy
+     * policy and a published project to choose) and, with it or with any
+     * public channel, something to show. The page and the sitemap ask the
+     * same question here, so they never disagree.
+     *
+     * @return array{hasVisitForm: bool, hasContent: bool}
+     */
+    public static function contactPage(): array
+    {
+        $hasVisitForm = PrivacyPolicy::current() !== null && Project::forPublicSite()->exists();
+
+        return [
+            'hasVisitForm' => $hasVisitForm,
+            'hasContent' => $hasVisitForm || SiteSetting::current()->hasPublicContact(),
+        ];
     }
 
     /**

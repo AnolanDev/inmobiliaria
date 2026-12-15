@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Advisor;
 use App\Models\Municipality;
 use App\Models\PrivacyPolicy;
 use App\Models\Project;
@@ -224,7 +225,7 @@ describe('Agendar visita', function () {
         $unit = catalogUnit($project, 100);
         PrivacyPolicy::factory()->create();
 
-        foreach ([route('home'), route('projects.catalog'), route('site.project', $project->slug), route('site.unit', [$project->slug, $unit->id])] as $url) {
+        foreach ([route('home'), route('projects.catalog'), route('site.contact'), route('site.project', $project->slug), route('site.unit', [$project->slug, $unit->id])] as $url) {
             $this->get($url)->assertOk()
                 ->assertDontSee('data-test="header-visit"', false)
                 ->assertDontSee('data-test="menu-visit"', false)
@@ -232,31 +233,33 @@ describe('Agendar visita', function () {
         }
     });
 
-    it('does not exist without published projects, since the home page has no form then', function () {
+    it('does not exist without published projects, since no page has the form then', function () {
         Project::query()->published()->update(['published_at' => null]);
         publishPolicy();
 
-        foreach ([route('home'), route('projects.catalog'), route('site.privacy-policy')] as $url) {
+        foreach ([route('home'), route('projects.catalog'), route('site.contact'), route('site.privacy-policy')] as $url) {
             $this->get($url)->assertOk()
                 ->assertDontSee('data-test="header-visit"', false)
                 ->assertDontSee('id="agendar-visita"', false);
         }
     });
 
-    it('leads to the form of the same page, or to the one of the home page', function () {
+    it('leads to the form of the same page, or to the one of the contact page', function () {
         $project = catalogProject();
         $unit = catalogUnit($project, 100);
         publishPolicy();
 
         $button = fn (string $url): string => (string) str($this->get($url)->assertOk()->getContent())->after('<header')->before('</header>');
 
-        foreach ([route('home'), route('site.project', $project->slug), route('site.unit', [$project->slug, $unit->id])] as $url) {
+        foreach ([route('home'), route('site.contact'), route('site.project', $project->slug), route('site.unit', [$project->slug, $unit->id])] as $url) {
             expect($button($url))->toContain('href="#agendar-visita"');
             $this->get($url)->assertSee('id="agendar-visita"', false);
         }
 
-        foreach ([route('projects.catalog'), route('site.privacy-policy')] as $url) {
-            expect($button($url))->toContain('href="'.route('home').'#agendar-visita"');
+        Advisor::factory()->public()->create();
+
+        foreach ([route('projects.catalog'), route('site.advisors'), route('site.privacy-policy')] as $url) {
+            expect($button($url))->toContain('href="'.route('site.contact').'#agendar-visita"');
         }
     });
 

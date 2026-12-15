@@ -185,14 +185,14 @@ function sitePageDom(string $url): DOMXPath
     return new DOMXPath($document);
 }
 
-it('replaces the floating WhatsApp below 640 px with the phone bar: "Agendar visita" to the home page form and the general WhatsApp', function () {
+it('replaces the floating WhatsApp below 640 px with the phone bar: "Agendar visita" to the home page form (from the catalog, the contact page one) and the general WhatsApp', function () {
     useSiteSettings(['whatsapp_number' => '+573005551234']);
     PrivacyPolicy::factory()->published()->create();
     PrivacyPolicy::forgetCurrent();
     catalogProject();
     $chat = generalChat(__('Hello, I would like information about the projects.'));
 
-    foreach ([route('home') => '#agendar-visita', route('projects.catalog') => route('home').'#agendar-visita'] as $url => $visit) {
+    foreach ([route('home') => '#agendar-visita', route('projects.catalog') => route('site.contact').'#agendar-visita'] as $url => $visit) {
         $xpath = sitePageDom($url);
         $bar = $xpath->query('//*[@data-test="mobile-bar"]')->item(0);
         $floating = $xpath->query('//*[@data-test="general-whatsapp-floating"]')->item(0);
@@ -335,3 +335,71 @@ it('shows in the footer an icon for each company network with an address, named 
         ->not->toMatch('/<(img|script|iframe)[^>]+(instagram|linkedin)/i');
     expect(strpos($html, 'footer-social-instagram'))->toBeLessThan((int) strpos($html, 'footer-social-linkedin'));
 });
+
+it('shows in the footer "Llamar" and "Correo" with the public phone and email, the address and the hours, each one only with its data', function () {
+    $footer = fn (): string => (string) str((string) $this->get(route('projects.catalog'))->assertOk()->getContent())->after('<footer')->before('</footer>');
+
+    expect($footer())->not->toContain('data-test="footer-call"')
+        ->not->toContain('data-test="footer-email"')
+        ->not->toContain('data-test="footer-address"')
+        ->not->toContain('data-test="footer-hours"');
+
+    useSiteSettings([
+        'trade_name' => 'Tierras Inventadas',
+        'public_phone' => '+576015551234',
+        'public_email' => 'hola@example.com',
+        'office_address' => 'Calle 1 # 2-3, Pueblo <Inventado>',
+        'opening_hours' => "Lunes a viernes\nSábados",
+    ]);
+    $html = $footer();
+
+    expect($html)->toContain('href="tel:+576015551234"')
+        ->toContain('aria-label="Llamar a Tierras Inventadas"')
+        ->toContain('href="mailto:hola@example.com"')
+        ->toContain('aria-label="Enviar un correo a Tierras Inventadas"')
+        ->toContain('Calle 1 # 2-3, Pueblo &lt;Inventado&gt;</span></p>')
+        ->toContain('<span class="whitespace-pre-line"><span class="sr-only">Horario de atención: </span>Lunes a viernes'."\n".'Sábados</span>')
+        // Buttons only: the number and the email as text are for the contact page.
+        ->not->toContain('+57 601 555 1234')
+        ->not->toContain('>hola@example.com<');
+
+    useSiteSettings(['public_phone' => null, 'opening_hours' => null]);
+
+    expect($footer())->toContain('data-test="footer-email"')->toContain('data-test="footer-address"')
+        ->not->toContain('data-test="footer-call"')
+        ->not->toContain('data-test="footer-hours"');
+});
+
+it('keeps no space after the footer for the floating WhatsApp or the phone bar: both step aside while the footer is in view', function (string $page) {
+    useSiteSettings(['whatsapp_number' => '+573005551234']);
+    PrivacyPolicy::factory()->published()->create();
+    PrivacyPolicy::forgetCurrent();
+    $project = catalogProject();
+    $unit = Unit::factory()->for($project)->create(['status' => UnitStatus::Available]);
+
+    $url = match ($page) {
+        'home' => route('home'),
+        'catalog' => route('projects.catalog'),
+        'project' => route('site.project', $project->slug),
+        'unit' => route('site.unit', ['slug' => $project->slug, 'unit' => $unit->id]),
+    };
+    $html = (string) $this->get($url)->assertOk()->getContent();
+
+    $afterFooter = (string) str($html)->after('</footer>');
+    // The bar is there, and no empty block holds its height (it showed as a white band under the footer).
+    expect($html)->toContain('data-test="mobile-bar"')
+        ->not->toMatch('/<div class="[^"]*\bh-20\b[^"]*" aria-hidden="true"><\/div>/')
+        // Nor a bottom padding on the page that would do the same.
+        ->not->toMatch('/<(body|main)\b[^>]*class="[^"]*\b(pb|py|p)-\d/')
+        ->and($afterFooter)->not->toContain('aria-hidden="true"></div>');
+
+    // After the footer, only fixed elements (the bar and the floating button, which cover nothing while it is in view) and scripts.
+    $document = new DOMDocument;
+    libxml_use_internal_errors(true);
+    $document->loadHTML($html);
+    libxml_clear_errors();
+    $afterFooterElements = collect(iterator_to_array((new DOMXPath($document))->query('//footer/following-sibling::*')))
+        ->reject(fn (DOMElement $element): bool => $element->tagName === 'script' || in_array('fixed', explode(' ', $element->getAttribute('class')), true));
+
+    expect($afterFooterElements)->toBeEmpty();
+})->with(['home', 'catalog', 'project', 'unit']);

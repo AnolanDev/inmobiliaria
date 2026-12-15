@@ -50,6 +50,7 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E5c + E6 | Confianza, conversión y rediseño del sitio según el diseño v2, con las solicitudes de visita (E6) en medio; en cuatro commits: E5c-1, E6, E5c-2 y E5c-3 | E5b | `feat(projects): add summary, services, legal details, travel times, brochure and masterplan`, `feat(leads): add visit requests with consent, spam protection and lead management`, `feat(site): redesign header, home and catalog after design v2`, `feat(site): redesign project and unit pages after design v2` |
 | E5d | Página pública de asesores, orden y destacados de asesores, y redes sociales de la empresa (agregado el 2026-12-13) | E5c + E6 | `feat(site): add advisors page with manual order, featured advisors and company social links` |
 | E7 | Migración desde la página anterior y redirecciones, en dos commits: E7-1 (redirecciones) y E7-2 (importación) | E2b-1, E2b-2, E5d | `feat(site): redirect legacy project, blog and contact URLs`, `feat(import): add read-only legacy import` |
+| E5e | Página de contacto y datos públicos de contacto de la empresa (agregado el 2026-12-14) | E7-1 | `feat(site): add contact page with public company phone and email` |
 | E8b | Despliegue completo en el subdominio de pruebas | todo lo anterior | `docs: record production deployment checks` |
 | E8c | Cambio de dominio y apagado de la página anterior | E8b | `docs: record domain cutover` |
 
@@ -64,6 +65,8 @@ Agregado el 2026-12-06 (después de E3): E2c, amenidades, va antes de E4a. E5a d
 Cambio de orden del 2026-12-08 (después de E5a-2): E5b va antes que E5c, porque E5c depende de lo que trae E5b (correo general, política de datos publicada y ajustes del sitio). El pedido de E5c (con E6) queda en `docs/pendientes.md` hasta planearlo.
 
 Agregado el 2026-12-13 (después de E5c-3, aprobado por el dueño del producto): E5d, la página pública de asesores, va antes de E7. La página anterior tenía una (`/agentes`, todos en una sola página) y el sitio nuevo no tenía ni página ni enlace en el menú.
+
+Agregado el 2026-12-14 (después de E7, aprobado por el dueño del producto): E5e, la página de contacto, va antes de E8a. "Contacto" del menú llevaba al pie (`/#contacto`), que por ser corto deja la pantalla en el final del bloque anterior, y el sitio no tenía teléfono ni correo públicos de la empresa.
 
 Cambio de plan del 2026-12-08 (al planear E5c, aprobado por el dueño del producto): E6 se une a E5c y el formulario "Agende su visita" es el formulario de contacto de E6. Orden: E5c-1 (datos nuevos del proyecto y panel), E6 (solicitudes de visita), E5c-2 (encabezado, inicio y catálogo según el diseño v2) y E5c-3 (fichas de proyecto y de unidad según el diseño v2). Los rangos del filtro por tamaño van en `config/catalog.php`, no en el código; el brochure se descarga, no se muestra en el navegador.
 
@@ -665,7 +668,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 
 1. ~~**Amenidades importadas:** entran con estado "Lista".~~ **Anulada el 2026-12-13** al conocer la estructura: la base anterior no tiene amenidades, así que no se importan (las elige el editor antes de publicar).
 2. **Blog:** la página anterior tiene un solo artículo y no se importa. Toda dirección `/blog` (la lista, `/blog/` y cualquier `/blog/{lo-que-sea}`, también con varios niveles) redirige con 301 a `/proyectos`, con una regla general: ningún nombre de artículo en el repositorio. Solo `/blog` y lo que va debajo de `/blog/`: `/blogger` o `/bloque` no se tocan (404).
-3. **Demás direcciones de la página anterior:** `/contacto` → 301 a `/#contacto` (el pie, con los datos de contacto); la ficha de un proyecto, `/proyectos/{id numérico}` (por ejemplo `/proyectos/24`, sin más segmentos; patrón confirmado por el dueño el 2026-12-13) → la ficha nueva por `legacy_id`; `/agentes` ya está (E5d). Cualquier otra dirección vieja da un 404 normal: nada de "todo al inicio", que los buscadores tratan como un 404 disfrazado.
+3. **Demás direcciones de la página anterior:** ~~`/contacto` → 301 a `/#contacto` (el pie, con los datos de contacto);~~ `/contacto` muestra la página de contacto de E5e, sin redirección (cambio del 2026-12-14); la ficha de un proyecto, `/proyectos/{id numérico}` (por ejemplo `/proyectos/24`, sin más segmentos; patrón confirmado por el dueño el 2026-12-13) → la ficha nueva por `legacy_id`; `/agentes` ya está (E5d). Cualquier otra dirección vieja da un 404 normal: nada de "todo al inicio", que los buscadores tratan como un 404 disfrazado.
 4. **Formulario de contacto general** (sin proyecto) de la página anterior: no se replica en la Fase 1. Las consultas generales van por WhatsApp y el pie. Anotado en `docs/pendientes.md` como posible mejora de la Fase 2.
 5. **La página anterior y su base se eliminan después de E8c:** la importación real corre antes, en el subdominio de pruebas (E8b), y su reporte se revisa antes de E8c. Por eso:
    - todo archivo se copia y se procesa hacia los discos propios; nada queda apuntando a la página anterior;
@@ -688,9 +691,9 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 
 - `Route::permanentRedirect` en `routes/web.php`, sin controlador:
   - `blog/{path?}` (con `where('path', '.*')`) → `/proyectos`;
-  - `contacto` → `/#contacto`.
+  - ~~`contacto` → `/#contacto`~~: quitada en E5e (2026-12-14). `/contacto` es ahora la página de contacto y responde 200. El sitio aún no estaba en el dominio público, así que ningún buscador ni navegador guardó el 301.
 - `proyectos/{legacyId}` (`where('legacyId', '[1-9][0-9]{0,17}')`: sin ceros a la izquierda y dentro de un BIGINT; nunca choca con una ficha, porque un slug siempre tiene una letra, CHECK `projects_slug_has_letter`) → `SitePageController::legacyProject` (duda 3): 301 a la ficha si el proyecto con ese `legacy_id` está publicado (leído con `Project::forPublicSite()`); 302 a `/proyectos` si existe sin publicar (de un borrador solo se comprueba que existe); 404 si no existe. Patrón confirmado por el dueño del producto el 2026-12-13: `/proyectos/{id numérico}`, sin más segmentos (`/proyectos/24/algo` da 404).
-- **Pruebas** (`LegacyRedirectsTest`): ficha vieja publicada → 301 a la ficha; en borrador → 302 al catálogo; sin proyecto → 404; `/proyectos/024`, `/proyectos/24/algo` y un número de más de 18 cifras → 404; la ficha por slug sigue igual. 301 a `/proyectos` desde `/blog`, `/blog/`, `/blog/un-articulo` y `/blog/2024/05/un-articulo`, también con parámetros en la URL; `/blogger` y `/bloque` siguen en 404; `/contacto` → 301 a `/#contacto`. Con datos inventados: ningún nombre de artículo real.
+- **Pruebas** (`LegacyRedirectsTest`): ficha vieja publicada → 301 a la ficha; en borrador → 302 al catálogo; sin proyecto → 404; `/proyectos/024`, `/proyectos/24/algo` y un número de más de 18 cifras → 404; la ficha por slug sigue igual. 301 a `/proyectos` desde `/blog`, `/blog/`, `/blog/un-articulo` y `/blog/2024/05/un-articulo`, también con parámetros en la URL; `/blogger` y `/bloque` siguen en 404; ~~`/contacto` → 301 a `/#contacto`~~ `/contacto` responde 200 con la página de contacto (E5e). Con datos inventados: ningún nombre de artículo real.
 
 #### E7-2 — Importación (estructura confirmada y plan aprobado el 2026-12-13)
 
@@ -764,6 +767,60 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 
 **Usuario:** crea `inmobiliaria_legacy_test` en local y la carga como root; vuelve a ejecutar `users.sql`; en el hosting (E8b), revisa el espacio en disco, crea el usuario de solo lectura, configura `LEGACY_*`, ejecuta `--dry-run` en el subdominio de pruebas y revisa el reporte; comprime los videos marcados (HandBrake, "Fast 720p30") y los deja en la carpeta de reemplazo; ejecuta la importación real; recoge la autorización firmada de cada asesor antes de hacerlo público.
 
+### E5e — Página de contacto y datos públicos de contacto de la empresa (plan aprobado el 2026-12-14)
+
+Pedido del dueño del producto tras revisar el sitio en pantalla, antes de E8a. Un commit: `feat(site): add contact page with public company phone and email`. Mismos principios que E5c y E5d: diseño v2, componentes propios del sitio, cada bloque solo con datos y nada de terceros antes de un clic.
+
+**Problemas vistos en pantalla y su causa:**
+
+1. "Contacto" del menú llevaba a `/#contacto`, el pie. Como el pie es corto y está al final, el navegador no puede subirlo hasta arriba y la pantalla queda mostrando el final del bloque anterior (en el inicio, el formulario de "Camine el terreno").
+2. Franja blanca debajo del pie: el WhatsApp flotante reservaba 80 px de alto después del pie (visible desde 640 px, en el inicio y el catálogo), y la barra del celular otros 80 px (por debajo de 640 px en el inicio y el catálogo, y por debajo de 1024 px en las fichas). Ese espacio no sirve en ningún caso: los dos se ocultan mientras el pie está a la vista (`hideWhenVisible` con `contacto`), así que nunca tapan el final de la página. Se quitan los dos espacios.
+3. El pie no mostraba correo ni redes: las redes salen solo con dirección cargada en "Sitio web" (en la base local no había ninguna) y el único correo de "Sitio web" es el de los avisos, que nunca se muestra en el sitio. Faltaban un teléfono y un correo públicos.
+
+**Decisiones del dueño del producto (2026-12-14):**
+
+1. El teléfono y el correo de la empresa se muestran también como texto, solo en `/contacto`, junto a los botones (no son datos personales y en escritorio `tel:` casi nunca funciona). La regla "nunca como texto" sigue siendo de los asesores (Ley 1581).
+2. "Agendar visita" del encabezado y de la barra del celular, en las páginas sin formulario propio (catálogo, `/asesores`, la política de datos), lleva al formulario de `/contacto` (`/contacto#agendar-visita`) en lugar del formulario del inicio. El inicio, las fichas y `/contacto` llevan al formulario de la misma página.
+3. Sin ningún canal (WhatsApp, teléfono, correo, redes, dirección, horario) ni formulario, `/contacto` responde 200 con "Pronto encontrará aquí nuestros datos de contacto." y "Ver los proyectos", con `noindex, follow` y fuera del sitemap (como `/asesores` sin asesores). "Contacto" sigue en el menú.
+4. "Llamar" usa solo el teléfono de contacto: nunca el WhatsApp general como respaldo. Si es el mismo celular, se escribe también en "Teléfono de contacto".
+5. El formulario sigue exigiendo un proyecto. El formulario general sin proyecto sigue como posible mejora de la Fase 2 (`docs/pendientes.md`).
+6. "Dirección de la oficina" y "Horario de atención" (opcionales, hasta 200 caracteres cada uno, solo el administrador): en `/contacto` y en el pie, como texto y solo con datos, sin mapa.
+
+- **Migración** (nueva; la aplica el dueño del producto): `2026_12_14_010000_add_public_contact_to_site_settings`, en `site_settings`:
+  - `public_phone` (hasta 13 caracteres, opcional): celular o fijo, `+57` y diez dígitos, con el CHECK `site_settings_public_phone_valid` (la misma regla de `advisors_phone_valid`);
+  - `public_email` (opcional): validado por la aplicación y guardado en minúsculas;
+  - `office_address` y `opening_hours` (hasta 200 caracteres, opcionales): texto plano. La dirección es de una línea; el horario admite saltos de línea ("Lunes a viernes…" y "Sábados…") y se muestra respetándolos, siempre escapado.
+- **Panel, "Sitio web"** (solo administrador, `SiteSettingPolicy`, con `SaveSiteSettings` como los demás ajustes): campos "Teléfono de contacto" (`ColombianPhone`, celular o fijo), "Correo de contacto", "Dirección de la oficina" y "Horario de atención", con la ayuda "Se muestra en el sitio". El campo de hoy pasa a llamarse "Correo para avisos (interno)", con su ayuda de siempre (nunca se muestra en el sitio). Vacío quita el dato.
+- **Página `/contacto`** (ruta `site.contact`, `SitePageController::contact`, título "Contáctenos"):
+  - ruta de navegación Inicio › Contacto con `BreadcrumbList` (`x-site.breadcrumbs`);
+  - la frase "Escríbanos, llámenos o agende una visita a cualquiera de nuestros proyectos.";
+  - **canales:** WhatsApp (el general, con el mensaje del botón general), "Llamar" (`tel:` con `public_phone`) y "Correo" (`mailto:` con `public_email`), cada uno solo con su dato y con nombre accesible ("Escribir por WhatsApp", "Llamar a :nombre comercial", "Enviar un correo a :nombre comercial"). Junto a "Llamar" y "Correo", el número (`ColombianPhone::format`) y el correo como texto (decisión 1). Debajo, la dirección y el horario, solo con datos, y las redes de la empresa con ícono y nombre (`target="_blank"`, `rel="noopener noreferrer"`), solo las que tienen dirección;
+  - **formulario** "Agende su visita" en modo selector de proyecto (`id="agendar-visita"`), sobre fondo noche como "Camine el terreno"; solo con política publicada y con proyectos publicados, como en el inicio;
+  - en escritorio, los canales a la izquierda y el formulario a la derecha; sin formulario, una sola columna. En el celular, en el orden del documento: canales y luego formulario;
+  - sin barra fija del celular ni WhatsApp flotante (la página es de contacto y los botones están arriba, como en `/asesores`), así que nunca hay dos WhatsApp a la vez;
+  - SEO: meta descripción propia ("Escríbanos por WhatsApp, llámenos o agende una visita a nuestros proyectos de lotes."), `canonical` de `APP_URL`, Open Graph con el logo; en el sitemap sin `lastmod` (salvo la decisión 3);
+  - el correo de avisos (`contact_email`) nunca aparece en la página, ni sin correo público;
+  - número fijo de consultas.
+- **Componentes:** los botones de contacto de los asesores (`x-site.advisor-actions`) y los íconos de redes del pie pasan a componentes reutilizables que reciben los datos (nombre, WhatsApp, teléfono, correo; las redes), para no duplicar marcado. Los asesores siguen sin el teléfono ni el correo como texto.
+- **Menú:** "Contacto" lleva a `/contacto` (ya no a `#contacto`) y se marca con `aria-current="page"` en esa página. El pie conserva su id `contacto` (lo usan la barra y el flotante para ocultarse).
+- **Pie:** en la columna "Contacto", además del WhatsApp general, "Llamar" y "Correo" con los datos públicos (solo botones, sin el texto), y la dirección y el horario como texto, solo con datos. Las redes siguen debajo del logo.
+- **Redirección:** se quita `Route::permanentRedirect('contacto', '/#contacto')` de E7-1; la dirección vieja muestra la página nueva (200).
+- **Espacios después del pie:** se quitan el del WhatsApp flotante y el de la barra del celular (problema 2).
+- **Pruebas:**
+  - `/contacto`: título, frase, ruta de navegación con `aria-current` y su `BreadcrumbList`, meta descripción y `canonical`; en el sitemap;
+  - cada canal solo con su dato (WhatsApp, "Llamar" con el número como texto, "Correo" con el correo como texto, dirección, horario con sus saltos de línea y escapado, cada red); el correo de avisos nunca aparece;
+  - sin ningún canal ni formulario: el aviso, `noindex, follow`, fuera del sitemap y "Contacto" sigue en el menú;
+  - el formulario solo con política publicada y proyectos publicados; el selector ofrece solo publicados;
+  - sin barra fija ni WhatsApp flotante en `/contacto`;
+  - el menú: "Contacto" lleva a `/contacto` y `aria-current="page"` solo ahí;
+  - "Agendar visita" del encabezado y de la barra del catálogo llevan a `/contacto#agendar-visita`; en el inicio, las fichas y `/contacto`, a `#agendar-visita`;
+  - el pie: "Llamar", "Correo", dirección y horario solo con datos, sin el número ni el correo como texto;
+  - en ninguna página queda espacio reservado después del pie;
+  - `/contacto` responde 200, no 301 (cambia `LegacyRedirectsTest`), y cambian las pruebas del menú (`AdvisorsPageTest`);
+  - panel: solo el administrador cambia los campos nuevos; se rechazan un teléfono inválido, un correo inválido y una dirección o un horario de más de 200 caracteres; el correo se guarda en minúsculas; la base rechaza un teléfono fuera de formato;
+  - número fijo de consultas en `/contacto`.
+- **Revisión en el navegador** (escritorio, tableta y celular): la página de contacto con y sin formulario, el pie con los datos nuevos, que no quede franja blanca debajo del pie y "Contacto" marcado en el menú.
+
 ### E8b — Despliegue completo en el subdominio de pruebas
 
 - Subida de la versión final, migraciones con el dueño, importación real, invitación de usuarios, revisión de contenido y publicación por el editor. El subdominio sigue protegido con usuario y contraseña.
@@ -778,7 +835,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 - La raíz del documento del dominio principal pasa a `<ruta>/public`; se quitan la protección con contraseña y `noindex`; `APP_ENV=production`.
 - **La página anterior se apaga:** no queda en línea en ningún subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo con el usuario de solo lectura; después el dueño del producto decide eliminarlos.
 - Antes: el reporte de la importación real de E8b está revisado (la página anterior se elimina después).
-- Se comprueban las redirecciones de la página anterior (la ficha de un proyecto, `/blog`, `/blog/`, `/blog/a/b`, `/contacto` y `/agentes`, por ejemplo con `curl -I`) y el `sitemap.xml`. En el hosting, la regla de barra final de `public/.htaccess` hace que `/blog/` pase por dos 301 (a `/blog` y luego a `/proyectos`): el destino es el correcto.
+- Se comprueban las redirecciones de la página anterior (la ficha de un proyecto, `/blog`, `/blog/`, `/blog/a/b` y `/agentes`, por ejemplo con `curl -I`; `/contacto` responde 200 desde E5e) y el `sitemap.xml`. En el hosting, la regla de barra final de `public/.htaccess` hace que `/blog/` pase por dos 301 (a `/blog` y luego a `/proyectos`): el destino es el correcto.
 - Se quitan del `.env` las variables `LEGACY_*` y en el hosting el usuario de solo lectura y la carpeta de videos de reemplazo.
 
 ## Verificar en el hosting (antes de E8a)
