@@ -9,13 +9,22 @@ El proyecto usa MariaDB 10.11 (la versión de producción) con dos usuarios de r
 
 Las conexiones conservan los nombres `mysql` y `mysql_owner`, pero usan el driver `mariadb` (ver `config/database.php`).
 
-Bases del proyecto en local: `inmobiliaria` (desarrollo), `inmobiliaria_test` (suite de pruebas) e `inmobiliaria_test_hook` (pruebas del hook de Claude Code).
+Bases del proyecto en local: `inmobiliaria` (desarrollo), `inmobiliaria_test` (suite de pruebas) e `inmobiliaria_test_hook` (pruebas del hook de Claude Code). Además, `inmobiliaria_legacy_test` (E7-2): una copia inventada de la base de la página anterior, con su estructura y datos inventados (`tests/Fixtures/legacy/legacy.sql`), que leen las pruebas de la importación. La crea y la carga root:
+
+```bash
+docker exec -i inmobiliaria-mariadb mariadb -uroot -e "CREATE DATABASE IF NOT EXISTS inmobiliaria_legacy_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+docker exec -i inmobiliaria-mariadb mariadb -uroot inmobiliaria_legacy_test < tests/Fixtures/legacy/legacy.sql
+```
+
+El segundo comando se puede repetir: vuelve a crear sus tablas cuando cambie el archivo.
 
 El usuario de la aplicación **no puede migrar**: sin `CREATE`, `ALTER`, `DROP`, `INDEX`, `REFERENCES`, `TRIGGER` ni `GRANT OPTION`. Toda migración va por la conexión `mysql_owner`.
 
 ## Local: MariaDB en Docker
 
-En local, MariaDB corre en el contenedor Docker `inmobiliaria-mariadb`, con la imagen `mariadb:10.11.19` fijada por digest (la misma del CI), publicado solo en `127.0.0.1:3307`. En la misma máquina puede haber otro servidor MySQL en el puerto 3306 que no pertenece a este proyecto y no se toca. Para crear el contenedor, su red y su volumen, comprobarlo o deshacerlo todo, ver el paso B3 de `docs/specs/fase-0b-plan.md`.
+En local, MariaDB corre en el contenedor Docker `inmobiliaria-mariadb`, con la imagen `mariadb:10.11.20` fijada por digest (la misma del CI), publicado solo en `127.0.0.1:3307`. En la misma máquina puede haber otro servidor MySQL en el puerto 3306 que no pertenece a este proyecto y no se toca. Para crear el contenedor, su red y su volumen, comprobarlo o deshacerlo todo, ver el paso B3 de `docs/specs/fase-0b-plan.md`, con la imagen y los argumentos del servidor de E0 en `docs/specs/fase-1-plan.md`.
+
+- El servidor arranca con `--sql-mode=` y `--character-set-server=latin1 --collation-server=latin1_swedish_ci`, como producción. Así las pruebas de modo estricto y de `utf8mb4` de `DatabaseServerTest` solo pasan si los pone la aplicación. Las tres bases del proyecto se crearon en `utf8mb4`, como queda la de producción después de su `ALTER DATABASE`.
 
 - `.env` y `.env.testing`: `DB_HOST=127.0.0.1` y `DB_PORT=3307`. `DB_HOST` nunca debe ser `localhost`: PHP usaría el socket Unix y llegaría a otro servidor, no al contenedor.
 - El servidor del contenedor corre con `TZ=America/Bogota` (-05:00), como producción. La aplicación fuerza cada sesión a UTC (ver "Zona horaria").
@@ -51,7 +60,7 @@ unset OWNER_PW APP_PW; unset -f esc
 - `esc` duplica las comillas simples y las barras invertidas, así que la contraseña puede contener cualquier carácter.
 - Al final, el script muestra una tabla de permisos por usuario y nivel (global, base, tabla y columna), leída de `information_schema`. **Nunca muestra hashes**: en MariaDB, `SHOW GRANTS` incluye el hash de la contraseña (`IDENTIFIED BY PASSWORD '*…'`), por eso no se usa.
 
-Resultado esperado: para `inmobiliaria_app`, `USAGE` en "global \*.\*" y `DELETE, INSERT, SELECT, UPDATE` en cada una de las tres bases; para `inmobiliaria_owner`, `USAGE` global y todos los permisos solo en las tres bases. `grant_option` en `NO` en todas las filas.
+Resultado esperado: para `inmobiliaria_app`, `USAGE` en "global \*.\*", `DELETE, INSERT, SELECT, UPDATE` en cada una de las tres bases y solo `SELECT` en `inmobiliaria_legacy_test`; para `inmobiliaria_owner`, `USAGE` global y todos los permisos solo en las tres bases. `grant_option` en `NO` en todas las filas.
 
 Variante con redirección `<`: también funciona si las variables y el script están en un archivo, pero ese archivo tendría las contraseñas en disco. Por eso se recomienda la tubería.
 
@@ -69,7 +78,7 @@ DB_OWNER_PASSWORD=...
 Comprobación sin mostrar secretos:
 
 ```bash
-php artisan db:show                                # conecta como inmobiliaria_app: MariaDB 10.11.19, 127.0.0.1, 3307
+php artisan db:show                                # conecta como inmobiliaria_app: MariaDB 10.11.20, 127.0.0.1, 3307
 php artisan migrate --database=mysql_owner         # migra como dueño
 ```
 
@@ -100,9 +109,9 @@ Además, la prueba `tests/Feature/Database/AppUserPrivilegesTest.php` falla si e
 
 ### Triggers y registro binario
 
-A diferencia de MySQL 8.0, MariaDB no activa el registro binario por defecto. En local y en el CI está apagado (`@@log_bin = 0`), así que el dueño puede crear triggers con su permiso `TRIGGER`. Con el registro binario activo, crear un trigger exige además `SUPER` o la variable global `log_bin_trust_function_creators=1`; sin eso ni el dueño puede (error 1419).
+A diferencia de MySQL 8.0, MariaDB no activa el registro binario por defecto. Está apagado en producción (comprobado en B0, donde además se creó un trigger de prueba), en local y en el CI (`@@log_bin = 0`), así que el dueño crea triggers con su permiso `TRIGGER`. Con el registro binario activo, crear un trigger exigiría además `SUPER` o la variable global `log_bin_trust_function_creators=1`; sin eso ni el dueño podría (error 1419).
 
-Producción manda: el dueño del producto verifica el registro binario y la creación de un trigger en producción (B0 de `docs/specs/fase-0b-plan.md`). Si allí está activo, se replica:
+Si el hosting llegara a activarlo, se replica:
 
 - **Local:** se recrea el contenedor con argumentos del servidor al final de `docker run` (`--log-bin=mariadb-bin --binlog-format=ROW`, y `--log-bin-trust-function-creators=1` solo si producción lo tiene). Los datos siguen en el volumen. Ver el paso 7 de B3.
 - **CI:** los servicios de GitHub Actions no aceptan argumentos del servidor, así que la base se levanta con `docker run` en un paso propio.

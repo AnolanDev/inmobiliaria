@@ -19,8 +19,11 @@ it('runs as a user limited to SELECT, INSERT, UPDATE and DELETE', function () {
         ->map(fn (object $row): string => (string) array_values((array) $row)[0])
         ->map(fn (string $grant): string => (string) preg_replace('/ IDENTIFIED (?:BY PASSWORD|VIA) .*?(?= WITH |$)/', '', $grant));
 
+    // Plus read-only access to the invented copy of the previous website's
+    // database that the import tests read (E7-2), and nothing more there.
     $unexpected = $grants->reject(fn (string $grant): bool => str_starts_with($grant, 'GRANT USAGE ON *.* TO ')
-        || preg_match('/^GRANT SELECT, INSERT, UPDATE, DELETE ON `[A-Za-z0-9_]+`\.\* TO /', $grant) === 1);
+        || preg_match('/^GRANT SELECT, INSERT, UPDATE, DELETE ON `[A-Za-z0-9_]+`\.\* TO /', $grant) === 1
+        || str_starts_with($grant, 'GRANT SELECT ON `inmobiliaria_legacy_test`.* TO '));
 
     expect($unexpected->all())->toBe([])
         ->and($grants->contains(fn (string $grant): bool => str_contains($grant, "SELECT, INSERT, UPDATE, DELETE ON `{$database}`.*")))->toBeTrue()

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\UploadLimit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(UploadLimit::class, fn (): UploadLimit => UploadLimit::fromServer());
     }
 
     /**
@@ -24,6 +25,26 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureUploads();
+    }
+
+    /**
+     * Livewire's temporary uploads follow config/media.php instead of its own
+     * 12 MB and 5 minutes: the largest file it takes is the larger of the
+     * photo and video limits, both capped by what PHP really accepts.
+     */
+    protected function configureUploads(): void
+    {
+        $limit = $this->app->make(UploadLimit::class);
+        $largest = max(
+            $limit->kilobytes(config()->integer('media.photos.max_kilobytes')),
+            $limit->kilobytes(config()->integer('media.video.max_kilobytes')),
+        );
+
+        config([
+            'livewire.temporary_file_upload.rules' => ['required', 'file', 'max:'.$largest],
+            'livewire.temporary_file_upload.max_upload_time' => config()->integer('media.video.max_upload_minutes'),
+        ]);
     }
 
     /**

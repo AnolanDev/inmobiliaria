@@ -1,5 +1,7 @@
 # Fase 0b — MariaDB 10.11 y UTC (plan aprobado)
 
+> **Nota:** la Fase 1 (E0 de `docs/specs/fase-1-plan.md`) pasó la imagen a `mariadb:10.11.20` (producción cambió de parche) y agregó argumentos del servidor para imitar `sql_mode` vacío y `latin1`. B0 se hizo: registro binario apagado y triggers permitidos. Las menciones a 10.11.19 de este plan se conservan como registro histórico.
+
 Contexto: al validar el hosting de producción (cPanel) se comprobó que el motor no es MySQL 8.0 sino **MariaDB 10.11.19** (InnoDB), con la zona horaria del servidor en -05:00.
 
 Decisiones del dueño del producto:

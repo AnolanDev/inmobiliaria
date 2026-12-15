@@ -172,6 +172,13 @@ new #[Title('Security settings')] class extends Component {
     <flux:heading level="2" class="sr-only">{{ __('Security settings') }}</flux:heading>
 
     <x-pages::settings.layout :heading="__('Update password')" :subheading="__('Ensure your account is using a long, random password to stay secure')">
+        @if (auth()->user()->isAdmin() && auth()->user()->two_factor_confirmed_at === null)
+            <flux:callout variant="warning" icon="shield-exclamation" class="mt-6" data-test="admin-two-factor-required">
+                <flux:callout.heading>{{ __('Two-factor authentication is required') }}</flux:callout.heading>
+                <flux:callout.text>{{ __('As an administrator, you must enable and confirm two-factor authentication below before using the panel.') }}</flux:callout.text>
+            </flux:callout>
+        @endif
+
         <form method="POST" wire:submit="updatePassword" class="mt-6 space-y-6">
             <flux:input
                 wire:model="current_password"

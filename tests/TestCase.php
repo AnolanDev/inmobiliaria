@@ -4,9 +4,7 @@ namespace Tests;
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Features;
-use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -17,27 +15,13 @@ abstract class TestCase extends BaseTestCase
      * test runs inside a transaction that is rolled back afterwards.
      */
     use DatabaseTransactions;
+    use GuardsTestDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->ensureTestDatabase();
-    }
-
-    /**
-     * Abort before touching data if the suite is not pointed at a test database
-     * (for example, when .env.testing is missing and .env is used instead).
-     */
-    private function ensureTestDatabase(): void
-    {
-        $database = DB::connection()->getDatabaseName();
-
-        if (DB::getDefaultConnection() !== 'mysql' || preg_match('/_test(_hook)?$/', $database) !== 1) {
-            throw new RuntimeException(
-                "Tests must run on the 'mysql' connection against a *_test or *_test_hook database; got [".DB::getDefaultConnection()."] {$database}."
-            );
-        }
     }
 
     /**
