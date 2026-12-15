@@ -7,9 +7,10 @@
 
 - **Autorización de los asesores (Ley 1581), después de la importación (E7-2):** todos los asesores importados entran privados. Antes de hacer público a cada uno, el dueño del producto recoge su autorización firmada; luego el administrador lo hace público desde el panel, que registra la fecha.
 - **Formulario de contacto general (posible mejora de la Fase 2):** la página anterior tenía un formulario de contacto sin proyecto. No se replica en la Fase 1 (decisión del 2026-12-13, E7, confirmada el 2026-12-14 en E5e): las consultas generales van por los canales de la página `/contacto` y del pie (WhatsApp, teléfono y correo de la empresa), y las visitas por "Agende su visita", que exige un proyecto.
+- **Paquetes de Composer abandonados (revisar más adelante; anotado el 2026-12-14):** `dragon-code/contracts`, `dragon-code/support` y `laravel-lang/native-currency-names`. No tienen avisos de seguridad y son solo de desarrollo: los trae `laravel-lang/locales` (por `laravel-lang/native-country-names`), no van al paquete de producción. Revisar si una versión nueva de `laravel-lang` deja de pedirlos o si conviene reemplazar esas herramientas de traducción.
 - **Retirar el importador (después de eliminar la página anterior, tras E8c):** quitar `legacy:import`, la conexión y el disco `legacy` y sus variables. `legacy_id` se queda, por las redirecciones.
 
-## E5e (pedido del 2026-12-14; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado el 2026-12-14, pendiente de la revisión en pantalla del dueño)
+## E5e (pedido del 2026-12-14; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado y aprobado por el dueño tras la revisión en pantalla del 2026-12-14)
 
 Página `/contacto` ("Contáctenos") con los canales de la empresa y el formulario "Agende su visita" con selector de proyecto; "Contacto" del menú lleva ahí y se quita la redirección de E7-1 a `/#contacto`. Teléfono, correo, dirección de la oficina y horario de atención públicos en "Sitio web". Sin la franja blanca debajo del pie. Va antes de E8a.
 
