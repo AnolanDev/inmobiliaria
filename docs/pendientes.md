@@ -11,7 +11,7 @@
 
 ## E7 (planeado y aprobado el 2026-12-13: ver `docs/specs/fase-1-plan.md`)
 
-En dos commits. E7-1, redirecciones de la página anterior: la ficha vieja de un proyecto (`/proyectos/{número}`, por `legacy_id`), `/blog` y `/contacto`. E7-2, importación de solo lectura: espera la estructura de la base anterior (tablas, columnas y cotejamiento, vistos en phpMyAdmin sin datos).
+En dos commits. E7-1, redirecciones de la página anterior: la ficha vieja de un proyecto (`/proyectos/{número}`, por `legacy_id`), `/blog` y `/contacto`. E7-2, importación de solo lectura: estructura de la base anterior confirmada y plan aprobado el 2026-12-13.
 
 ## E5d (pedido del 2026-12-13; planeado y aprobado el mismo día: ver `docs/specs/fase-1-plan.md`; entregado y aprobado por el dueño tras la revisión en pantalla del 2026-12-13)
 

@@ -9,7 +9,14 @@ El proyecto usa MariaDB 10.11 (la versión de producción) con dos usuarios de r
 
 Las conexiones conservan los nombres `mysql` y `mysql_owner`, pero usan el driver `mariadb` (ver `config/database.php`).
 
-Bases del proyecto en local: `inmobiliaria` (desarrollo), `inmobiliaria_test` (suite de pruebas) e `inmobiliaria_test_hook` (pruebas del hook de Claude Code).
+Bases del proyecto en local: `inmobiliaria` (desarrollo), `inmobiliaria_test` (suite de pruebas) e `inmobiliaria_test_hook` (pruebas del hook de Claude Code). Además, `inmobiliaria_legacy_test` (E7-2): una copia inventada de la base de la página anterior, con su estructura y datos inventados (`tests/Fixtures/legacy/legacy.sql`), que leen las pruebas de la importación. La crea y la carga root:
+
+```bash
+docker exec -i inmobiliaria-mariadb mariadb -uroot -e "CREATE DATABASE IF NOT EXISTS inmobiliaria_legacy_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+docker exec -i inmobiliaria-mariadb mariadb -uroot inmobiliaria_legacy_test < tests/Fixtures/legacy/legacy.sql
+```
+
+El segundo comando se puede repetir: vuelve a crear sus tablas cuando cambie el archivo.
 
 El usuario de la aplicación **no puede migrar**: sin `CREATE`, `ALTER`, `DROP`, `INDEX`, `REFERENCES`, `TRIGGER` ni `GRANT OPTION`. Toda migración va por la conexión `mysql_owner`.
 
@@ -53,7 +60,7 @@ unset OWNER_PW APP_PW; unset -f esc
 - `esc` duplica las comillas simples y las barras invertidas, así que la contraseña puede contener cualquier carácter.
 - Al final, el script muestra una tabla de permisos por usuario y nivel (global, base, tabla y columna), leída de `information_schema`. **Nunca muestra hashes**: en MariaDB, `SHOW GRANTS` incluye el hash de la contraseña (`IDENTIFIED BY PASSWORD '*…'`), por eso no se usa.
 
-Resultado esperado: para `inmobiliaria_app`, `USAGE` en "global \*.\*" y `DELETE, INSERT, SELECT, UPDATE` en cada una de las tres bases; para `inmobiliaria_owner`, `USAGE` global y todos los permisos solo en las tres bases. `grant_option` en `NO` en todas las filas.
+Resultado esperado: para `inmobiliaria_app`, `USAGE` en "global \*.\*", `DELETE, INSERT, SELECT, UPDATE` en cada una de las tres bases y solo `SELECT` en `inmobiliaria_legacy_test`; para `inmobiliaria_owner`, `USAGE` global y todos los permisos solo en las tres bases. `grant_option` en `NO` en todas las filas.
 
 Variante con redirección `<`: también funciona si las variables y el script están en un archivo, pero ese archivo tendría las contraseñas en disco. Por eso se recomienda la tubería.
 

@@ -49,7 +49,7 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E5b | Ajustes del sitio, política de datos, cronograma y SEO (en tres commits: E5b-1, E5b-2 y E5b-3) | E5a | `feat(site): add site settings with logo, favicon and general contact`, `feat(site): add versioned privacy policy`, `feat(site): add payment schedule, meta tags and sitemap` |
 | E5c + E6 | Confianza, conversión y rediseño del sitio según el diseño v2, con las solicitudes de visita (E6) en medio; en cuatro commits: E5c-1, E6, E5c-2 y E5c-3 | E5b | `feat(projects): add summary, services, legal details, travel times, brochure and masterplan`, `feat(leads): add visit requests with consent, spam protection and lead management`, `feat(site): redesign header, home and catalog after design v2`, `feat(site): redesign project and unit pages after design v2` |
 | E5d | Página pública de asesores, orden y destacados de asesores, y redes sociales de la empresa (agregado el 2026-12-13) | E5c + E6 | `feat(site): add advisors page with manual order, featured advisors and company social links` |
-| E7 | Migración desde la página anterior y redirecciones, en dos commits: E7-1 (redirecciones) y E7-2 (importación; espera la estructura de la base anterior) | E2b-1, E2b-2, E5d | `feat(site): redirect legacy project, blog and contact URLs`, `feat(import): add read-only legacy import` |
+| E7 | Migración desde la página anterior y redirecciones, en dos commits: E7-1 (redirecciones) y E7-2 (importación) | E2b-1, E2b-2, E5d | `feat(site): redirect legacy project, blog and contact URLs`, `feat(import): add read-only legacy import` |
 | E8b | Despliegue completo en el subdominio de pruebas | todo lo anterior | `docs: record production deployment checks` |
 | E8c | Cambio de dominio y apagado de la página anterior | E8b | `docs: record domain cutover` |
 
@@ -134,6 +134,7 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
   - Tras cada subida: `storage:link`, permisos de `storage/` y `bootstrap/cache`, `optimize`.
   - Una versión con migraciones nuevas se migra enseguida después de subirla: hasta entonces, las páginas que leen una tabla nueva (por ejemplo `site_settings`, que leen todas las páginas desde E5b-1) responden con error. Agregado el 2026-12-08.
   - `public/robots.txt` no existe desde E5b-3 (lo sirve una ruta): si una subida lo vuelve a copiar, el servidor web lo entrega antes que la ruta. Borrarlo si aparece. Agregado el 2026-12-08.
+  - Antes de la importación real de E7-2 (agregado el 2026-12-13): revisar el espacio en disco de la cuenta ("Uso del disco" de cPanel: el uso actual, la cuota y el peso de la carpeta de la página anterior). La importación copia y procesa sus fotos y sus `.mp4` hacia `storage/app/public`, así que debe caber más o menos otra vez lo que pesan, además de las copias de seguridad.
   - Medios: la subida de una versión nueva **no** reemplaza `storage/app/public` (ni `public/media`, si se usa la alternativa): ahí están las fotos y videos. Esas carpetas entran en las copias de seguridad. `Options -Indexes` en `public/.htaccess` para que no se listen las carpetas.
   - Nota para el editor: comprimir los videos antes de subirlos (HandBrake, preset "Fast 720p30").
 - **Pruebas:** cada chequeo de `app:doctor` con su caso de falla (incluida la respuesta 401 simulada con `Http::fake`); `noindex` en staging.
@@ -658,11 +659,11 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 | # | Entregable | Commit |
 |---|---|---|
 | E7-1 | Redirecciones de las direcciones de la página anterior | `feat(site): redirect legacy project, blog and contact URLs` |
-| E7-2 | Importación de solo lectura (espera la estructura de la base anterior, que confirma el dueño del producto) | `feat(import): add read-only legacy import` |
+| E7-2 | Importación de solo lectura (estructura de la base anterior confirmada el 2026-12-13) | `feat(import): add read-only legacy import` |
 
 #### Decisiones del dueño del producto (2026-12-13)
 
-1. **Amenidades importadas:** entran con estado "Lista" (`ready`). Los proyectos entran como borrador y el reporte recuerda, por proyecto, revisar sus amenidades antes de publicarlo.
+1. ~~**Amenidades importadas:** entran con estado "Lista".~~ **Anulada el 2026-12-13** al conocer la estructura: la base anterior no tiene amenidades, así que no se importan (las elige el editor antes de publicar).
 2. **Blog:** la página anterior tiene un solo artículo y no se importa. Toda dirección `/blog` (la lista, `/blog/` y cualquier `/blog/{lo-que-sea}`, también con varios niveles) redirige con 301 a `/proyectos`, con una regla general: ningún nombre de artículo en el repositorio. Solo `/blog` y lo que va debajo de `/blog/`: `/blogger` o `/bloque` no se tocan (404).
 3. **Demás direcciones de la página anterior:** `/contacto` → 301 a `/#contacto` (el pie, con los datos de contacto); la ficha de un proyecto, `/proyectos/{id numérico}` (por ejemplo `/proyectos/24`, sin más segmentos; patrón confirmado por el dueño el 2026-12-13) → la ficha nueva por `legacy_id`; `/agentes` ya está (E5d). Cualquier otra dirección vieja da un 404 normal: nada de "todo al inicio", que los buscadores tratan como un 404 disfrazado.
 4. **Formulario de contacto general** (sin proyecto) de la página anterior: no se replica en la Fase 1. Las consultas generales van por WhatsApp y el pie. Anotado en `docs/pendientes.md` como posible mejora de la Fase 2.
@@ -677,7 +678,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 1. **Asesores, siempre privados.** Que la página anterior los mostrara no prueba que hayan autorizado bajo la política nueva, y la base exige la autorización registrada para un perfil público (`public_authorized_at`, CHECK). Se importan todos con `is_public` en falso y sin autorización; el reporte lista los que eran visibles antes. El dueño del producto recoge la autorización firmada de cada uno (Ley 1581) y el administrador lo hace público desde el panel, que la registra con fecha. Nunca se escribe una autorización con la fecha de importación. Mientras tanto, "Asesores" no sale en el menú y las fichas usan el WhatsApp general.
 2. **Descripción en HTML:** si trae etiquetas, se convierte a texto (un renglón por párrafo o salto de línea, entidades decodificadas, emojis conservados; los enlaces quedan como texto) y el proyecto queda marcado en el reporte. `SafeMarkdown` sola pegaría los párrafos.
 3. **Dirección vieja de un proyecto:** publicado → 301 a su ficha; existe pero no está publicado → **302** (temporal) al catálogo, para que un buscador no guarde un destino mientras el editor revisa y publica; no existe → 404. Reemplaza el "404 si no está publicado" del plan original.
-4. **Juego de caracteres:** la conexión `legacy` toma su juego de caracteres de `LEGACY_DB_CHARSET` (las tablas viejas pueden estar en `latin1` con texto UTF-8 adentro). El `--dry-run` marca todo texto con señales de daño ("Ã", "Â"…).
+4. **Juego de caracteres:** todas las tablas de la base anterior están en `utf8mb4` / `utf8mb4_unicode_ci` (confirmado el 2026-12-13), así que la conexión `legacy` usa `utf8mb4` fijo, sin `LEGACY_DB_CHARSET`. El `--dry-run` y la importación siguen marcando todo texto con señales de daño ("Ã", "Â", "â€"…), por si alguna vez se guardó texto mal codificado.
 5. **Segunda ejecución sobre un proyecto ya importado:** solo completa el video pendiente (el de la carpeta de reemplazo: video sobre el máximo, ya comprimido). Nunca cambia nada más, para no revivir una foto o una amenidad que el editor quitó; las fotos que faltaron van al reporte y se suben a mano.
 6. **Enlace de YouTube o Vimeo y además `.mp4`:** se importa el enlace (no gasta disco); el `.mp4` va al reporte.
 7. **`--dry-run`:** comprueba que cada archivo exista, su tipo real, su peso y sus megapíxeles, sin procesar ni escribir nada. En la importación real, cada proyecto va en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente. El reporte sale por la consola (en el hosting, el log de la tarea cron de un solo uso de la guía de E8a).
@@ -691,53 +692,77 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 - `proyectos/{legacyId}` (`where('legacyId', '[1-9][0-9]{0,17}')`: sin ceros a la izquierda y dentro de un BIGINT; nunca choca con una ficha, porque un slug siempre tiene una letra, CHECK `projects_slug_has_letter`) → `SitePageController::legacyProject` (duda 3): 301 a la ficha si el proyecto con ese `legacy_id` está publicado (leído con `Project::forPublicSite()`); 302 a `/proyectos` si existe sin publicar (de un borrador solo se comprueba que existe); 404 si no existe. Patrón confirmado por el dueño del producto el 2026-12-13: `/proyectos/{id numérico}`, sin más segmentos (`/proyectos/24/algo` da 404).
 - **Pruebas** (`LegacyRedirectsTest`): ficha vieja publicada → 301 a la ficha; en borrador → 302 al catálogo; sin proyecto → 404; `/proyectos/024`, `/proyectos/24/algo` y un número de más de 18 cifras → 404; la ficha por slug sigue igual. 301 a `/proyectos` desde `/blog`, `/blog/`, `/blog/un-articulo` y `/blog/2024/05/un-articulo`, también con parámetros en la URL; `/blogger` y `/bloque` siguen en 404; `/contacto` → 301 a `/#contacto`. Con datos inventados: ningún nombre de artículo real.
 
-#### E7-2 — Importación (espera la estructura de la base anterior)
+#### E7-2 — Importación (estructura confirmada y plan aprobado el 2026-12-13)
 
-- **Comando** `legacy:import {--dry-run} {--only=projects|advisors}`.
-- **Conexión `legacy`** (`LEGACY_DB_*` en `.env`, con `LEGACY_DB_CHARSET`), de solo lectura por partida doble: usuario de base con solo `SELECT` (lo crea el usuario) y `SET SESSION TRANSACTION READ ONLY` al conectar.
-- **Archivos:** disco `legacy` de solo lectura (`LEGACY_STORAGE_PATH`, la carpeta pública de la página anterior en el mismo servidor). Carpeta opcional `LEGACY_VIDEO_OVERRIDES_PATH`: si existe un archivo con la misma ruta relativa, se usa en lugar del original (para videos comprimidos, sin tocar los archivos de la página anterior).
-- **Idempotente:** por `legacy_id` en proyectos y asesores. Una segunda ejecución no duplica nada, reporta lo que ya existía y solo completa el video pendiente (duda 5).
-- **Proyectos:**
-  - No se importan los borrados lógicamente (`deleted_at` no nulo).
-  - Entran como **borrador**, al final del orden manual del sitio (`sort_order` = el mayor + 1, como `SaveProject`; E5c-2b), en el orden en que los mostraba la página anterior, y **sin destacado** (los elige el administrador en "Orden en el sitio").
-  - Slug con `ProjectSlug` (nunca solo dígitos).
-  - Tipo → zona comparando sin tildes ni mayúsculas y aceptando plurales ("Turísticos" → `tourist`, "Campestre(s)" → `rural`, "Urbano(s)" → `urban`); un valor desconocido queda en el reporte.
-  - Ciudad y departamento en texto → municipio por nombre normalizado; los que no coinciden, al reporte.
-  - Descripción: tal cual, o convertida a texto si trae HTML (duda 2).
-  - Financiación, valor del m² de referencia y unidades no se importan (las unidades llegan por la carga CSV de E3). El reporte lista, por proyecto, lo que falta para publicarlo (`Project::missingForPublication()`: municipio, zona, financiación y portada).
-  - **Portada:** se acepta una ruta en texto simple o un arreglo JSON de rutas (se toma la primera). **Fotos:** arreglo JSON de rutas. Las rutas repetidas entre portada y fotos se importan una vez. Fotos con el mismo procesamiento de E2b-1; un archivo que falta no detiene la importación: va al reporte.
-  - **Video:** enlace de YouTube o Vimeo (`VideoLink`) o `.mp4` copiado (decisión del dueño); con ambos, el enlace (duda 6). El reporte lista cada `.mp4` con su peso y marca los que superan el máximo; esos **no** se importan hasta que el dueño del producto los comprima y los deje en la carpeta de reemplazo, y la siguiente ejecución los toma. Si un proyecto tenía varios videos, se importa el primero y los demás van al reporte. Portada del video: la del proyecto.
-  - **Ubicación en el mapa:** solo si la base anterior tiene latitud y longitud numéricas; una dirección de mapa va al reporte.
-  - **Amenidades** (E2c): se asignan al catálogo por nombre normalizado (sin tildes ni mayúsculas), con estado "Lista" (decisión 1); las que no coinciden van al reporte. No se crean amenidades nuevas (el ícono lo elige el administrador).
-  - **Datos de E5c-1:** resumen, solo si la base anterior tiene una descripción corta de una línea y de hasta 280 caracteres; brochure y plano general, solo si tiene una columna para cada uno, con las validaciones del panel (PDF por contenido; imagen con `PhotoProcessor`). Servicios, tiempos de llegada y datos jurídicos no se importan (no hay de dónde sacarlos sin adivinar; son opcionales y su bloque no sale vacío).
-- **Asesores:**
-  - Siempre **privados**, sin autorización registrada (duda 1); el reporte lista los que eran visibles en la página anterior.
-  - Foto procesada vertical desde el original (`processPortrait()`, 4:5, recortada desde arriba).
-  - Teléfono y WhatsApp normalizados con `ColombianPhone`; uno inválido se descarta y va al reporte (sin el número). Redes, si las hay. "Interno o externo" no se importa.
-  - Al final del orden manual (`sort_order` = el mayor + 1, en el orden de la página anterior), sin destacado.
-  - Asignación a proyectos (con su orden, si la base anterior lo tiene).
-  - No se crean cuentas ni se envían invitaciones; el administrador invita después a quien registre separaciones y vincula el perfil.
-- **No se importan:** el blog (decisión 2), los mensajes de contacto ni los usuarios de la página anterior.
-- **Reporte:** por proyecto y por asesor, con su nombre y su número anterior; nunca teléfonos ni correos (Ley 1581).
-- **Lo que confirma el dueño del producto**, mirando solo la estructura en phpMyAdmin, sin datos:
-  - las tablas de proyectos, asesores, su relación, amenidades y blog;
-  - nombre y tipo de cada columna de proyectos y de asesores;
-  - el cotejamiento de la base y de esas tablas;
-  - las direcciones públicas de la página anterior (sus rutas, no sus datos);
-  - si la página anterior está en la misma cuenta del hosting.
+**Estructura de la base anterior** (confirmada por el dueño del producto mirando solo la estructura, sin datos; la base se nombra solo por `LEGACY_DB_DATABASE`, nunca por su nombre real ni con prefijos de cuenta). Todas las tablas en `utf8mb4` / `utf8mb4_unicode_ci`.
 
-  Si un nombre de tabla o de columna contiene el nombre comercial, no va al repositorio tal cual.
-- **Pruebas:** contra una base falsa `inmobiliaria_legacy_test` con la misma estructura y datos **inventados** (`tests/Fixtures/legacy/*.sql`, cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`):
-  - `--dry-run` no escribe nada; una segunda ejecución no duplica y solo completa el video pendiente;
-  - portada en texto y en JSON; borrados lógicos excluidos; "Turísticos" con tilde y plural; municipio sin coincidencia;
-  - foto que falta; video sobre el máximo marcado y no importado; video tomado de la carpeta de reemplazo; enlace preferido sobre `.mp4`;
-  - descripción en HTML convertida, con emojis; texto dañado marcado;
-  - amenidades en "Lista"; proyectos y asesores al final del orden y sin destacado; asesores privados, sin autorización y con la foto 4:5;
-  - el reporte sin teléfonos ni correos;
-  - la conexión `legacy` rechaza escrituras; sin `LEGACY_*`, el sitio funciona y el comando falla con un mensaje claro;
-  - un proyecto importado responde en su dirección vieja (la redirección es de E7-1); un slug numérico no se puede crear.
-- **Riesgos:** cuota de disco y transferencia con los `.mp4` copiados; texto dañado por el juego de caracteres; los asesores se hacen públicos a mano, uno por uno; eliminar la página anterior antes de revisar el reporte de E8b. La base anterior nunca se nombra en el repositorio.
-- **Usuario:** confirma la estructura; crea `inmobiliaria_legacy_test` en local y la carga como root; aplica el cambio de `users.sql`; en el hosting, crea el usuario de solo lectura, ejecuta `--dry-run` en el subdominio de pruebas y revisa el reporte; comprime los videos marcados (HandBrake, "Fast 720p30") y los deja en la carpeta de reemplazo; recoge la autorización firmada de cada asesor antes de hacerlo público.
+- `projects`: `id` (bigint), `name`, `description` (text, puede traer HTML), `city` (texto), `state` (texto del departamento), `type` enum(`Campestres`, `Urbanos`, `Turísticos`), `status` enum(`Vendido`, `Disponible`, `Reservado`), `is_public`, `property_count`, `cover_image` (longtext: JSON con los tamaños `thumbnail`, `medium`, `large` y `original`, o una ruta simple), `gallery` (JSON: cada foto con esos tamaños), `videos` (JSON: rutas `.mp4` y/o enlaces), `sort_order`, `created_at`, `updated_at`, `deleted_at`. Sin latitud/longitud, brochure, plano, resumen ni slug.
+- `agents`: `id`, `name`, `email`, `phone` (un solo teléfono), `type` enum(`Interno`, `Externo`), `bio`, `facebook`, `instagram`, `linkedin`, `gallery`, `videos`, `profile_picture` (JSON con tamaños o ruta simple), `is_active`, `is_public`, `sort_order`, `created_at`, `updated_at`. Sin `deleted_at`.
+- `properties` (solo para relacionar): `id`, `project_id` (nullable), `agent_id` (nullable) y otros campos que no se leen. Sin `deleted_at`: todos sus registros cuentan.
+- No hay tabla de amenidades ni tabla intermedia proyecto–asesor. Las demás tablas (clientes, solicitudes, visitas, campañas, correos, usuarios, blog…) no se leen.
+
+**Decisiones del dueño del producto para E7-2 (2026-12-13):**
+
+1. Amenidades: no hay en la base anterior; no se importan (anula la decisión 1 de E7).
+2. De cada imagen se toma la versión `original`; si no existe, la más grande (`large`, `medium`, `thumbnail`, en ese orden). Se acepta JSON con tamaños o una ruta simple.
+3. Asesores: solo los activos (`is_active` = 1); los inactivos van al reporte. Todos entran privados (duda 1). El teléfono se guarda como `phone` y, si es un celular colombiano válido, también como `whatsapp`. La biografía no se importa: el reporte dice cuáles la tenían. Facebook, Instagram y LinkedIn se importan si pasan la validación de cada red (`SocialNetwork::accepts()`); si no, al reporte. La galería y los videos del asesor no se importan.
+4. Asignación asesor–proyecto: se deriva de `properties` (un asesor con al menos un inmueble en el proyecto), ignorando los asesores no importados, en el orden de `sort_order` del asesor.
+5. Proyectos "Vendido": se importan como borrador y el reporte los marca; `is_public` de la base anterior solo se informa en el reporte.
+6. `properties` no se importan como unidades (sus precios no siguen la regla de área × valor del m²): el reporte dice cuántos inmuebles tenía cada proyecto, para cargar los lotes por CSV.
+7. El orden de los proyectos importados sigue el `sort_order` anterior, al final del orden manual.
+8. La página anterior está en la misma cuenta del hosting: el importador lee su carpeta directamente con `LEGACY_STORAGE_PATH` (solo lectura); no hace falta copiarla antes. La base anterior está en el mismo servidor; el usuario de solo lectura lo crea el dueño del producto en E8b. La guía de E8a pide revisar el espacio en disco antes de la importación real.
+
+**Recomendaciones aprobadas (2026-12-13):**
+
+1. **Conteo de inmuebles:** el reporte cuenta las filas de `properties` de cada proyecto y muestra también `property_count` cuando es distinto.
+2. **Rutas de las imágenes y los videos:** se aceptan rutas relativas (`projects/a.jpg`), con `/storage/` delante o URL completas (se quitan el esquema, el dominio y `storage/`); el resto se lee desde `LEGACY_STORAGE_PATH`. Una ruta que sale de esa carpeta (`..`) o que no existe va al reporte. Ningún dominio real en el repositorio: la base falsa usa `example.com`.
+3. **Original demasiado grande:** si la versión elegida pasa el peso o los megapíxeles que acepta `PhotoProcessor`, se usa el siguiente tamaño y queda marcado en el reporte; si ninguno sirve, la foto va al reporte.
+4. **Nombre de asesor de más de 150 caracteres** (el máximo de la columna): ese asesor no se importa y va al reporte, para cargarlo a mano.
+
+**Comando y conexión:**
+
+- `legacy:import {--dry-run} {--only=projects|advisors}`. Orden: asesores, proyectos y después la asignación. Termina con un mensaje claro y sin hacer nada si faltan `LEGACY_DB_DATABASE` o `LEGACY_STORAGE_PATH`; el sitio y `app:doctor` no dependen de ellas.
+- **Conexión `legacy`** (`LEGACY_DB_HOST`, `LEGACY_DB_PORT`, `LEGACY_DB_DATABASE`, `LEGACY_DB_USERNAME`, `LEGACY_DB_PASSWORD`), driver `mariadb`, `utf8mb4`, sesión en `'+00:00'` y estricta como las demás, de solo lectura por partida doble: usuario de base con solo `SELECT` (lo crea el usuario) y `SET SESSION TRANSACTION READ ONLY` al conectar.
+- **Archivos:** `config/legacy.php` con `LEGACY_STORAGE_PATH` (la carpeta pública de la página anterior) y `LEGACY_VIDEO_OVERRIDES_PATH` (opcional: si existe un archivo con la misma ruta relativa, se usa en lugar del original, para videos comprimidos). Solo lectura por diseño: el importador nunca escribe ni borra allí. No es un disco de Flysystem: el adaptador de solo lectura sería una dependencia nueva.
+- **Idempotente** por `legacy_id` en proyectos y asesores. Una segunda ejecución no duplica nada, reporta lo que ya existía y solo completa el video pendiente: un proyecto importado sin video y sin `legacy_video_path` (porque el `.mp4` superaba el máximo) toma el de la carpeta de reemplazo. Un video que el editor quitó después de importarlo no vuelve (`legacy_video_path` lo recuerda).
+- **`--dry-run`:** lee y revisa todo (cada archivo: que exista, su tipo real, su peso y sus megapíxeles) y escribe el mismo reporte, sin procesar fotos ni escribir nada.
+- Cada asesor y cada proyecto se importa en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente (el error va al reporte).
+
+**Proyectos** (los que no tienen `deleted_at`, en el orden de su `sort_order` y luego `id`):
+
+- Entran como **borrador**, al final del orden manual del sitio (el mayor + 1, como `SaveProject`; decisión 7) y **sin destacado**. Slug con `ProjectSlug` (nunca solo dígitos). `legacy_id` = su `id`.
+- `type` → zona sin tildes ni mayúsculas (`Campestres` → `rural`, `Urbanos` → `urban`, `Turísticos` → `tourist`); un valor desconocido queda en el reporte, sin zona.
+- `city` y `state` → municipio de la DIVIPOLA por nombre normalizado (sin tildes, mayúsculas ni puntuación), dentro del departamento; sin coincidencia, sin municipio y al reporte (un borrador importado puede no tenerlo).
+- Descripción: tal cual, o convertida a texto si trae HTML (duda 2).
+- Financiación, valor del m² de referencia, unidades, amenidades, servicios, tiempos de llegada, datos jurídicos, brochure y plano: no se importan.
+- **Fotos:** la portada primero (queda como portada) y después la galería, sin repetir la misma ruta. Cada una con `AddProjectPhoto` (mismo procesamiento y límites que el panel) y su `legacy_path`. Lo que pase del máximo de fotos por proyecto va al reporte.
+- **Video:** del JSON `videos`, el primer enlace de YouTube o Vimeo (`SetProjectVideoLink`); sin enlace, el primer `.mp4` (`SetProjectVideoFile`, validado por contenido), tomado de la carpeta de reemplazo si allí existe. Un `.mp4` sobre el máximo no se importa y queda marcado con su peso. Los demás videos van al reporte. Portada del video: la del proyecto.
+
+**Asesores** (`agents` activos, en el orden de su `sort_order` y luego `id`):
+
+- Siempre **privados** y sin autorización registrada (duda 1); el reporte marca los que tenían `is_public` = 1, para que el dueño del producto recoja su autorización firmada.
+- Al final del orden manual (el mayor + 1, como `SaveAdvisor`), sin destacado. Sin cuenta: el administrador invita después a quien registre separaciones y vincula el perfil.
+- Correo en minúsculas si es válido; teléfono y WhatsApp con `ColombianPhone` (decisión 3); un dato inválido se descarta y va al reporte **sin el dato**. Redes según la decisión 3. Foto con `SetAdvisorPhoto` (vertical 4:5, recortada desde arriba), con la misma elección de tamaño que los proyectos.
+
+**Asignación** (decisión 4): los pares distintos (proyecto, asesor) de `properties`, con proyecto y asesor importados; cada proyecto con sus asesores en el orden de `sort_order` (y `id`) del asesor, después de los que ya tuviera. Solo para pares en los que el proyecto o el asesor se creó en esa ejecución (así `--only` en dos pasos también asigna, y una segunda ejecución no cambia nada).
+
+**Reporte** (por la consola; en el hosting, el log de la tarea cron de un solo uso): por proyecto y por asesor, con su nombre y su número anterior; nunca teléfonos, correos ni direcciones de redes (Ley 1581). Incluye: lo que ya existía, zona o municipio sin coincidencia, descripción convertida, texto dañado, estado anterior ("Vendido" marcado) e `is_public`, inmuebles (filas de `properties` y `property_count` si difiere), lo que falta para publicar (`Project::missingForPublication()`), fotos que faltan, que no se pudieron procesar o que usaron un tamaño menor, fotos sobre el máximo, videos elegidos, descartados o sobre el máximo; asesores inactivos, nombre demasiado largo, datos inválidos, biografía no importada y perfiles que eran visibles.
+
+**Pruebas** contra una base falsa `inmobiliaria_legacy_test` con la misma estructura y datos **inventados** (`tests/Fixtures/legacy/legacy.sql`, con dominio `example.com`; cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`). Las pruebas apuntan la conexión `legacy` a esa base (con las credenciales de la conexión de pruebas y un guardia que exige el sufijo `_legacy_test`) y crean en una carpeta temporal los archivos de la página anterior (imágenes de GD y videos falsos):
+
+- `--dry-run` no escribe nada (ni filas ni archivos) y reporta lo mismo; una segunda ejecución no duplica y solo completa el video pendiente desde la carpeta de reemplazo;
+- proyectos: borrador, sin destacado, al final del orden en el orden anterior, zonas, municipio con y sin coincidencia, borrado lógico excluido, descripción en HTML convertida con sus emojis, texto dañado marcado, "Vendido" e `is_public` informados, conteo de inmuebles con `property_count` distinto;
+- imágenes: `original` elegida; sin `original`, `large`; ruta simple, con `/storage/` y URL completa; portada repetida en la galería importada una vez; foto que falta y ruta que sale de la carpeta en el reporte; original demasiado grande → el tamaño siguiente, marcado;
+- videos: enlace preferido sobre `.mp4`; `.mp4` sobre el máximo marcado y no importado; tomado después de la carpeta de reemplazo;
+- asesores: solo activos (el inactivo al reporte), privados y sin autorización, al final del orden y sin destacado, celular → `phone` y `whatsapp`, fijo → solo `phone`, teléfono y correo inválidos al reporte sin el dato, red inválida al reporte, biografía informada, visibles marcados, nombre de más de 150 caracteres no importado, foto 4:5;
+- asignación: dos inmuebles del mismo asesor dan una sola asignación, orden por `sort_order` del asesor, asesor inactivo, inmueble sin proyecto o sin asesor y proyecto borrado sin asignación;
+- el reporte sin teléfonos, correos ni direcciones de redes;
+- la conexión `legacy` es de solo lectura (`@@tx_read_only` y una escritura rechazada); sin `LEGACY_*`, el sitio funciona y el comando falla con un mensaje claro;
+- un proyecto importado responde en su dirección vieja (302 al catálogo mientras es borrador).
+
+**Riesgos:** cuota de disco y transferencia con los `.mp4` copiados (decisión 8: revisar el espacio antes); texto dañado; los asesores se hacen públicos a mano, uno por uno, con su autorización firmada; eliminar la página anterior antes de revisar el reporte de E8b.
+
+**Usuario:** crea `inmobiliaria_legacy_test` en local y la carga como root; vuelve a ejecutar `users.sql`; en el hosting (E8b), revisa el espacio en disco, crea el usuario de solo lectura, configura `LEGACY_*`, ejecuta `--dry-run` en el subdominio de pruebas y revisa el reporte; comprime los videos marcados (HandBrake, "Fast 720p30") y los deja en la carpeta de reemplazo; ejecuta la importación real; recoge la autorización firmada de cada asesor antes de hacerlo público.
 
 ### E8b — Despliegue completo en el subdominio de pruebas
 

@@ -126,6 +126,33 @@ final class PhotoProcessor
      */
     private function transform(string $path, \Closure $transform, array $acceptedTypes = self::ACCEPTED_TYPES): mixed
     {
+        $this->inspect($path, $acceptedTypes);
+
+        try {
+            return $transform((new ImageManager(Driver::class, autoOrientation: true, decodeAnimation: false))->decodePath($path));
+        } catch (ImageException) {
+            throw new InvalidPhoto(__('The file is not a valid image.'));
+        }
+    }
+
+    /**
+     * The checks a photo passes before being decoded (real type, readable
+     * size, megapixels), without decoding it: what a dry run can tell.
+     *
+     * @throws InvalidPhoto
+     */
+    public function ensureProcessable(string $path): void
+    {
+        $this->inspect($path, self::ACCEPTED_TYPES);
+    }
+
+    /**
+     * @param  list<string>  $acceptedTypes
+     *
+     * @throws InvalidPhoto
+     */
+    private function inspect(string $path, array $acceptedTypes): void
+    {
         $type = FileType::detect($path);
 
         if (in_array($type, self::HEIC_TYPES, true)) {
@@ -150,12 +177,6 @@ final class PhotoProcessor
 
         if ($maxMegapixels * 1_000_000 < $size[0] * $size[1]) {
             throw new InvalidPhoto(__('The photo has more than :max megapixels. Reduce its size and upload it again.', ['max' => $maxMegapixels]));
-        }
-
-        try {
-            return $transform((new ImageManager(Driver::class, autoOrientation: true, decodeAnimation: false))->decodePath($path));
-        } catch (ImageException) {
-            throw new InvalidPhoto(__('The file is not a valid image.'));
         }
     }
 

@@ -157,6 +157,16 @@ jobs:
           echo "DB_PASSWORD=$APP_PW" >> "$GITHUB_ENV"
           echo "DB_OWNER_PASSWORD=$OWNER_PW" >> "$GITHUB_ENV"
 
+      # The previous website's database for LegacyImportTest (E7-2): its
+      # structure with invented data, loaded by root; the app user only has
+      # SELECT on it (users.sql).
+      - name: Load legacy test database
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          docker exec "$DB_CONTAINER" mariadb -uroot -e "CREATE DATABASE IF NOT EXISTS inmobiliaria_legacy_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          docker exec -i "$DB_CONTAINER" mariadb -uroot inmobiliaria_legacy_test < tests/Fixtures/legacy/legacy.sql
+
       - name: Run migrations (owner)
         run: php artisan migrate --database=mysql_owner --force
 
