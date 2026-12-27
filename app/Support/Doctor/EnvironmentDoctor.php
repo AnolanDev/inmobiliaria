@@ -295,6 +295,10 @@ final class EnvironmentDoctor
             ? Check::ok(__('Secure session cookie'))
             : Check::failed(__('Secure session cookie'), __('SESSION_SECURE_COOKIE must be true.'));
 
+        $checks[] = ! $this->database->ownerPasswordConfigured()
+            ? Check::ok(__('Owner password out of .env'))
+            : Check::failed(__('Owner password out of .env'), __('Remove DB_OWNER_PASSWORD (and DB_OWNER_URL) from .env: the deployment asks for the password while migrating, and the cached configuration would keep it.'));
+
         $drivers = ['SESSION_DRIVER' => config('session.driver'), 'CACHE_STORE' => config('cache.default'), 'QUEUE_CONNECTION' => config('queue.default')];
         $notDatabase = array_keys(array_filter($drivers, fn (mixed $driver): bool => $driver !== 'database'));
 
@@ -303,9 +307,13 @@ final class EnvironmentDoctor
             : Check::warning(__('Sessions, cache and queue in the database'), __('Not in the database: :variables (files count against the hosting file limit).', ['variables' => implode(', ', $notDatabase)]));
 
         if (! $beforeActivation) {
-            $checks[] = app()->configurationIsCached()
-                ? Check::ok(__('Cached configuration'))
-                : Check::warning(__('Cached configuration'), __('Run php artisan optimize.'));
+            $cachedConfiguration = $this->installation->path('bootstrap/cache/config.php');
+
+            $checks[] = match (true) {
+                ! is_file($cachedConfiguration) => Check::warning(__('Cached configuration'), __('Run (umask 077 && php artisan optimize): the cached configuration holds the passwords of .env.')),
+                (fileperms($cachedConfiguration) & 0o044) !== 0 => Check::failed(__('Cached configuration'), __('Other users can read it, and it holds the passwords of .env: chmod 600 bootstrap/cache/config.php.')),
+                default => Check::ok(__('Cached configuration')),
+            };
         }
 
         return $checks;

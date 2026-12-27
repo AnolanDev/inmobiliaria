@@ -1,4 +1,6 @@
 /.phpunit.cache
+# Release packages of deploy/build.sh
+/dist
 /node_modules
 /public/build
 /public/fonts-manifest.dev.json

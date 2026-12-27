@@ -1,0 +1,279 @@
+name: deploy-smoke
+
+# Builds the release package with deploy/build.sh and installs it in a
+# temporary folder of the runner against a throwaway MariaDB, the way the
+# hosting does: first install, a second release, a rollback and a third
+# release (only two releases stay). The packages never leave the runner
+# (livewire/flux is proprietary: no release and no artifact). Not a required
+# check of main; the required one is "tests".
+
+on:
+  push:
+    branches:
+      - main
+      - 'fase-*'
+  pull_request:
+    branches:
+      - main
+      - 'fase-*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    services:
+      mariadb:
+        # The same image as the "tests" job and production (MariaDB 10.11.20).
+        image: mariadb:10.11.20@sha256:aed943ea1f5904cc600bc1459fb25fe09b1a4cf76b6c1ef9a65af57a8b9f1738
+        env:
+          # Root only as root@localhost with no password, reachable only via
+          # "docker exec" (see the "tests" job).
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_ROOT_HOST: localhost
+          MARIADB_DATABASE: inmobiliaria_test
+          TZ: America/Bogota
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      # The runner's PHP; the hosting's console PHP is the scripts' default.
+      PHP_BIN: php
+
+    # bash with pipefail: the scripts' output goes through tee, and the exit
+    # code must stay the script's.
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        run: |
+          shellcheck --version
+          shellcheck -x deploy/*.sh
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, gd, exif, fileinfo
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      # app:doctor --pre and activate.sh need mysqldump (the hosting has it).
+      - name: Check mysqldump
+        run: |
+          if ! command -v mysqldump >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q mariadb-client
+          fi
+          mysqldump --version
+
+      # Production's server settings, and the ALTER DATABASE of the deployment
+      # guide (its databases are born in latin1).
+      - name: Prepare database server
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          docker exec "$DB_CONTAINER" mariadb -uroot -e "
+            SET GLOBAL sql_mode = '';
+            SET GLOBAL character_set_server = 'latin1';
+            SET GLOBAL collation_server = 'latin1_swedish_ci';
+            ALTER DATABASE inmobiliaria_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+      # As in the "tests" job: root is refused through the published port and
+      # the container logs print no generated password (they are public).
+      - name: Check database server
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          php -r '
+            try {
+                new PDO("mysql:host=127.0.0.1;port=3306", "root", "");
+            } catch (PDOException $e) {
+                echo $e->getMessage(), PHP_EOL;
+                exit(preg_match("/\[(1045|1130)\]/", $e->getMessage()) === 1 ? 0 : 1);
+            }
+            echo "::error::root can log in through the published port", PHP_EOL;
+            exit(1);
+          '
+          if docker logs "$DB_CONTAINER" 2>&1 | grep -qi 'GENERATED ROOT PASSWORD'; then
+            echo "::error::the container logs print a generated root password"
+            exit 1
+          fi
+
+      # The owner's password is kept in a file (600) that only feeds the
+      # scripts' read -s through stdin: it is never in the environment of any
+      # step, so the check below proves the scripts keep it out of the cache.
+      - name: Create database users
+        env:
+          DB_CONTAINER: ${{ job.services.mariadb.id }}
+        run: |
+          OWNER_PW=$(openssl rand -hex 24)
+          APP_PW=$(openssl rand -hex 24)
+          echo "::add-mask::$OWNER_PW"
+          echo "::add-mask::$APP_PW"
+          { printf "SET @owner_password='%s', @app_password='%s', @user_host='%%';\n" "$OWNER_PW" "$APP_PW"; cat database/sql/users.sql; } \
+            | docker exec -i "$DB_CONTAINER" mariadb -uroot >/dev/null
+          (umask 077 && printf '%s\n' "$OWNER_PW" > "$RUNNER_TEMP/owner-password")
+          echo "SMOKE_APP_PASSWORD=$APP_PW" >> "$GITHUB_ENV"
+          echo "DEPLOY_ROOT=$RUNNER_TEMP/inmobiliaria" >> "$GITHUB_ENV"
+
+      - name: Build two release packages
+        run: |
+          deploy/build.sh v0.0.0-ci.1 HEAD
+          deploy/build.sh v0.0.0-ci.2 HEAD
+          ls -l dist/
+
+      # A third release, to check that only the active one and the previous
+      # one stay: the second package with another version in RELEASE.
+      - name: Repack a third release
+        run: |
+          work=$(mktemp -d)
+          tar -xzf dist/inmobiliaria-v0.0.0-ci.2.tar.gz -C "$work"
+          sed -i 's/^version=.*/version=v0.0.0-ci.3/' "$work/RELEASE"
+          (cd "$work" && ls -A | xargs tar -czf "$GITHUB_WORKSPACE/dist/inmobiliaria-v0.0.0-ci.3.tar.gz" --)
+          (cd dist && sha256sum inmobiliaria-v0.0.0-ci.3.tar.gz > inmobiliaria-v0.0.0-ci.3.tar.gz.sha256)
+
+      - name: First install
+        run: |
+          mkdir -p "$DEPLOY_ROOT/uploads" "$DEPLOY_ROOT/instalador"
+          cp dist/inmobiliaria-v0.0.0-ci.1.tar.gz dist/inmobiliaria-v0.0.0-ci.1.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
+          tar -xzf "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.1.tar.gz" -C "$DEPLOY_ROOT/instalador" deploy
+
+          # The first run only creates shared/ and shared/.env, and stops.
+          bash "$DEPLOY_ROOT/instalador/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.1.tar.gz" | tee -a "$RUNNER_TEMP/deploy-output.log"
+          test "$(stat -c %a "$DEPLOY_ROOT/shared/.env")" = 600
+          test ! -e "$DEPLOY_ROOT/current"
+          grep -q '^APP_KEY=base64:' "$DEPLOY_ROOT/shared/.env"
+          grep -Eq '^PASSKEYS_USER_HANDLE_SECRET=[0-9a-f]{64}$' "$DEPLOY_ROOT/shared/.env"
+
+          # What the owner fills in on the hosting.
+          set_env() { sed -i "s|^$1=.*|$1=$2|" "$DEPLOY_ROOT/shared/.env"; }
+          set_env APP_URL https://staging.invalid
+          set_env DB_HOST 127.0.0.1
+          set_env DB_DATABASE inmobiliaria_test
+          set_env DB_USERNAME inmobiliaria_app
+          set_env DB_PASSWORD "$SMOKE_APP_PASSWORD"
+          set_env DB_OWNER_USERNAME inmobiliaria_owner
+          set_env MAIL_HOST 127.0.0.1
+          set_env MAIL_FROM_ADDRESS avisos@staging.invalid
+          sed "s|/home/<usuario>/.htpasswds/inmobiliaria/passwd|$RUNNER_TEMP/htpasswd|" deploy/htaccess-staging.example \
+            > "$DEPLOY_ROOT/shared/htaccess-staging"
+
+          # Installs, migrates (the owner's password through stdin) and
+          # activates. app:doctor fails only because the cron does not exist
+          # yet: exit code 3.
+          status=0
+          bash "$DEPLOY_ROOT/instalador/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.1.tar.gz" \
+            < "$RUNNER_TEMP/owner-password" | tee -a "$RUNNER_TEMP/deploy-output.log" || status=$?
+          test "$status" -eq 0 || test "$status" -eq 3
+          rm -rf "$DEPLOY_ROOT/instalador"
+
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.1
+          test "$(stat -c %a "$DEPLOY_ROOT/current/bootstrap/cache/config.php")" = 600
+          test -d "$DEPLOY_ROOT/current/bootstrap/cache/views"
+          head -n 20 "$DEPLOY_ROOT/current/public/.htaccess" | grep -q '^AuthType Basic'
+          test -z "$(ls -A "$DEPLOY_ROOT/uploads")"
+          test "$(find "$DEPLOY_ROOT/backups" -name '*.sql.gz' -perm 600 | wc -l)" -eq 1
+          gzip -t "$DEPLOY_ROOT"/backups/*.sql.gz
+          php "$DEPLOY_ROOT/current/artisan" schedule:run
+
+      - name: Second release
+        run: |
+          cp dist/inmobiliaria-v0.0.0-ci.2.tar.gz dist/inmobiliaria-v0.0.0-ci.2.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
+          # No pending migrations: the password is never asked for.
+          bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.2.tar.gz" < /dev/null | tee -a "$RUNNER_TEMP/deploy-output.log"
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.2
+          test -d "$DEPLOY_ROOT/releases/v0.0.0-ci.1"
+          head -n 20 "$DEPLOY_ROOT/current/public/.htaccess" | grep -q '^AuthType Basic'
+
+      # app:doctor --pre fails (debug on): nothing changes, the new release
+      # is removed and the package stays in uploads/.
+      - name: A failed check changes nothing
+        run: |
+          php "$DEPLOY_ROOT/current/artisan" schedule:run
+          cp dist/inmobiliaria-v0.0.0-ci.3.tar.gz dist/inmobiliaria-v0.0.0-ci.3.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
+          sed -i 's|^APP_DEBUG=.*|APP_DEBUG=true|' "$DEPLOY_ROOT/shared/.env"
+          if bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz" < /dev/null | tee -a "$RUNNER_TEMP/deploy-output.log"; then
+            echo "::error::a release was activated with a failing app:doctor --pre"
+            exit 1
+          fi
+          sed -i 's|^APP_DEBUG=.*|APP_DEBUG=false|' "$DEPLOY_ROOT/shared/.env"
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.2
+          test ! -e "$DEPLOY_ROOT/releases/v0.0.0-ci.3"
+          test -f "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz"
+          rm "$DEPLOY_ROOT"/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz*
+
+      - name: Roll back
+        run: |
+          php "$DEPLOY_ROOT/current/artisan" schedule:run
+          printf 'si\n' | bash "$DEPLOY_ROOT/current/deploy/rollback.sh" | tee -a "$RUNNER_TEMP/deploy-output.log"
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.1
+          test "$(stat -c %a "$DEPLOY_ROOT/current/bootstrap/cache/config.php")" = 600
+          head -n 20 "$DEPLOY_ROOT/current/public/.htaccess" | grep -q '^AuthType Basic'
+
+      - name: Third release keeps only two
+        run: |
+          php "$DEPLOY_ROOT/current/artisan" schedule:run
+          cp dist/inmobiliaria-v0.0.0-ci.3.tar.gz dist/inmobiliaria-v0.0.0-ci.3.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
+          bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz" < /dev/null | tee -a "$RUNNER_TEMP/deploy-output.log"
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.3
+          test "$(ls "$DEPLOY_ROOT/releases" | tr '\n' ' ')" = "v0.0.0-ci.1 v0.0.0-ci.3 "
+          php "$DEPLOY_ROOT/current/artisan" app:doctor
+
+      # An owner password written in shared/.env (an invented value) stops
+      # the activation before anything changes: optimize would cache it.
+      - name: Owner password in .env refuses
+        run: |
+          cp dist/inmobiliaria-v0.0.0-ci.2.tar.gz dist/inmobiliaria-v0.0.0-ci.2.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
+          echo 'DB_OWNER_PASSWORD=not-the-real-one' >> "$DEPLOY_ROOT/shared/.env"
+          if bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.2.tar.gz" < /dev/null | tee -a "$RUNNER_TEMP/deploy-output.log"; then
+            echo "::error::a release was activated with the owner's password in shared/.env"
+            exit 1
+          fi
+          sed -i '/^DB_OWNER_PASSWORD=/d' "$DEPLOY_ROOT/shared/.env"
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.3
+          test ! -e "$DEPLOY_ROOT/releases/v0.0.0-ci.2"
+          php "$DEPLOY_ROOT/current/artisan" schedule:run
+          php "$DEPLOY_ROOT/current/artisan" app:doctor
+
+      # Everything the scripts printed: no path of the account.
+      - name: Output shows no paths
+        run: |
+          if grep -nF "$HOME" "$RUNNER_TEMP/deploy-output.log"; then
+            echo "::error::the deployment scripts printed a path of the account"
+            exit 1
+          fi
+
+      # The owner's password must be nowhere: not in the cached configuration
+      # of any release, not in shared/, not in the backups.
+      - name: Owner password left nothing behind
+        run: |
+          if grep -rqF -f "$RUNNER_TEMP/owner-password" "$DEPLOY_ROOT"; then
+            echo "::error::the owner's database password was written under the deployment folder"
+            exit 1
+          fi

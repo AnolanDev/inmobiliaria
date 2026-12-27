@@ -1,0 +1,27 @@
+# Staging protection (E8a and E8b, until E8c). The owner copies this file to
+# ~/inmobiliaria/shared/htaccess-staging, replaces <usuario> and the password
+# file's path, and creates that password file in cPanel (Directory Privacy, or
+# htpasswd) BEFORE the first activation: the site is never online without it.
+#
+# activate.sh and rollback.sh put this block before the public/.htaccess of
+# every release, so a new release never loses the protection. Never edit
+# public/.htaccess of a release by hand: the next release replaces it. The
+# real path never goes into the repository.
+
+# Password for everything, except /.well-known/ (AutoSSL validates the
+# certificate there).
+AuthType Basic
+AuthName "Sitio de pruebas"
+AuthUserFile "/home/<usuario>/.htpasswds/inmobiliaria/passwd"
+Require valid-user
+
+SetEnvIf Request_URI "^/\.well-known/" WELL_KNOWN
+Order allow,deny
+Allow from env=WELL_KNOWN
+Satisfy any
+
+# Laravel already sends this header on staging; this covers the images and
+# the static files, which the web server serves without Laravel.
+<IfModule mod_headers.c>
+    Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>

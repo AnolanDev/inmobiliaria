@@ -36,6 +36,8 @@ class FakeDatabaseInspector extends DatabaseInspector
 
     public int $staleJobs = 0;
 
+    public bool $ownerPasswordConfigured = false;
+
     /** Queries fail with a message that names the user and the database, as MariaDB's do. */
     public bool $queriesFail = false;
 
@@ -89,6 +91,11 @@ class FakeDatabaseInspector extends DatabaseInspector
     public function extraPrivileges(): array
     {
         return $this->extraPrivileges;
+    }
+
+    public function ownerPasswordConfigured(): bool
+    {
+        return $this->ownerPasswordConfigured;
     }
 
     public function failedJobs(): int

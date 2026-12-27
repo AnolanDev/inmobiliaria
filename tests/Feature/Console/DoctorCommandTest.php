@@ -113,6 +113,13 @@ it('passes a healthy production installation', function () {
     expect($problems)->toBe([__('Cached configuration')]);
 });
 
+it('accepts a cached configuration only its owner can read', function () {
+    file_put_contents("{$this->root}/bootstrap/cache/config.php", '<?php return [];');
+    chmod("{$this->root}/bootstrap/cache/config.php", 0600);
+
+    expect(doctorCheck(__('Cached configuration'))?->status)->toBe(CheckStatus::Ok);
+});
+
 it('fails each check on its own', function (Closure $break, string $label, CheckStatus $status, ?string $detail = null) {
     $break->call($this);
 
@@ -220,6 +227,13 @@ it('fails each check on its own', function (Closure $break, string $label, Check
     'a session cookie over http' => [function () {
         config(['session.secure' => false]);
     }, 'Secure session cookie', CheckStatus::Failed],
+    'the owner password in .env' => [function () {
+        $this->database->ownerPasswordConfigured = true;
+    }, 'Owner password out of .env', CheckStatus::Failed, 'DB_OWNER_PASSWORD'],
+    'a cached configuration others can read' => [function () {
+        file_put_contents("{$this->root}/bootstrap/cache/config.php", '<?php return [];');
+        chmod("{$this->root}/bootstrap/cache/config.php", 0644);
+    }, 'Cached configuration', CheckStatus::Failed, 'chmod 600'],
     'sessions in files' => [function () {
         config(['session.driver' => 'file']);
     }, 'Sessions, cache and queue in the database', CheckStatus::Warning, 'SESSION_DRIVER'],

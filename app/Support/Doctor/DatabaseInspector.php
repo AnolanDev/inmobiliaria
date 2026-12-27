@@ -161,6 +161,17 @@ class DatabaseInspector
         return $this->db()->table('jobs')->where('available_at', '<', now()->subMinutes($minutes)->getTimestamp())->count();
     }
 
+    /**
+     * Whether the owner's password is in the configuration (DB_OWNER_PASSWORD,
+     * or a DB_OWNER_URL that may carry it, in .env): the deployment asks for it while migrating, and a cached
+     * configuration would keep it. Read only, never used to connect.
+     */
+    public function ownerPasswordConfigured(): bool
+    {
+        return filled(config('database.connections.mysql_owner.password'))
+            || filled(config('database.connections.mysql_owner.url'));
+    }
+
     private function db(): Connection
     {
         return DB::connection($this->connection);
