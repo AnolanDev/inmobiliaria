@@ -71,7 +71,23 @@
     "excludedCommands": [
       "php artisan test",
       "php artisan test *"
-    ]
+    ],
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "repo.packagist.org",
+        "packagist.org",
+        "registry.npmjs.org"
+      ]
+    },
+    "filesystem": {
+      "denyRead": [
+        "./.env",
+        "./.env.testing"
+      ]
+    }
   },
   "hooks": {
     "PreToolUse": [
