@@ -57,6 +57,11 @@
                                 {{ __('Privacy policy') }}
                             </flux:sidebar.item>
                         @endcan
+                        @can('viewServerStatus')
+                            <flux:sidebar.item icon="server" :href="route('server.show')" :current="request()->routeIs('server.*')" wire:navigate data-test="nav-server">
+                                {{ __('Server') }}
+                            </flux:sidebar.item>
+                        @endcan
                     </flux:sidebar.group>
                 @endcan
             </flux:sidebar.nav>

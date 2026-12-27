@@ -2,10 +2,14 @@
 
 namespace App\Providers;
 
+use App\Enums\Role;
+use App\Models\User;
+use App\Support\Doctor\Installation;
 use App\Support\UploadLimit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -17,6 +21,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(UploadLimit::class, fn (): UploadLimit => UploadLimit::fromServer());
+        $this->app->bind(Installation::class, fn (): Installation => Installation::current());
     }
 
     /**
@@ -26,6 +31,16 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureUploads();
+        $this->configureGates();
+    }
+
+    /**
+     * Abilities without a model. The "Server" page (/panel/servidor) shows how
+     * the web PHP is configured: administrators only.
+     */
+    protected function configureGates(): void
+    {
+        Gate::define('viewServerStatus', fn (User $user): bool => $user->role === Role::Admin);
     }
 
     /**

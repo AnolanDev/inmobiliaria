@@ -130,6 +130,10 @@ Route::middleware(['auth', 'verified', 'two-factor.admin'])->prefix('panel')->gr
         ->can('viewAny', PrivacyPolicy::class)
         ->name('privacy-policy.index');
 
+    Route::livewire('servidor', 'pages::panel.server')
+        ->can('viewServerStatus')
+        ->name('server.show');
+
     Route::livewire('asesores', 'pages::panel.advisors.index')
         ->can('viewAny', Advisor::class)
         ->name('advisors.index');
