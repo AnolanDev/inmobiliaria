@@ -1,7 +1,10 @@
 # Staging protection (E8a and E8b, until E8c). The owner copies this file to
-# ~/inmobiliaria/shared/htaccess-staging, replaces <usuario> and the password
-# file's path, and creates that password file in cPanel (Directory Privacy, or
-# htpasswd) BEFORE the first activation: the site is never online without it.
+# ~/inmobiliaria/shared/htaccess-staging and replaces <usuario>, BEFORE the
+# first activation: the site is never online without it. The password file
+# comes from cPanel's Directory Privacy on an empty folder of its own,
+# ~/proteccion-inmobiliaria (never on ~/inmobiliaria: its .htaccess would
+# apply to the whole site). docs/despliegue.md has an Apache 2.4 variant
+# (RequireAny) in case LiteSpeed does not accept this one.
 #
 # activate.sh and rollback.sh put this block before the public/.htaccess of
 # every release, so a new release never loses the protection. Never edit
@@ -12,7 +15,7 @@
 # certificate there).
 AuthType Basic
 AuthName "Sitio de pruebas"
-AuthUserFile "/home/<usuario>/.htpasswds/inmobiliaria/passwd"
+AuthUserFile "/home/<usuario>/.htpasswds/proteccion-inmobiliaria/passwd"
 Require valid-user
 
 SetEnvIf Request_URI "^/\.well-known/" WELL_KNOWN

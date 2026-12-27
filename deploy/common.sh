@@ -16,7 +16,8 @@ PHP_BIN="${PHP_BIN:-/opt/alt/php83/usr/bin/php}"
 
 # Exit codes of activate.sh and rollback.sh: the release is active but
 # app:doctor found failures (the first install always does: the cron line is
-# added after it).
+# added after it). Used by the scripts that source this file.
+# shellcheck disable=SC2034
 readonly EXIT_ACTIVE_WITH_FAILURES=3
 
 say() {
@@ -135,6 +136,8 @@ artisan_in() {
 config_values() {
     local release="$1"
     shift
+    # The single quotes are PHP code: the shell must not expand its variables.
+    # shellcheck disable=SC2016
     (cd "$release" && "$PHP_BIN" -r '
         require "vendor/autoload.php";
         $app = require "bootstrap/app.php";

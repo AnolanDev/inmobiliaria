@@ -181,8 +181,11 @@ jobs:
           set_env DB_OWNER_USERNAME inmobiliaria_owner
           set_env MAIL_HOST 127.0.0.1
           set_env MAIL_FROM_ADDRESS avisos@staging.invalid
-          sed "s|/home/<usuario>/.htpasswds/inmobiliaria/passwd|$RUNNER_TEMP/htpasswd|" deploy/htaccess-staging.example \
+          # The same command as point 3.4 of docs/despliegue.md (nothing
+          # here serves the site, so the password file need not exist).
+          sed "s|/home/<usuario>/|$HOME/|" deploy/htaccess-staging.example \
             > "$DEPLOY_ROOT/shared/htaccess-staging"
+          grep -qxF "AuthUserFile \"$HOME/.htpasswds/proteccion-inmobiliaria/passwd\"" "$DEPLOY_ROOT/shared/htaccess-staging"
 
           # Installs, migrates (the owner's password through stdin) and
           # activates. app:doctor fails only because the cron does not exist

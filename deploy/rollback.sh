@@ -11,8 +11,8 @@
 # works with the new schema). Without a version, it goes back to the only
 # other release in releases/.
 #
-# Exit code: 0 back on the previous release; 3 back, but app:doctor found
-# failures; anything else, nothing changed.
+# Exit code: 0 back on the previous release; 3 back, but app:doctor (or the
+# queue restart) found failures; anything else, nothing changed.
 
 set -euo pipefail
 umask 022
@@ -81,8 +81,14 @@ optimize_release "$previous_release"
 say "Cambiando current a $target"
 switch_current "$root" "$target"
 
+# From here the previous release is active: a failure ends in exit code 3.
+problems=false
+
 say "Reiniciando los procesos de la cola (queue:restart)"
-artisan_in "$root/current" queue:restart
+artisan_in "$root/current" queue:restart || {
+    warn "No se pudo reiniciar la cola: ejecute artisan queue:restart en current."
+    problems=true
+}
 
 if [ -f "$root/shared/storage/framework/down" ]; then
     warn "El sitio sigue en mantenimiento (artisan down): súbalo con artisan up solo si la base está en orden."
@@ -91,6 +97,10 @@ fi
 say "Comprobando la versión activa (app:doctor)"
 if ! artisan_in "$root/current" app:doctor; then
     warn "$target quedó activa, pero app:doctor encontró fallas: revíselas."
+    problems=true
+fi
+
+if [ "$problems" = true ]; then
     exit "$EXIT_ACTIVE_WITH_FAILURES"
 fi
 

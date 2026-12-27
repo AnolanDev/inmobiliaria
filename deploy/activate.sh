@@ -18,8 +18,8 @@
 # brings it back up), and removes the new release; a failed migration leaves
 # the site in maintenance mode on purpose (point 8 of the plan).
 #
-# Exit code: 0 active; 3 active, but app:doctor found failures; anything else,
-# not active.
+# Exit code: 0 active; 3 active, but app:doctor (or a step after the switch)
+# found failures; anything else, not active.
 
 set -euo pipefail
 umask 022
@@ -63,14 +63,15 @@ on_exit() {
         return
     fi
 
-    cd "$root"
+    # Out of the release before removing it; the paths below are absolute.
+    cd "$root" || true
     if [ "$migration_failed" = true ]; then
         if [ "$brought_down" = true ]; then
             warn "La migración falló: el sitio queda en mantenimiento a propósito (MariaDB no deshace el DDL a medias)."
         else
             warn "La migración falló (primera instalación: todavía no hay un sitio en línea)."
         fi
-        warn "Lea shared/storage/logs y siga el punto \"Una migración falla a medias\" de la guía. Si el error fue la contraseña (Access denied), la base no cambió: suba el sitio con artisan up (si lo bajó) y ejecute deploy.sh otra vez."
+        warn "No suba el sitio ni ejecute nada más: siga el punto \"Una migración falla a medias\" de la guía (la base puede haber quedado a medias)."
     elif [ "$brought_down" = true ]; then
         say "Volviendo a subir el sitio, que sigue en $previous (artisan up)"
         artisan_in "$root/current" up || warn "No se pudo subir el sitio: ejecute artisan up en current."
@@ -223,12 +224,22 @@ say "Cambiando current a $version"
 switch_current "$root" "$version"
 switched=true
 
+# From here the release is active: a failure is reported and ends in exit
+# code 3, never in "not active".
+problems=false
+
 if [ "$brought_down" = true ]; then
     say "Subiendo el sitio (artisan up)"
-    artisan_in "$root/current" up
+    artisan_in "$root/current" up || {
+        warn "No se pudo subir el sitio: ejecute artisan up en current."
+        problems=true
+    }
 fi
 say "Reiniciando los procesos de la cola (queue:restart)"
-artisan_in "$root/current" queue:restart
+artisan_in "$root/current" queue:restart || {
+    warn "No se pudo reiniciar la cola: ejecute artisan queue:restart en current."
+    problems=true
+}
 
 # 6. Only the active release and the previous one stay.
 for old in "$root"/releases/*/; do
@@ -238,13 +249,20 @@ for old in "$root"/releases/*/; do
         continue
     fi
     say "Borrando la versión vieja releases/$old"
-    rm -rf -- "${root:?}/releases/$old"
+    rm -rf -- "${root:?}/releases/$old" || {
+        warn "No se pudo borrar releases/$old: bórrela a mano."
+        problems=true
+    }
 done
 
 # 7. The whole check.
 say "Comprobando la versión activa (app:doctor)"
 if ! artisan_in "$root/current" app:doctor; then
     warn "$version quedó activa, pero app:doctor encontró fallas: revíselas (en la primera instalación, el cron todavía no existe). Para volver a la versión anterior: deploy/rollback.sh."
+    problems=true
+fi
+
+if [ "$problems" = true ]; then
     exit "$EXIT_ACTIVE_WITH_FAILURES"
 fi
 
