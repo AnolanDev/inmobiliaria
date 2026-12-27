@@ -23,7 +23,7 @@ Rama `fase-1`, un commit por entregable (Conventional Commits), PR en borrador h
 - **Política de tratamiento de datos (Ley 1581 de 2012):** la consigue el dueño del producto (abogado). El sistema publica el texto que carga el admin, con versión. El formulario de contacto no se habilita mientras no exista una versión publicada.
 - **Video del proyecto:** enlace de YouTube/Vimeo **o** archivo `.mp4` subido (máximo 50 MB por defecto, configurable), con imagen de portada y carga solo al hacer clic.
 - **Migración:** desde la página anterior se migran proyectos y asesores, con sus fotos y videos. Los interesados no se migran. La dirección vieja de cada proyecto redirige a la nueva por `legacy_id`: 301 si está publicado, 302 al catálogo si no, 404 si no existe (revisado el 2026-12-13 en E7; la dirección vieja es `/proyectos/{número}`, confirmada por el dueño del producto).
-- **Producción:** la página anterior se apaga al cambiar el dominio; su base y sus archivos se conservan unas semanas como respaldo, con un usuario de solo lectura.
+- **Producción:** la página anterior se apaga al cambiar los dominios de la marca (E8c; nunca el dominio principal de la cuenta, que es de otro negocio); su base y sus archivos se conservan unas semanas como respaldo, con un usuario de solo lectura.
 - **Fuera de la Fase 1:** plano interactivo (Fase 2).
 
 ## Resultado de B0 (verificación de producción)
@@ -40,7 +40,7 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E2a | Ubicaciones, proyectos y financiación | E1 | `feat(projects): add projects with location, zone and financing terms` |
 | E2b-1 | Fotos, video y ubicación en el mapa del proyecto | E2a | `feat(projects): add project photos, video and map location` |
 | E2b-2 | Perfiles de asesor y su asignación a proyectos | E2a | `feat(advisors): add advisor profiles and assign them to projects` |
-| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas | E1 | `chore(deploy): add release package, environment check and deployment guide` |
+| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas (en seis commits, E8a-0 a E8a-5: ver su sección) | E1 | `docs: detail E8a deployment plan`, `feat(deploy): harden staging and web server responses`, `feat(deploy): add app:doctor environment check`, `chore(deploy): add release build and deployment scripts`, `docs: add deployment guide`, `docs: record first staging deployment` |
 | E3 | Unidades, precio por m², historiales y carga masiva desde CSV | E2a | `feat(units): add units with price per m2, append-only history and CSV bulk import` |
 | E2c | Amenidades: catálogo y amenidades por proyecto (agregado el 2026-12-06; no estaba en la Fase 1) | E2a | `feat(projects): add amenities catalog and per-project amenities` |
 | E4a | Separaciones: núcleo atómico, historial y concurrencia | E3 | `feat(reservations): reserve units atomically with append-only history` |
@@ -67,6 +67,8 @@ Cambio de orden del 2026-12-08 (después de E5a-2): E5b va antes que E5c, porque
 Agregado el 2026-12-13 (después de E5c-3, aprobado por el dueño del producto): E5d, la página pública de asesores, va antes de E7. La página anterior tenía una (`/agentes`, todos en una sola página) y el sitio nuevo no tenía ni página ni enlace en el menú.
 
 Agregado el 2026-12-14 (después de E7, aprobado por el dueño del producto): E5e, la página de contacto, va antes de E8a. "Contacto" del menú llevaba al pie (`/#contacto`), que por ser corto deja la pantalla en el final del bloque anterior, y el sitio no tenía teléfono ni correo públicos de la empresa.
+
+Cambio de plan del 2026-12-27 (al planear E8a en detalle, aprobado por el dueño del producto): E8a se divide en seis commits (E8a-0 a E8a-5). El paquete se arma en local y no en el CI, porque `livewire/flux` declara licencia `proprietary` y un paquete del CI de un repositorio público lo repartiría a cualquiera; el CI solo comprueba que el paquete se arma y se instala. La contraseña del usuario dueño nunca va en el `.env`: el script de despliegue la pide al migrar. Hay Terminal en cPanel, así que no hace falta la tarea cron de un solo uso. Detalle en la sección de E8a.
 
 Cambio de plan del 2026-12-08 (al planear E5c, aprobado por el dueño del producto): E6 se une a E5c y el formulario "Agende su visita" es el formulario de contacto de E6. Orden: E5c-1 (datos nuevos del proyecto y panel), E6 (solicitudes de visita), E5c-2 (encabezado, inicio y catálogo según el diseño v2) y E5c-3 (fichas de proyecto y de unidad según el diseño v2). Los rangos del filtro por tamaño van en `config/catalog.php`, no en el código; el brochure se descarga, no se muestra en el navegador.
 
@@ -114,35 +116,213 @@ docker exec inmobiliaria-mariadb mariadb -uroot -e "SELECT VERSION(), @@sql_mode
 - **Pruebas:** cada pantalla con los tres roles y un invitado; el admin no se desactiva a sí mismo ni quita al último admin; desactivado no entra y pierde la sesión; invitación por la cola (`Notification::fake`), enlace que vence, definición de contraseña; admin sin doble factor es redirigido y editor/asesor no; `users:invite`; `users:reset-two-factor` borra el doble factor solo si se confirma, no cambia nada si se rechaza, escribe en el log y no tiene ninguna ruta web; un instante UTC fijo se muestra en hora de Bogotá.
 - **Riesgos:** Flux gratuito no trae carga de archivos (se arma con Livewire y Tailwind). Corrección al implementar E1: tabla, modal, insignia, menú y select sí están en la versión gratuita de Flux 2.
 
-### E8a — Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas
+### E8a — Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas (plan detallado y aprobado el 2026-12-27)
 
-- **Paquete de publicación** construido por el CI (manual o con etiqueta `v*`): zip con `composer install --no-dev -o` y assets compilados, sin `tests/`, `.git`, `node_modules` ni `.env*`. Sin Node ni Composer en el servidor y sin secretos en el CI.
-- **`app:doctor`**, ejecutado con el PHP de consola:
-  - versión de PHP y extensiones que exige Laravel, más `gd` y `fileinfo`;
-  - `proc_open` y `symlink` disponibles; carpetas escribibles; `storage:link`;
-  - sesión de base de datos (UTC, `sql_mode` estricto, `utf8mb4`) y codificación de la base;
-  - última ejecución del programador de tareas;
-  - límites de subida: el límite efectivo (`UploadLimit`: el menor entre `config/media.php`, `upload_max_filesize` y `post_max_size`) comparado con el configurado para fotos y video, con advertencia si el servidor admite menos;
-  - medios: `gd` con soporte WebP (`imagewebp`), `exif` (sin ella, las fotos del celular no se enderezan), `memory_limit` suficiente para procesar una foto del máximo de megapíxeles, y el enlace `public/storage` (o la alternativa: el disco de medios apuntando a `public/media` con `MEDIA_DISK`);
-  - con `APP_ENV=staging`: que `APP_URL` responda 401 sin credenciales (protección del subdominio). Si el servidor no puede consultarse a sí mismo por HTTP, lo informa como "no comprobable", no como correcto.
-  - que `APP_URL` sea la dirección real del sitio (https, sin `localhost` ni el valor de ejemplo): de ella salen las URL absolutas del sitemap, de Open Graph y del `canonical` (E5b-3). Agregado el 2026-12-08.
-- **Entorno de pruebas:** `robots.txt` y cabecera `X-Robots-Tag: noindex` con `APP_ENV=staging` (desde E5b-3, `robots.txt` lo sirve `SitemapController::robots`: con `APP_ENV=staging` debe responder `Disallow: /` y no anunciar el sitemap), y protección con usuario y contraseña ("Privacidad de directorios" de cPanel o equivalente) **hasta el cambio de dominio**, porque tendrá proyectos y asesores reales después de la migración.
-- **`.github/dependabot.yml`:** composer, npm y github-actions, semanal y agrupado.
-- **`docs/despliegue.md`**, guía con marcadores (`CUENTA_<base>`, `<ruta>`, `<subdominio>`):
-  - Código: zip por el Administrador de archivos, aplicación fuera de `public_html`, raíz del documento del subdominio en `<ruta>/public`.
-  - Protección del subdominio con "Privacidad de directorios". Aviso: esa herramienta escribe en `.htaccess`; si una subida reemplaza `public/.htaccess`, la protección se pierde. Después de cada subida, `app:doctor` y una prueba en el navegador.
-  - Migraciones y comandos: Terminal de cPanel si existe; si no, una tarea cron de un solo uso que escribe en un log y se borra después. Nunca una ruta web. `DB_OWNER_*` en el `.env` solo mientras se migra.
-  - Al crear la base: `ALTER DATABASE CUENTA_<base> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` (nace en latin1).
-  - Cron: `* * * * * /opt/alt/php83/usr/bin/php <ruta>/artisan schedule:run >> /dev/null 2>&1` (cada minuto). La cola se procesa desde el programador (`queue:work --stop-when-empty --max-time=50`, `withoutOverlapping`). Desde E4b hay una tarea programada real, `reservations:expire` (00:05 en Bogotá y cada hora): el chequeo de `app:doctor` sobre la última ejecución del programador deja de ser opcional.
-  - Tras cada subida: `storage:link`, permisos de `storage/` y `bootstrap/cache`, `optimize`.
-  - Una versión con migraciones nuevas se migra enseguida después de subirla: hasta entonces, las páginas que leen una tabla nueva (por ejemplo `site_settings`, que leen todas las páginas desde E5b-1) responden con error. Agregado el 2026-12-08.
-  - `public/robots.txt` no existe desde E5b-3 (lo sirve una ruta): si una subida lo vuelve a copiar, el servidor web lo entrega antes que la ruta. Borrarlo si aparece. Agregado el 2026-12-08.
-  - Antes de la importación real de E7-2 (agregado el 2026-12-13): revisar el espacio en disco de la cuenta ("Uso del disco" de cPanel: el uso actual, la cuota y el peso de la carpeta de la página anterior). La importación copia y procesa sus fotos y sus `.mp4` hacia `storage/app/public`, así que debe caber más o menos otra vez lo que pesan, además de las copias de seguridad.
-  - Medios: la subida de una versión nueva **no** reemplaza `storage/app/public` (ni `public/media`, si se usa la alternativa): ahí están las fotos y videos. Esas carpetas entran en las copias de seguridad. `Options -Indexes` en `public/.htaccess` para que no se listen las carpetas.
-  - Nota para el editor: comprimir los videos antes de subirlos (HandBrake, preset "Fast 720p30").
-- **Pruebas:** cada chequeo de `app:doctor` con su caso de falla (incluida la respuesta 401 simulada con `Http::fake`); `noindex` en staging.
-- **Riesgos:** `Schedule::command` lanza un subproceso con `proc_open`; si está deshabilitado, se pasa a `Schedule::call`/`Schedule::job`. Por eso se comprueba aquí.
-- **Usuario:** responde "Verificar en el hosting", crea el subdominio con su protección, la base y los usuarios; edita el `.env`; sube el zip y ejecuta `app:doctor`, las migraciones y `users:invite`.
+Reemplaza el plan inicial de E8a (2026-12-03, con los agregados del 2026-12-08 y del 2026-12-13, que siguen dentro). Seis commits, uno a la vez, cada uno con la red de calidad completa, un resumen y la aprobación del dueño del producto antes del siguiente:
+
+| # | Contenido | Commit |
+|---|---|---|
+| E8a-0 | Este plan | `docs: detail E8a deployment plan` |
+| E8a-1 | Staging con las mismas reglas de seguridad que producción, robots y `X-Robots-Tag` en staging, cabecera contra lscache, `.htaccess` (HTTPS y caché de `/build/`), latido del programador | `feat(deploy): harden staging and web server responses` |
+| E8a-2 | `app:doctor` y la página "Servidor" del panel | `feat(deploy): add app:doctor environment check` |
+| E8a-3 | `.gitattributes`, `deploy/*.sh`, `.env.production.example`, job `deploy-smoke` con `shellcheck`, `.github/dependabot.yml`; tamaño del paquete medido | `chore(deploy): add release build and deployment scripts` |
+| E8a-4 | `docs/despliegue.md`, `docs/database-users.md`, `CLAUDE.md` y `docs/pendientes.md`; revisión con `revisor-cumplimiento` | `docs: add deployment guide` |
+| E8a-5 | Primera subida al subdominio de pruebas con la base desechable (la hace el dueño del producto); hallazgos sin datos reales | `docs: record first staging deployment` |
+
+**La cuenta del hosting** (datos del dueño del producto, 2026-12-27; ver "Verificar en el hosting"):
+
+- `public_html` y el dominio principal de la cuenta son el sitio activo de **otro negocio**: nunca se tocan (ni su carpeta, ni su `.htaccess`, ni sus subdominios, ni sus tareas cron). Ningún paso de E8 depende de ellos.
+- La página anterior está en otra carpeta de la cuenta y la publican los **dominios de la marca**: el normal, su variante con ñ y uno que redirige, más el subdominio `app.` de su panel. E8a y E8b no la tocan; en E8c se cambian los dominios de la marca (nunca el principal).
+- Los nombres reales de dominios, carpetas, usuario de la cuenta e IP nunca van al repositorio: la guía usa `<usuario>`, `<subdominio>`, `<dominio-marca>` y `CUENTA_<base>`.
+
+**Decisiones del dueño del producto (2026-12-27):**
+
+1. El paquete se arma en local, no en el CI (licencia de Flux: abajo, en "Cómo llega el código").
+2. Carpeta nueva `deploy/` en la raíz del repositorio, para los scripts.
+3. Página "Servidor" en el panel: solo administrador y solo lectura, sin rutas de la cuenta, sin valores del `.env` y sin `phpinfo()`.
+4. E8a usa una base desechable; la definitiva se crea en E8b.
+5. lscache no guarda HTML en toda la Fase 1.
+
+**Cambios respecto del plan inicial:**
+
+- El paquete ya no lo arma el CI: `livewire/flux` declara licencia `proprietary` y no trae un archivo que permita redistribuirlo; un paquete del CI de un repositorio público (release o artifact) lo repartiría a cualquiera.
+- La contraseña del usuario dueño nunca va en el `.env` (antes: "`DB_OWNER_*` en el `.env` solo mientras se migra"). El script la pide al migrar y solo la recibe el proceso de `migrate`.
+- Hay Terminal en cPanel: migraciones, `users:create` y la importación de E8b van por ahí; no hace falta la tarea cron de un solo uso.
+- Cada versión va en su propia carpeta y se activa cambiando un enlace simbólico; ya no se descomprime un zip encima de la versión anterior.
+- Hallazgos del código que E8a corrige: `AppServiceProvider` usa `isProduction()` para bloquear los comandos destructivos y exigir contraseñas fuertes, así que con `APP_ENV=staging` (datos reales desde E8b, y luego producción) ninguna de las dos aplicaba; borrar una solicitud a pedido del titular se registra con `Log::info`, así que `LOG_LEVEL` debe ser `info` o menor; Fortify toma el `relying_party_id` de las passkeys del host de `APP_URL`, así que una passkey registrada en el subdominio de pruebas no sirve después de E8c.
+
+#### 1. Carpetas en el servidor y a dónde apunta cada dominio
+
+Una sola instalación: es staging hasta E8c y producción después. La importación de E8b, la revisión del editor y las fotos tienen que llegar a producción; con dos instalaciones habría que copiar datos entre ellas y se duplicarían unos 10.000 archivos.
+
+```
+~/inmobiliaria/                      (fuera de public_html y de la carpeta de la página anterior)
+  releases/
+    <versión>/                       una versión: app, bootstrap, config, database, lang,
+      .env    -> ~/inmobiliaria/shared/.env           public, resources, routes, vendor,
+      storage -> ~/inmobiliaria/shared/storage        artisan, deploy/, RELEASE
+      public/storage -> …/shared/storage/app/public   (storage:link)
+  current -> releases/<versión>      (enlace simbólico; se cambia de forma atómica)
+  shared/
+    .env                             (permisos 600; solo lo edita el dueño del producto)
+    storage/                         app/public (fotos y videos), app/private (brochures,
+                                     temporales de Livewire), framework, logs
+    htaccess-staging                 (solo hasta E8c: protección con contraseña)
+  backups/                           (copias de la base antes de migrar; 600; las últimas 3)
+  uploads/                           (paquetes subidos; se vacían después de instalar)
+```
+
+- **Subdominio de pruebas (E8a y E8b):** un subdominio nuevo de un dominio de la marca (`<subdominio>`), nunca del dominio principal de la cuenta, con raíz del documento `inmobiliaria/current/public`. Se crea **después** del primer despliegue: si no, cPanel crearía `current/public` como carpeta real.
+- **Dominios de la marca:** siguen en la página anterior hasta E8c (ver E8c). Nada apunta a `public_html` ni hay enlaces simbólicos hacia ella.
+- **Riesgo:** que cPanel no acepte una raíz del documento que pasa por el enlace `current`. Se comprueba en E8a-5; la alternativa es una carpeta real (`~/inmobiliaria/app/public`) y cambiar de versión renombrando carpetas con `mv`.
+- **Base desechable en E8a** (`CUENTA_inmo_e8a`): los proyectos y las unidades nunca se borran, así que un proyecto de prueba de E8a quedaría para siempre en producción. En E8b se crea la base definitiva, se vacían `shared/storage/app/public` y `shared/storage/app/private`, y el dueño borra la base desechable desde cPanel.
+
+#### 2. Cómo llega el código
+
+El paquete se arma en local y se sube por el Administrador de archivos. Ni Git ni Composer en el servidor; tampoco Node.
+
+- **`deploy/build.sh <tag>`** (en local; lo corre Claude o el dueño):
+  1. `git archive <tag>` a una carpeta temporal limpia (los cambios sin commit nunca entran), con exclusiones `export-ignore` en `.gitattributes`: `tests/`, `docs/`, `.github/`, `.claude/`, `.ai/`, archivos de herramientas y fuentes de JS y CSS (la licencia de las fuentes, `LICENSE-OFL.txt`, sí va).
+  2. `composer install --no-dev --optimize-autoloader` y `npm ci && npm run build` dentro de esa carpeta.
+  3. Escribe `RELEASE` (versión y commit) y arma `inmobiliaria-<tag>.tar.gz` (`tar` conserva permisos y siempre está en el servidor) y su `.sha256`.
+  4. Se detiene si el paquete trae `.env*`, `public/hot`, `public/storage`, `public/robots.txt`, `node_modules`, `tests` o `storage/`, o si pasa de 12.000 archivos.
+- **Tamaño del paquete:** E8a-3 mide y anota el peso del `.tar.gz` y su número de archivos, para confirmar que se sube por el Administrador de archivos (el servidor acepta subidas de 60 MB; se estima muy por debajo).
+- **Por qué no las otras opciones:** un paquete del CI repartiría Flux (arriba); Composer en la cuenta depende en cada despliegue de la red del servidor, de `composer.phar` y de su caché (más archivos); Git en el servidor deja `.git`, `tests` y `docs` y no resuelve ni `vendor` ni `public/build`.
+- **El CI comprueba el armado:** job `deploy-smoke` (no es un check obligatorio de `main`): arma el paquete con el mismo script, lo instala en una carpeta temporal contra la base del CI, ejecuta `app:doctor`, instala una segunda versión y vuelve atrás; comprueba que la configuración en caché no contiene la contraseña del dueño. No sube el paquete a ningún lado. Además, `shellcheck` sobre `deploy/*.sh`.
+- **Versiones:** tags SemVer (`v1.0.0-rc.1` para pruebas). Un tag se crea sobre un commit con el CI en verde; el push, con aprobación.
+- **Cantidad de archivos (inodos; límite 250.000, en uso 157.000):** se conservan solo la versión actual y la anterior; el paquete subido se borra al instalar; `view:clear` antes de `view:cache` (si no, las vistas compiladas de cada versión se acumulan en `shared`); logs diarios de 14 días; sesiones, caché y cola en la base; las copias de la base, solo las 3 últimas. Se estiman entre 8.000 y 10.000 archivos por versión (E8a-3 los mide), unos 20.000 con dos versiones. El dueño elimina antes de E8b un WordPress abandonado de la cuenta (unos 72.000 archivos): con eso, el uso quedaría cerca de 105.000 (42 %), antes de los medios de la importación, que se miden con el `--dry-run` de E8b.
+
+#### 3. Primer despliegue y despliegues siguientes
+
+**Primera vez, en cPanel:**
+
+1. Crear la base desechable `inmo_e8a` y los usuarios `inmobiliaria_app` y `inmobiliaria_owner` con sus privilegios (`docs/database-users.md`); en phpMyAdmin, como el usuario dueño, `ALTER DATABASE CUENTA_inmo_e8a CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci` (nace en latin1).
+2. Crear la cuenta de correo del remitente.
+3. Crear el archivo de contraseñas de la protección (punto 6) y `shared/htaccess-staging` desde `deploy/htaccess-staging.example`, antes de activar la primera versión: el sitio nunca queda en línea sin protección.
+4. Subir el `.tar.gz` y su `.sha256` a `~/inmobiliaria/uploads/`.
+
+**Primera vez, en la Terminal:**
+
+```bash
+cd ~/inmobiliaria/uploads
+sha256sum -c inmobiliaria-v1.0.0-rc.1.tar.gz.sha256
+mkdir -p ~/inmobiliaria/instalador
+tar -xzf inmobiliaria-v1.0.0-rc.1.tar.gz -C ~/inmobiliaria/instalador deploy
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+#   crea shared/, copia .env.production.example a shared/.env (600) y se detiene
+nano ~/inmobiliaria/shared/.env
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+#   genera APP_KEY solo si está vacío, instala, migra (pide la contraseña del dueño) y activa
+rm -rf ~/inmobiliaria/instalador
+cd ~/inmobiliaria/current
+/opt/alt/php83/usr/bin/php artisan users:create
+/opt/alt/php83/usr/bin/php artisan app:doctor
+```
+
+Después, en cPanel: crear el subdominio con raíz `inmobiliaria/current/public` y su certificado (AutoSSL), agregar la línea del cron (punto 5), y en el navegador entrar al panel, configurar el doble factor y revisar.
+
+**Despliegues siguientes:** tag `vX.Y.Z` sobre un commit en verde (push con aprobación) → `deploy/build.sh vX.Y.Z` en local → subir los dos archivos → en la Terminal:
+
+```bash
+bash ~/inmobiliaria/current/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-vX.Y.Z.tar.gz
+```
+
+**Qué hacen los scripts** (todos usan `PHP_BIN`, por defecto `/opt/alt/php83/usr/bin/php`, y `set -euo pipefail`):
+
+- `deploy.sh`: verifica el `.sha256`, extrae el paquete en `releases/<versión>` (la versión sale de `RELEASE`) y le pasa el control al `activate.sh` de **esa** versión, así la lógica de activación siempre es la nueva.
+- `activate.sh`, en orden:
+  1. Enlaces a `.env` y `storage` en la versión nueva; arma su `public/.htaccess` (antepone `shared/htaccess-staging` si existe).
+  2. `app:doctor --pre` desde la versión nueva; si falla, no toca nada más y borra la versión nueva.
+  3. Si hay migraciones pendientes: `artisan down`; pide la contraseña del dueño con `read -s`; `mysqldump --single-transaction --routines --triggers` a `backups/` (contraseña en un archivo de opciones por sustitución de proceso, nunca en disco ni en el historial); `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
+  4. `storage:link`, `view:clear` y `optimize` (configuración, rutas, vistas y eventos en caché), sin la contraseña del dueño en el entorno.
+  5. Cambio atómico de `current` (`ln -sfn` a un nombre temporal y `mv -T`), `artisan up` y `queue:restart`.
+  6. Borra las versiones viejas: quedan la actual y la anterior.
+  7. `app:doctor` completo.
+- `rollback.sh`: ver el punto 8.
+
+Si algo falla antes del cambio de `current`, el sitio sigue en la versión anterior y el script lo vuelve a subir si lo había bajado (salvo una migración fallida: punto 8). Los permisos son 644 para archivos y 755 para carpetas (en CloudLinux, PHP corre como el usuario de la cuenta); nunca 777.
+
+#### 4. El `.env` de producción
+
+Lo crea y lo edita solo el dueño del producto, en el servidor (`shared/.env`, permisos 600). Nunca pasa por el chat, por Git ni por el CI, y Claude nunca lo lee. Se versiona solo la plantilla `.env.production.example`, sin valores. Después de editarlo: `artisan optimize`. Variables (solo nombres):
+
+- **Aplicación:** `APP_NAME`, `APP_ENV` (`staging` hasta E8c; después `production`), `APP_KEY` (la genera el script una sola vez), `APP_DEBUG=false` (también en staging), `APP_URL` (https), `APP_LOCALE`, `APP_FALLBACK_LOCALE`, `APP_MAINTENANCE_DRIVER=file`.
+- **Logs:** `LOG_CHANNEL=stack`, `LOG_STACK=daily`, `LOG_DAILY_DAYS=14`, `LOG_LEVEL=info`.
+- **Base de datos:** `DB_CONNECTION=mysql`, `DB_HOST` (en el hosting, `localhost` sí es correcto), `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_OWNER_USERNAME`. Sin `DB_OWNER_PASSWORD`.
+- **Sesión, caché, cola y archivos:** `SESSION_DRIVER=database`, `SESSION_LIFETIME`, `SESSION_SECURE_COOKIE=true`, `SESSION_DOMAIN` vacío (la sesión no se comparte con otros sitios de la cuenta), `CACHE_STORE=database`, `QUEUE_CONNECTION=database`, `FILESYSTEM_DISK=local`.
+- **Correo:** `MAIL_MAILER=smtp`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`.
+- **Passkeys:** `PASSKEYS_USER_HANDLE_SECRET`, un valor propio para que rotar `APP_KEY` no rompa las passkeys.
+- **Opcionales:** `MEDIA_*` (por ejemplo, bajar `MEDIA_PHOTO_MAX_MEGAPIXELS` si 256 MB de memoria no alcanzan para procesar una foto de 40 megapíxeles; se prueba en E8a-5) y `APP_PREVIOUS_KEYS` (rotar la llave).
+- **Solo en E8b y E8c:** `LEGACY_DB_*`, `LEGACY_STORAGE_PATH`, `LEGACY_VIDEO_OVERRIDES_PATH`.
+- **No van:** AWS, Redis, Memcached, `BRAND_GUARD_TERMS`.
+
+#### 5. Cron y cola de correos
+
+Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la cuenta:
+
+```
+* * * * * /opt/alt/php83/usr/bin/php /home/<usuario>/inmobiliaria/current/artisan schedule:run >> /dev/null 2>&1
+```
+
+- Apunta a `current`: toma la versión nueva sin editar la línea. Los subprocesos del programador usan el mismo PHP (`PHP_BINARY`).
+- La cola ya sale del programador (`queue:work --stop-when-empty --max-time=50 --tries=3`, sin solaparse). `reservations:expire` y `leads:purge` siguen igual.
+- **Latido (E8a-1):** un `Schedule::call` cada minuto guarda la hora en la caché. Corre en el mismo proceso, así que no depende de `proc_open`. `app:doctor` falla si el último latido tiene más de 3 minutos ("¿falta el cron?") y avisa si hay trabajos fallidos o trabajos pendientes con más de 10 minutos.
+
+#### 6. LiteSpeed, lscache, HTTPS y `.htaccess`
+
+- **lscache no guarda HTML en la Fase 1:** toda página de la aplicación lleva sesión y token CSRF (también el formulario de visita del sitio público); guardar una repartiría la sesión o el token de un visitante a otros, y el "caché privado" de LiteSpeed guarda copias aunque Laravel responda `private`.
+- **Middleware global (E8a-1):** `X-LiteSpeed-Cache-Control: no-cache` en toda respuesta de Laravel, incluidas `sitemap.xml`, `robots.txt` y las de error.
+- **`public/.htaccess` (E8a-1),** además de lo que ya trae (`Options -MultiViews -Indexes`, barra final, controlador frontal): HTTPS forzado con 301, salvo `/.well-known/` (validación de AutoSSL); `E=Cache-Control:no-cache` como segunda barrera para lscache; caché larga (`immutable`) solo para `/build/`, cuyos nombres llevan hash. Solo afecta a la carpeta de esta aplicación.
+- **Protección de staging:** "Privacidad de directorios" escribe en el `.htaccess` de la carpeta y cada versión trae uno nuevo, así que la protección se perdería. Por eso el script antepone `shared/htaccess-staging` al `.htaccess` de cada versión (también al volver atrás): autenticación básica con excepción para `/.well-known/`, y `Header set X-Robots-Tag "noindex, nofollow"` para las imágenes y los archivos estáticos. La plantilla `deploy/htaccess-staging.example` se versiona sin rutas reales; el archivo de contraseñas lo crea el dueño en cPanel.
+- **Verificación (guía):** `curl -sI https://<subdominio>/login` dos veces: `x-litespeed-cache` nunca dice `hit`; sin credenciales, 401.
+- HSTS queda para E8c.
+
+#### 7. opcache
+
+- **Cuándo:** en E8b, después del primer despliegue estable y antes de la revisión del editor, para tener al menos una semana con opcache antes de E8c. No antes: primero se mide sin él.
+- **Configuración** (cPanel, "Seleccionar versión de PHP": extensión `opcache` y sus opciones; es de toda la cuenta): `validate_timestamps=1` (obligatorio por los otros sitios), `revalidate_freq=2`, `memory_consumption=128`, `interned_strings_buffer=16`, `max_accelerated_files=20000`, `enable_cli=0`.
+- **Antes:** el dueño anota los otros sitios de la cuenta (el sitio del otro negocio en el dominio principal y la página anterior, con su `app.`, entre ellos) y, de cada uno, una página y una acción (un formulario o el ingreso); revisa que funcionen y mira su log de errores y "Uso de recursos" de CloudLinux.
+- **Después:** la misma revisión en el momento, a las 24 horas y a las 72 horas. Si algo falla, se desmarca la extensión y todo vuelve como estaba.
+- Se verifica en la página "Servidor" (desde la consola no se ve el opcache de la web).
+- Al cambiar de versión con el enlace simbólico, las rutas nuevas se compilan desde cero; por la caché de rutas de PHP (`realpath_cache_ttl`, 120 s), algunas peticiones pueden ver la versión anterior hasta 2 minutos. Por eso las migraciones de una versión son solo aditivas.
+
+#### 8. Staging, `app:doctor`, página "Servidor" y cómo volver atrás
+
+**Staging (E8a-1):** con `APP_ENV=staging`, `robots.txt` responde `Disallow: /` sin la línea `Sitemap:`; `X-Robots-Tag: noindex, nofollow` en toda respuesta (también las sin sesión); los comandos destructivos quedan bloqueados y las contraseñas se exigen fuertes, como en producción.
+
+**`app:doctor` (E8a-2),** con el PHP de consola. Su salida se puede pegar en el chat: nunca muestra el dominio, rutas de la cuenta, usuarios ni contraseñas; solo "correcto", "falla" o "no comprobable" y el motivo. Termina con código distinto de 0 si algo falla.
+
+- **PHP:** versión 8.3 y SAPI de consola (no php-cgi); las extensiones que piden los paquetes instalados (leídas de `vendor/composer/installed.json`) más `gd` con WebP (`imagewebp`), `exif` (sin ella, las fotos del celular no se enderezan) y `fileinfo`; `proc_open` y `symlink` disponibles; `memory_limit` frente al máximo de megapíxeles; límite de subida efectivo (`UploadLimit`: el menor entre `config/media.php`, `upload_max_filesize` y `post_max_size`) frente al configurado para fotos y video.
+- **Herramientas (solo `--pre`):** existen `mysqldump` y `tar`.
+- **Archivos:** `storage` y `bootstrap/cache` escribibles; `public/storage` apunta a la carpeta de medios; existe el manifiesto de `public/build`; no existen `public/hot` (Vite buscaría el servidor de desarrollo) ni `public/robots.txt` (el servidor web lo serviría antes que la ruta); el `.env` no lo leen otros; la versión según `RELEASE`.
+- **Aplicación:** `APP_ENV` es `staging` o `production` y `APP_DEBUG` está apagado; hay `APP_KEY`; `APP_URL` es https, sin `localhost`, IP ni el valor de ejemplo (de ella salen el sitemap, Open Graph y el `canonical`); el correo no usa `log` ni `array` y el remitente no es de `example.com`; `LOG_LEVEL` es `info` o menor; la cookie de sesión es segura; la configuración está en caché.
+- **Base de datos:** sesión en `+00:00`, modo estricto y `utf8mb4`; la base en `utf8mb4_unicode_ci` (se hizo el `ALTER DATABASE`); sin migraciones pendientes (en `--pre` es solo información); existen los triggers de los historiales; el usuario de la aplicación no tiene permisos de DDL (leído de `information_schema`, nunca con `SHOW GRANTS`, que incluye el hash de la contraseña).
+- **Programador:** el latido y la cola (punto 5).
+- **HTTP a sí mismo:** `APP_URL/up` responde 401 sin credenciales en staging; en producción, 200, sin `noindex` y sin `hit` de lscache. Si el servidor no puede consultarse a sí mismo, "no comprobable", nunca "correcto".
+- `--pre` corre antes de activar una versión (desde la versión nueva) y omite lo que solo existe después (enlace de `storage`, configuración en caché, HTTP).
+
+**Página "Servidor" (E8a-2),** `/panel/servidor`: solo administrador (autoriza en cada petición), solo lectura, sin rutas de la cuenta, sin valores del `.env` y sin `phpinfo()`. Muestra el PHP de la web, que puede tener otra configuración que el de consola: versión y SAPI, extensiones requeridas (presentes o no), `gd` con WebP y `exif`, límite de subida efectivo frente al configurado, `memory_limit` y `max_execution_time`, opcache (activo o no, tasa de aciertos, memoria usada y libre, scripts en caché), si la petición llega como HTTPS y la versión según `RELEASE`.
+
+**Volver atrás:**
+
+- **Falla antes del cambio de `current`:** no pasó nada; el script sube el sitio si lo había bajado y borra la versión nueva.
+- **La versión nueva se porta mal:** `deploy/rollback.sh` pide confirmación, devuelve `current` a la anterior, vuelve a armar su `.htaccess` con el `shared/htaccess-staging` de ese momento, corre `optimize` y `app:doctor`. Segundos. El esquema queda como está: por eso las migraciones de una versión son solo aditivas (la versión anterior funciona con el esquema nuevo).
+- **Una migración falla a medias** (en MariaDB, el DDL no es transaccional): el sitio queda en mantenimiento y no se improvisa. Se lee el log y se decide entre corregir con una versión nueva o restaurar la copia previa de `backups/` con el procedimiento de la guía, que se prueba en E8b junto con la restauración de las copias del hosting. Por eso, cada migración hace un solo cambio cuando se puede.
+
+#### 9. Qué entra en el repositorio
+
+- **Sí:** `deploy/` (`build.sh`, `deploy.sh`, `activate.sh`, `rollback.sh`, `htaccess-staging.example`); `.env.production.example`; exclusiones `export-ignore` en `.gitattributes`; job `deploy-smoke` en el CI; `.github/dependabot.yml` (composer, npm y github-actions, semanal y agrupado); `app:doctor`, el latido, los middleware de cabeceras, `public/.htaccess`, la página "Servidor" y sus pruebas; `docs/despliegue.md` (guía con marcadores, incluidas la nota de comprimir los videos con HandBrake, preset "Fast 720p30", y la de revisar disco e inodos antes de la importación); actualizaciones de `docs/database-users.md`, `CLAUDE.md`, `docs/pendientes.md` y este plan.
+- **No:** el `.env` real, el archivo de contraseñas ni su ruta real; dominios, subdominios, proveedor, prefijo de cPanel, usuario de la cuenta e IP; los paquetes `.tar.gz` (su carpeta de salida va al `.gitignore`), las copias de la base y los logs.
+
+**Pruebas:**
+
+- E8a-1: staging bloquea comandos destructivos y exige contraseñas fuertes; `robots.txt` y `X-Robots-Tag` en staging y no en producción; la cabecera de lscache en páginas con y sin sesión; el latido del programador.
+- E8a-2: cada chequeo de `app:doctor` con su caso de falla (la respuesta 401 simulada con `Http::fake`, "no comprobable" sin conexión); la salida no contiene `APP_URL`, rutas ni credenciales; la página "Servidor" solo para el administrador (editor, asesor e invitado no entran) y sin rutas ni valores del `.env`.
+- E8a-3: `deploy-smoke` en el CI (armado, instalación, segunda versión, vuelta atrás y configuración en caché sin la contraseña del dueño) y `shellcheck`.
+
+**Riesgos:** `Schedule::command` lanza un subproceso con `proc_open` (si estuviera deshabilitado, se pasa a `Schedule::call`/`Schedule::job`; lo comprueba `app:doctor`); cPanel podría no aceptar una raíz del documento que pasa por un enlace simbólico (alternativa en el punto 1); 256 MB de memoria pueden no alcanzar para una foto de 40 megapíxeles; activar opcache afecta a toda la cuenta (punto 7); "Privacidad de directorios" reescribiría el `.htaccess` de una versión (por eso la protección va en `shared/`); AutoSSL debe poder validar `/.well-known/` con la protección puesta.
+
+**Usuario (E8a-5):** crea la base desechable, los usuarios, la cuenta de correo y el archivo de contraseñas; sube el paquete; completa `shared/.env`; ejecuta `deploy.sh`, `users:create` y `app:doctor`; crea el subdominio con su certificado y la línea del cron; revisa en el navegador (panel, doble factor, una foto de 40 megapíxeles, un video, el 401 sin credenciales y que `x-litespeed-cache` nunca diga `hit`); mira la página "Servidor"; anota el uso de disco e inodos.
 
 ### E2a — Ubicaciones, proyectos y financiación
 
@@ -684,7 +864,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 4. **Juego de caracteres:** todas las tablas de la base anterior están en `utf8mb4` / `utf8mb4_unicode_ci` (confirmado el 2026-12-13), así que la conexión `legacy` usa `utf8mb4` fijo, sin `LEGACY_DB_CHARSET`. El `--dry-run` y la importación siguen marcando todo texto con señales de daño ("Ã", "Â", "â€"…), por si alguna vez se guardó texto mal codificado.
 5. **Segunda ejecución sobre un proyecto ya importado:** solo completa el video pendiente (el de la carpeta de reemplazo: video sobre el máximo, ya comprimido). Nunca cambia nada más, para no revivir una foto o una amenidad que el editor quitó; las fotos que faltaron van al reporte y se suben a mano.
 6. **Enlace de YouTube o Vimeo y además `.mp4`:** se importa el enlace (no gasta disco); el `.mp4` va al reporte.
-7. **`--dry-run`:** comprueba que cada archivo exista, su tipo real, su peso y sus megapíxeles, sin procesar ni escribir nada. En la importación real, cada proyecto va en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente. El reporte sale por la consola (en el hosting, el log de la tarea cron de un solo uso de la guía de E8a).
+7. **`--dry-run`:** comprueba que cada archivo exista, su tipo real, su peso y sus megapíxeles, sin procesar ni escribir nada. En la importación real, cada proyecto va en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente. El reporte sale por la consola (en el hosting, la Terminal de cPanel, con la salida en un log: ver E8b; antes del 2026-12-27 era el log de una tarea cron de un solo uso).
 8. **Retirar el importador:** eliminada la página anterior, se retiran `legacy:import`, la conexión y el disco `legacy` (anotado en `docs/pendientes.md`). `legacy_id` se queda para siempre, por las redirecciones.
 
 #### E7-1 — Redirecciones
@@ -749,7 +929,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 
 **Asignación** (decisión 4): los pares distintos (proyecto, asesor) de `properties`, con proyecto y asesor importados; cada proyecto con sus asesores en el orden de `sort_order` (y `id`) del asesor, después de los que ya tuviera. Solo para pares en los que el proyecto o el asesor se creó en esa ejecución (así `--only` en dos pasos también asigna, y una segunda ejecución no cambia nada).
 
-**Reporte** (por la consola; en el hosting, el log de la tarea cron de un solo uso): por proyecto y por asesor, con su nombre y su número anterior; nunca teléfonos, correos ni direcciones de redes (Ley 1581). Incluye: lo que ya existía, zona o municipio sin coincidencia, descripción convertida, texto dañado, estado anterior ("Vendido" marcado) e `is_public`, inmuebles (filas de `properties` y `property_count` si difiere), lo que falta para publicar (`Project::missingForPublication()`), fotos que faltan, que no se pudieron procesar o que usaron un tamaño menor, fotos sobre el máximo, videos elegidos, descartados o sobre el máximo; asesores inactivos, nombre demasiado largo, datos inválidos, biografía no importada y perfiles que eran visibles.
+**Reporte** (por la consola; en el hosting, la Terminal de cPanel con la salida en un log, ver E8b): por proyecto y por asesor, con su nombre y su número anterior; nunca teléfonos, correos ni direcciones de redes (Ley 1581). Incluye: lo que ya existía, zona o municipio sin coincidencia, descripción convertida, texto dañado, estado anterior ("Vendido" marcado) e `is_public`, inmuebles (filas de `properties` y `property_count` si difiere), lo que falta para publicar (`Project::missingForPublication()`), fotos que faltan, que no se pudieron procesar o que usaron un tamaño menor, fotos sobre el máximo, videos elegidos, descartados o sobre el máximo; asesores inactivos, nombre demasiado largo, datos inválidos, biografía no importada y perfiles que eran visibles.
 
 **Pruebas** contra una base falsa `inmobiliaria_legacy_test` con la misma estructura y datos **inventados** (`tests/Fixtures/legacy/legacy.sql`, con dominio `example.com`; cargada por root en el CI y en local; `users.sql` le da al usuario de la aplicación solo `SELECT`). Las pruebas apuntan la conexión `legacy` a esa base (con las credenciales de la conexión de pruebas y un guardia que exige el sufijo `_legacy_test`) y crean en una carpeta temporal los archivos de la página anterior (imágenes de GD y videos falsos):
 
@@ -824,7 +1004,13 @@ Pedido del dueño del producto tras revisar el sitio en pantalla, antes de E8a. 
 ### E8b — Despliegue completo en el subdominio de pruebas
 
 - Subida de la versión final, migraciones con el dueño, importación real, invitación de usuarios, revisión de contenido y publicación por el editor. El subdominio sigue protegido con usuario y contraseña.
-- **Copias de seguridad:** herramienta del hosting (frecuencia y retención definidas) y restauración de prueba en una base desechable: los triggers existen y su `DEFINER` es `CUENTA_inmobiliaria_owner@localhost`.
+- **Antes (agregado el 2026-12-27, con el plan detallado de E8a):**
+  - el dueño elimina el WordPress abandonado de la cuenta (unos 72.000 archivos) y anota el uso de disco e inodos;
+  - base definitiva `CUENTA_<base>` con su `ALTER DATABASE` y los privilegios de los dos usuarios; `shared/.env` apunta a ella; se vacían `shared/storage/app/public` y `shared/storage/app/private` (medios de las pruebas de E8a); el dueño borra la base desechable de E8a desde cPanel; migraciones y `users:create` otra vez con `deploy/` (punto 3 de E8a).
+- **Importación real** (E7-2) desde la Terminal, primero con `--dry-run`, con `nohup` y la salida en un log de `shared/storage/logs`: si la Terminal se corta, se vuelve a ejecutar (no duplica nada). Antes, revisar disco e inodos con lo que mida el `--dry-run` (cada foto deja dos archivos).
+- **opcache:** se activa aquí, después del primer despliegue estable y antes de la revisión del editor, con la revisión de los otros sitios de la cuenta (punto 7 de E8a).
+- **Usuarios:** los enlaces de invitación llevan el host del subdominio y vencen en 72 horas: en E8b se invita solo a quien revisa el contenido; los asesores, después de E8c. En el subdominio, doble factor solo con código (TOTP), sin passkeys: dependen del dominio y no servirían después de E8c.
+- **Copias de seguridad:** herramienta del hosting (frecuencia y retención definidas) y restauración de prueba en una base desechable: los triggers existen y su `DEFINER` es `CUENTA_inmobiliaria_owner@localhost`. También se prueba restaurar una copia de `backups/` (las que hace `activate.sh` antes de migrar).
 - La migración de E4a confirma que el usuario dueño puede crear triggers en producción (falla si no).
 - Correo saliente: SPF y DKIM ("Email Deliverability" de cPanel).
 - Política de tratamiento de datos publicada (requisito de `docs/pendientes.md`).
@@ -832,15 +1018,22 @@ Pedido del dueño del producto tras revisar el sitio en pantalla, antes de E8a. 
 
 ### E8c — Cambio de dominio y apagado de la página anterior
 
-- La raíz del documento del dominio principal pasa a `<ruta>/public`; se quitan la protección con contraseña y `noindex`; `APP_ENV=production`.
-- **La página anterior se apaga:** no queda en línea en ningún subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo con el usuario de solo lectura; después el dueño del producto decide eliminarlos.
+Corregido el 2026-12-27: el dominio principal de la cuenta y `public_html` son el sitio activo de otro negocio y **nunca se tocan**. Lo que cambia son los dominios de la marca, que hoy publican la página anterior desde otra carpeta: el normal, su variante con ñ y uno que redirige.
+
+- El dominio normal de la marca pasa a la raíz del documento `inmobiliaria/current/public` y es el nuevo `APP_URL`. La variante con ñ y el dominio que redirige llevan al normal con 301 (cómo se configura cada uno, con su certificado, se define al planear E8c).
+- **Punto abierto:** qué hacer con el subdominio `app.` del panel de la página anterior (apagarlo con ella, redirigirlo al ingreso del panel nuevo o al sitio). Se decide al planear E8c.
+- Se borra `shared/htaccess-staging` y se vuelve a armar el `.htaccess` de la versión actual; `APP_ENV=production`, el `APP_URL` nuevo y `artisan optimize`; se quita el subdominio de pruebas.
+- HSTS: primero 1 día y después 1 año, sin `includeSubDomains` ni `preload`.
+- Todos inician sesión de nuevo (la cookie es del host); las passkeys se registran otra vez.
+- **La página anterior se apaga:** no queda en línea en ningún dominio ni subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo con el usuario de solo lectura; después el dueño del producto decide eliminarlos.
 - Antes: el reporte de la importación real de E8b está revisado (la página anterior se elimina después).
 - Se comprueban las redirecciones de la página anterior (la ficha de un proyecto, `/blog`, `/blog/`, `/blog/a/b` y `/agentes`, por ejemplo con `curl -I`; `/contacto` responde 200 desde E5e) y el `sitemap.xml`. En el hosting, la regla de barra final de `public/.htaccess` hace que `/blog/` pase por dos 301 (a `/blog` y luego a `/proyectos`): el destino es el correcto.
+- `app:doctor` en modo producción (200 sin `noindex` y sin `hit` de lscache) y la misma revisión de `curl -I` de E8a.
 - Se quitan del `.env` las variables `LEGACY_*` y en el hosting el usuario de solo lectura y la carpeta de videos de reemplazo.
 
 ## Verificar en el hosting (antes de E8a)
 
-Ya se sabe: el cron corre cada minuto y el PHP de consola es `/opt/alt/php83/usr/bin/php` (8.3 CLI).
+Respondido por el dueño del producto el 2026-12-27 (abajo, "Resultado"). Preguntas originales:
 
 1. ¿Hay Terminal en cPanel? ¿Y "Git Version Control"?
 2. ¿`proc_open`, `exec` o `symlink` están en `disable_functions`? Revisar en el PHP de consola y en el PHP web.
@@ -852,3 +1045,16 @@ Ya se sabe: el cron corre cada minuto y el PHP de consola es `/opt/alt/php83/usr
 6. Copias de seguridad que ofrece el hosting: frecuencia y retención.
 7. Cuenta de correo y SMTP para el remitente del sitio.
 8. Al desplegar, crear en "Trabajos de cron" de cPanel la línea de `schedule:run` cada minuto con `/opt/alt/php83/usr/bin/php` (ver E8a): sin ella no se procesan la cola ni `reservations:expire` (desde E4b). La disponibilidad no depende de ella.
+
+### Resultado (2026-12-27)
+
+- Hosting compartido con cPanel y CloudLinux; servidor web LiteSpeed con lscache. La configuración de PHP es de toda la cuenta, compartida con otros sitios que no se tocan.
+- PHP 8.3.38; el de consola es `/opt/alt/php83/usr/bin/php`. Están todas las extensiones que pide `composer.lock`. opcache apagado (ver E8a, punto 7).
+- `memory_limit` 256M, `upload_max_filesize` y `post_max_size` 64M, `max_execution_time` 300, `date.timezone` UTC. El servidor web acepta subidas de 60 MB (probado).
+- Hay Terminal en cPanel y Git 2.56.0. No hay Composer ni Node.
+- Los enlaces simbólicos funcionan (probado): el enlace `public/storage` sirve y no hace falta la alternativa `public/media`.
+- MariaDB 10.11.20.
+- Disco con espacio de sobra; el límite de archivos (inodos) va en 63 % (157.000 de 250.000). El dueño elimina un WordPress abandonado (unos 72.000 archivos) antes de E8b.
+- Cada dominio o subdominio puede apuntar a cualquier carpeta. Se pueden crear subdominios, bases de datos y la cuenta de correo de los avisos. Hay copias de seguridad automáticas (frecuencia y retención: E8b).
+- `public_html` y el dominio principal de la cuenta son el sitio activo de otro negocio: nunca se tocan. La página anterior está en otra carpeta y la publican los dominios de la marca (el normal, su variante con ñ y uno que redirige) y el subdominio `app.` de su panel.
+- Pendiente de comprobar en E8a-5: `proc_open` en el PHP de consola (lo revisa `app:doctor`), que cPanel acepte una raíz del documento que pasa por un enlace simbólico, y "Privacidad de directorios" para crear el archivo de contraseñas.
