@@ -98,6 +98,14 @@ jobs:
           npm ci
           npm run build
 
+      # The build copies resources/build.htaccess (a year of browser cache
+      # for the hashed assets only) next to the manifest; the tests never
+      # read public/build, so the copy is checked here.
+      - name: Check build cache rules
+        run: |
+          test -f public/build/manifest.json
+          cmp resources/build.htaccess public/build/.htaccess
+
       # Production has an empty sql_mode and latin1 as the server character
       # set, and its databases are born in latin1. Service containers take no
       # server arguments, so root sets them at runtime, before any connection

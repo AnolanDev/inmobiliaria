@@ -49,16 +49,19 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Configure default behaviors for production-ready applications.
+     *
+     * Staging counts as production here: it holds real data from the import
+     * on (E8b) and becomes production at the domain cutover (E8c).
      */
     protected function configureDefaults(): void
     {
         Date::use(CarbonImmutable::class);
 
         DB::prohibitDestructiveCommands(
-            app()->isProduction(),
+            app()->environment('production', 'staging'),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
+        Password::defaults(fn (): ?Password => app()->environment('production', 'staging')
             ? Password::min(12)
                 ->mixedCase()
                 ->letters()

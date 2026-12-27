@@ -91,14 +91,15 @@ class SitemapController extends Controller
             ->header('Cache-Control', 'public, max-age=3600');
     }
 
+    /**
+     * The staging subdomain closes everything and announces no sitemap: its
+     * addresses must never reach a search engine.
+     */
     public function robots(): Response
     {
-        $lines = [
-            'User-agent: *',
-            'Disallow: /panel',
-            '',
-            'Sitemap: '.PublicUrl::of(route('sitemap')),
-        ];
+        $lines = app()->environment('staging')
+            ? ['User-agent: *', 'Disallow: /']
+            : ['User-agent: *', 'Disallow: /panel', '', 'Sitemap: '.PublicUrl::of(route('sitemap'))];
 
         return response(implode("\n", $lines)."\n")
             ->header('Content-Type', 'text/plain; charset=UTF-8')

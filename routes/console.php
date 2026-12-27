@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\SchedulerHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -13,6 +14,15 @@ Artisan::command('inspire', function () {
  * console PHP (/opt/alt/php83/usr/bin/php). schedule:run works in UTC, so
  * business times carry the Bogotá timezone.
  *
+ * First, the heartbeat app:doctor reads to know the cron runs: before the
+ * other tasks, so a long queue run never delays it, and in this process, so
+ * it needs no proc_open.
+ */
+Schedule::call(fn () => SchedulerHeartbeat::beat())
+    ->everyMinute()
+    ->name('scheduler-heartbeat');
+
+/*
  * Reservations expire at the end of their day in Bogotá: the daily run
  * marks them right after midnight, and the hourly sweep covers a day the
  * daily run failed. Availability never waits for either (Reservation::current()).

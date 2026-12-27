@@ -1,0 +1,7 @@
+# Copied to public/build/.htaccess by every build (vite.config.js): every
+# asset there has a content hash in its name, so browsers keep it for a year.
+# It covers only the build, never the uploaded media. The manifest is read
+# only by PHP.
+<IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=31536000, immutable"
+</IfModule>
