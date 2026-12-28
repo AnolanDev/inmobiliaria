@@ -64,7 +64,8 @@ if [ ! -f "$root/shared/.env" ]; then
         "$root/shared/storage/framework/sessions" \
         "$root/shared/storage/framework/views" \
         "$root/shared/storage/logs"
-    mkdir -p -m 700 "$root/backups"
+    mkdir -p "$root/backups"
+    chmod 700 "$root/backups"
 
     say "Creando shared/.env (permisos 600) desde .env.production.example, con APP_KEY y PASSKEYS_USER_HANDLE_SECRET nuevas"
     template="$(mktemp)"

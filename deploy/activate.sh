@@ -187,7 +187,8 @@ else
 
     backup="$(date -u +%Y%m%dT%H%M%SZ)-antes-de-$version.sql.gz"
     say "Copiando la base a backups/$backup antes de migrar (mysqldump)"
-    mkdir -p -m 700 "$root/backups"
+    mkdir -p "$root/backups"
+    chmod 700 "$root/backups"
     dump_errors="$(mktemp)"
     if ! (umask 077 && mysqldump --defaults-extra-file=<(dump_options) \
         --single-transaction --routines --triggers --no-tablespaces "${dump_extra[@]}" \
