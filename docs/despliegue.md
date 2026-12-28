@@ -1,0 +1,488 @@
+# Guía de despliegue en cPanel
+
+Esta guía es para el dueño del producto. Explica, paso a paso, cómo instalar el sistema en el hosting, cómo subir una versión nueva, cómo volver a la anterior y qué hacer si algo falla. El porqué de cada decisión está en `docs/specs/fase-1-plan.md` (E8a).
+
+## Antes de empezar
+
+### Marcadores
+
+Esta guía nunca usa datos reales. Donde veas un marcador, escribe el valor de tu cuenta, **solo en cPanel o en la Terminal**, nunca en el repositorio:
+
+| Marcador | Qué es |
+|---|---|
+| `<usuario>` | El usuario de la cuenta de cPanel |
+| `CUENTA_` | El prefijo que cPanel antepone a bases y usuarios de base de datos |
+| `CUENTA_<base>` | La base de datos del sitio (en E8a, la desechable `CUENTA_inmo_e8a`) |
+| `<subdominio>` | El subdominio de pruebas, por ejemplo `pruebas.<dominio-marca>` |
+| `<dominio-marca>` | El dominio normal de la marca |
+| `<usuario-de-prueba>` | El usuario de la protección del sitio de pruebas (punto 1.3) |
+| `vX.Y.Z` | La versión del paquete, por ejemplo `v1.0.0-rc.1` |
+
+### Reglas
+
+- `public_html` y el dominio principal de la cuenta son de **otro negocio**. Nunca se tocan: ni su carpeta, ni su `.htaccess`, ni sus subdominios, ni sus tareas cron.
+- **Nunca** pegues en el chat, en un issue o en un correo:
+  - contraseñas;
+  - el contenido de `shared/.env`;
+  - rutas de la cuenta (`/home/…`);
+  - líneas del log que tengan datos de personas.
+- **Sí** puedes pegar la salida de los scripts de `deploy/` y la de `app:doctor`: nunca muestran rutas de la cuenta, nombres de la base ni valores del `.env`. Si pegas la salida de `curl`, cambia antes el nombre del subdominio por `<subdominio>`.
+- **Artisan siempre con `/opt/alt/php83/usr/bin/php`.** El `php` normal del hosting es php-cgi y no sirve para Artisan.
+- **La Terminal** está en cPanel, en "Avanzado" → "Terminal".
+  - Copia y pega los comandos de esta guía tal como están, cambiando solo los marcadores. La excepción es `<usuario>` en los comandos de los puntos 3.4 y 7, que se escribe tal cual.
+  - Las líneas que empiezan con `#` son explicaciones y no hace falta copiarlas.
+- **Para ver si un script terminó bien**, escribe `echo $?` justo después: `0` es correcto.
+
+### Cómo queda la cuenta
+
+```
+~/inmobiliaria/                 la instalación (fuera de public_html)
+  releases/vX.Y.Z/              cada versión, en su propia carpeta (quedan la activa y la anterior)
+  current -> releases/vX.Y.Z    enlace a la versión activa; el subdominio apunta a current/public
+  shared/.env                   la configuración (permisos 600; solo la editas tú)
+  shared/storage/               fotos, videos, brochures, sesiones y logs (sobreviven a cada versión)
+  shared/htaccess-staging       la protección con contraseña (solo hasta E8c)
+  backups/                      copias de la base antes de cada migración (las 3 últimas)
+  uploads/                      donde subes los paquetes (se vacía al instalar)
+~/proteccion-inmobiliaria/      carpeta vacía: solo sirve para crear la contraseña de la protección
+```
+
+## 1. Preparar la cuenta (una sola vez)
+
+### 1.1 Base de datos y usuarios
+
+Sigue la sección "cPanel: replicar los dos usuarios" de `docs/database-users.md`. En E8a la base es la desechable `inmo_e8a`, que en cPanel queda como `CUENTA_inmo_e8a`; la definitiva se crea en E8b.
+
+No olvides el último paso de esa sección: el `ALTER DATABASE` en phpMyAdmin. Las bases nacen en `latin1`, y si no se cambia, `app:doctor` lo marca como falla.
+
+### 1.2 Cuenta de correo del remitente
+
+1. Entra a "Correo electrónico" → "Cuentas de correo electrónico" → "Crear".
+2. Crea la cuenta que enviará los avisos del sitio (invitaciones, solicitudes de visita).
+3. Anota su servidor SMTP y su puerto: los vas a necesitar en el punto 3.3. Normalmente el puerto es 465, y cPanel los muestra en "Conectar dispositivos".
+
+### 1.3 Contraseña de la protección del sitio de pruebas
+
+Hasta E8c, el sitio de pruebas pide un usuario y una contraseña antes de mostrar cualquier cosa. El archivo de contraseñas lo crea cPanel:
+
+1. **Crea la carpeta.** En el "Administrador de archivos", crea en tu carpeta personal (no dentro de `public_html` ni de `inmobiliaria`) una carpeta vacía llamada `proteccion-inmobiliaria`.
+2. **Protégela.**
+   - En "Privacidad de directorios", entra a esa carpeta.
+   - Marca "Proteger con contraseña este directorio", escribe como nombre `Sitio de pruebas` y guarda.
+3. **Crea el usuario.** En la misma pantalla, crea `<usuario-de-prueba>` con una contraseña larga, generada con el generador de cPanel o con un gestor de contraseñas. Es la que escribirás en el navegador para ver el sitio de pruebas y la que darás a quien revise el contenido.
+
+cPanel guarda el archivo en `~/.htpasswds/proteccion-inmobiliaria/passwd`, que es la ruta que espera la plantilla de la protección.
+
+**No protejas la carpeta `inmobiliaria`.** cPanel escribiría un `.htaccess` dentro de ella, que se aplicaría a todo el sitio y no se quitaría en E8c.
+
+Si "Privacidad de directorios" no muestra carpetas fuera de `public_html`, detente y avísale a Claude.
+
+## 2. Armar el paquete (en el computador)
+
+El paquete se arma en el computador, nunca en el CI: Flux tiene licencia propietaria y no se puede repartir. Normalmente lo arma Claude cuando se lo pides:
+
+1. **El tag.** Se crea un tag `vX.Y.Z` sobre un commit con el CI en verde. Crear el tag y hacer el push necesitan tu aprobación.
+2. **El paquete.** `deploy/build.sh vX.Y.Z` deja dos archivos en `dist/`: `inmobiliaria-vX.Y.Z.tar.gz` y `inmobiliaria-vX.Y.Z.tar.gz.sha256`.
+
+El script se detiene en estos casos:
+- el paquete trae algo que nunca debe llevar (`.env`, pruebas, `storage`, `node_modules`, `public/hot`, `public/storage`, `public/robots.txt`);
+- falta algo imprescindible, como `public/build/.htaccess`;
+- llega a 12.000 archivos o a 60 MB.
+
+Al terminar, muestra el peso y la cantidad de archivos. La medición de E8a-3 dio 10,6 MB y 10.235 archivos.
+
+Para la primera subida (E8a-5), la versión es `v1.0.0-rc.1`.
+
+## 3. Primera instalación
+
+### 3.1 Subir el paquete
+
+1. En el "Administrador de archivos", crea en tu carpeta personal la carpeta `inmobiliaria` y, dentro, la carpeta `uploads`.
+2. Sube a `inmobiliaria/uploads` **los dos archivos**: el `.tar.gz` y su `.sha256`.
+
+### 3.2 Primera ejecución: crea la configuración
+
+La primera vez todavía no existe `current`, así que el instalador se saca del mismo paquete. En la Terminal:
+
+```bash
+mkdir -p ~/inmobiliaria/instalador
+tar -xzf ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz -C ~/inmobiliaria/instalador deploy
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+```
+
+El script:
+- verifica el paquete;
+- crea `shared/`, `backups/`, `uploads/` y `releases/`;
+- crea `shared/.env` con permisos 600, con `APP_KEY` y `PASSKEYS_USER_HANDLE_SECRET` ya generadas;
+- se detiene con "Listo. Complete shared/.env…".
+
+Todavía no instala nada.
+
+### 3.3 Completar `shared/.env`
+
+Ábrelo con el editor del "Administrador de archivos" (activa "Mostrar archivos ocultos") o con `nano ~/inmobiliaria/shared/.env` en la Terminal. Completa:
+
+| Variable | Valor |
+|---|---|
+| `APP_NAME` | El nombre comercial, entre comillas si tiene espacios |
+| `APP_URL` | `https://<subdominio>` |
+| `DB_DATABASE` | `CUENTA_inmo_e8a` (en E8b, `CUENTA_<base>`) |
+| `DB_USERNAME` | `CUENTA_inmobiliaria_app` |
+| `DB_PASSWORD` | La contraseña de `CUENTA_inmobiliaria_app` |
+| `DB_OWNER_USERNAME` | `CUENTA_inmobiliaria_owner` (**sin** su contraseña) |
+| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Los de la cuenta de correo del punto 1.2 |
+| `MAIL_PORT` | Viene en 465; cámbialo solo si cPanel indica otro puerto SMTP |
+
+Lo demás ya viene listo:
+- `APP_ENV=staging` y `APP_DEBUG=false`;
+- `DB_HOST=localhost` (en el hosting, `localhost` sí es correcto);
+- `APP_KEY` y `PASSKEYS_USER_HANDLE_SECRET`: nunca las cambies;
+- logs, sesión, caché y cola.
+
+Reglas del archivo:
+- Una contraseña con `$` o `#` va entre comillas simples: `DB_PASSWORD='…'`.
+- **Nunca** agregues `DB_OWNER_PASSWORD` ni `DB_OWNER_URL`. El script pide esa contraseña solo mientras migra, y si la encuentra en el `.env` se niega a activar.
+- Nunca agregues `DB_CHARSET` ni `DB_COLLATION`.
+
+Para comprobar los permisos:
+
+```bash
+ls -l ~/inmobiliaria/shared/.env
+#   debe empezar con -rw-------  (600: solo la cuenta lo lee)
+```
+
+### 3.4 La protección: `shared/htaccess-staging`
+
+Copia la plantilla y pon en ella la ruta del archivo de contraseñas del punto 1.3. En la Terminal:
+
+```bash
+sed "s|/home/<usuario>/|$HOME/|" ~/inmobiliaria/instalador/deploy/htaccess-staging.example > ~/inmobiliaria/shared/htaccess-staging
+test -f ~/.htpasswds/proteccion-inmobiliaria/passwd && echo "El archivo de contraseñas existe"
+```
+
+Escribe `<usuario>` **tal cual**, con los signos `<` y `>`: el comando lo cambia solo por tu carpeta personal (`$HOME`).
+
+Si el segundo comando no responde "El archivo de contraseñas existe", vuelve al punto 1.3.
+
+El sitio nunca queda en línea sin protección. Mientras sea de pruebas, si falta `shared/htaccess-staging` o todavía tiene el marcador `<usuario>`, el script no activa nada.
+
+### 3.5 Segunda ejecución: instala
+
+```bash
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+```
+
+El script anuncia cada paso antes de hacerlo:
+1. Extrae la versión y comprueba el servidor (`app:doctor --pre`).
+2. Pide la contraseña del usuario dueño de la base, `CUENTA_inmobiliaria_owner`.
+   - **Mientras la escribes no se ve nada, ni siquiera asteriscos**: escríbela (o pégala) y presiona Enter.
+   - La usa para copiar la base en `backups/` y para migrar, y no la guarda en ningún archivo.
+3. Guarda la caché, activa la versión y corre `app:doctor`.
+
+**La primera vez es normal que termine con "AVISO: … app:doctor encontró fallas"** y código 3: el cron todavía no existe (punto 3.8). Cualquier otra falla de `app:doctor` sí hay que revisarla.
+
+Después borra el instalador, que ya no hace falta:
+
+```bash
+rm -rf ~/inmobiliaria/instalador
+```
+
+### 3.6 El primer administrador
+
+```bash
+cd ~/inmobiliaria/current
+/opt/alt/php83/usr/bin/php artisan users:create
+```
+
+Pide nombre, correo, rol (elige administrador) y contraseña. La contraseña no se ve mientras la escribes.
+
+### 3.7 Subdominio y certificado
+
+Se crea **después** de la primera instalación: si `current` no existe todavía, cPanel crearía una carpeta real en su lugar.
+
+1. **Crea el subdominio.** En "Dominios" → "Crear un nuevo dominio", escribe `<subdominio>`, desmarca "Compartir la raíz del documento" y pon como raíz del documento `inmobiliaria/current/public`.
+2. **Si cPanel no acepta esa ruta** (pasa por el enlace `current`), detente y avísale a Claude. El plan tiene una alternativa (E8a, punto 1).
+3. **Pide el certificado.** En "Estado de SSL/TLS", ejecuta "AutoSSL" para el subdominio. Puede tardar unos minutos.
+
+### 3.8 El cron
+
+En "Trabajos de cron", agrega **una línea nueva**, sin tocar las que ya existen (son de otros sitios):
+
+- Configuración común: "Una vez por minuto".
+- Comando:
+
+```
+/opt/alt/php83/usr/bin/php /home/<usuario>/inmobiliaria/current/artisan schedule:run >> /dev/null 2>&1
+```
+
+La línea apunta a `current`: no hay que editarla al subir una versión nueva. Sin ella no se envían correos ni vencen las separaciones.
+
+### 3.9 Comprobar
+
+1. **Corre `app:doctor`.** Espera dos o tres minutos para que el cron corra, y luego:
+
+   ```bash
+   cd ~/inmobiliaria/current
+   /opt/alt/php83/usr/bin/php artisan app:doctor
+   ```
+
+   Todo debe salir correcto. Si algo falla, pega la salida en el chat.
+2. **Entra al sitio.** En el navegador, abre `https://<subdominio>/login`.
+   - Primero el navegador pide `<usuario-de-prueba>` y su contraseña; después aparece el ingreso del sistema.
+   - Entra con el administrador y configura el doble factor **con código (aplicación de autenticación)**. En el subdominio no registres passkeys: no servirían después del cambio de dominio (E8c).
+3. **Mira la página "Servidor"** del panel (`/panel/servidor`): muestra el PHP de la web, que puede ser distinto del de consola.
+4. **Haz las comprobaciones con `curl`** del punto 6.
+
+**La revisión de E8a-5** agrega:
+- subir una foto de 40 megapíxeles y un video;
+- comprobar el 401 sin credenciales;
+- comprobar que `x-litespeed-cache` nunca diga `hit`;
+- anotar el uso de disco y de archivos (punto 10).
+
+## 4. Versiones siguientes
+
+1. Claude arma el paquete (punto 2) y tú subes los dos archivos a `inmobiliaria/uploads`.
+2. En la Terminal:
+
+   ```bash
+   bash ~/inmobiliaria/current/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-vX.Y.Z.tar.gz
+   ```
+
+La contraseña del dueño solo se pide si la versión trae migraciones. En ese caso:
+- el sitio queda en mantenimiento mientras se copia la base y se migra (en general, segundos);
+- al cambiar de versión, vuelve a subir solo.
+
+Al terminar, quedan la versión nueva y la anterior; las más viejas se borran solas, y el paquete subido también.
+
+| Código (`echo $?`) | Qué significa |
+|---|---|
+| `0` | La versión nueva está activa y `app:doctor` no encontró fallas. |
+| `3` | La versión nueva está activa, pero algo falló después del cambio: `app:doctor`, subir el sitio, reiniciar la cola o borrar una versión vieja. El mensaje dice qué; revísalo o vuelve atrás (punto 8). |
+| Otro | La versión nueva **no** quedó activa: el sitio sigue en la anterior (y en línea), y la carpeta de la versión nueva se borró. El mensaje dice por qué. La excepción es una migración fallida: el sitio queda en mantenimiento a propósito (punto 9). |
+
+Casos frecuentes con código "Otro":
+
+- **Contraseña del dueño mal escrita.** Falla la copia de la base ("La copia de la base falló: no se migró nada."), antes de migrar: la base no cambió y el sitio vuelve a subir solo. Ejecuta el mismo comando otra vez; el paquete sigue en `uploads/`.
+- **Cancelaste con Ctrl+C** antes del cambio de versión (por ejemplo, cuando pide la contraseña). El sitio vuelve a subir en la versión anterior y la nueva se borra. La excepción es un Ctrl+C mientras migra, que cuenta como migración fallida (punto 9).
+- **"current existe y no es un enlace simbólico".** Casi siempre pasa porque el subdominio se creó antes de la primera instalación y cPanel hizo una carpeta real. En el "Administrador de archivos", mira `~/inmobiliaria/current`:
+  - si es una carpeta con solo `public/` vacía (la que crea cPanel), bórrala y ejecuta el mismo comando otra vez;
+  - si tiene cualquier otra cosa, detente y avísale a Claude.
+
+## 5. Cambiar el `.env` después
+
+1. Edita `~/inmobiliaria/shared/.env`.
+2. Guarda la configuración en caché otra vez:
+
+   ```bash
+   cd ~/inmobiliaria/current
+   (umask 077 && /opt/alt/php83/usr/bin/php artisan optimize)
+   /opt/alt/php83/usr/bin/php artisan app:doctor
+   ```
+
+Mientras no corras `optimize`, el sitio sigue usando la configuración anterior.
+
+El `umask 077` deja la caché con permisos 600. La caché guarda las mismas contraseñas que el `.env`, y si otros usuarios del servidor pudieran leerla, `app:doctor` lo marca como falla.
+
+## 6. Comprobaciones con `curl`
+
+Se hacen en la Terminal, con el sitio ya en línea (puntos 3.7 y 3.8). Con `-u <usuario-de-prueba>`, `curl` pide la contraseña de la protección sin mostrarla.
+
+### 6.1 Sin contraseña no se ve nada (401)
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://<subdominio>/
+curl -s -o /dev/null -w '%{http_code}\n' https://<subdominio>/login
+curl -s -o /dev/null -w '%{http_code}\n' https://<subdominio>/up
+```
+
+Las tres deben responder `401`. Con la contraseña:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -u <usuario-de-prueba> https://<subdominio>/login
+```
+
+Debe responder `200`. Si responde `500`, primero comprueba que el archivo de contraseñas existe (el `test -f` del punto 3.4): una ruta errada en `AuthUserFile` también da `500`. Si existe, el servidor web no aceptó la protección: usa la variante B (punto 7).
+
+### 6.2 `/.well-known/` se ve sin contraseña
+
+AutoSSL valida el certificado en `/.well-known/`, así que esa carpeta debe verse sin contraseña. La prueba usa un archivo real, porque una dirección que no existe pasa a Laravel y ahí sí se pide contraseña:
+
+```bash
+mkdir -p ~/inmobiliaria/current/public/.well-known
+echo ok > ~/inmobiliaria/current/public/.well-known/prueba.txt
+curl -s -w '\n%{http_code}\n' https://<subdominio>/.well-known/prueba.txt
+rm ~/inmobiliaria/current/public/.well-known/prueba.txt
+```
+
+Debe mostrar `ok` y `200`. Si muestra `401`, usa la variante B (punto 7).
+
+### 6.3 lscache nunca guarda páginas
+
+```bash
+curl -sI -u <usuario-de-prueba> https://<subdominio>/login | grep -i x-litespeed-cache
+```
+
+Hazlo dos veces seguidas: la cabecera puede no aparecer, o decir `miss` o `no-cache`, pero **nunca `hit`**.
+
+### 6.4 Los archivos de `/build/` se guardan un año (`immutable`)
+
+Los nombres de esos archivos cambian en cada versión. Primero busca uno:
+
+```bash
+ls ~/inmobiliaria/current/public/build/assets | head -5
+```
+
+Elige uno que termine en `.css` y pon su nombre en lugar de `<archivo>.css`:
+
+```bash
+curl -sI -u <usuario-de-prueba> https://<subdominio>/build/assets/<archivo>.css | grep -i -E 'cache-control|x-robots-tag'
+```
+
+Debe mostrar dos cabeceras:
+- `cache-control: public, max-age=31536000, immutable`
+- `x-robots-tag: noindex, nofollow`
+
+### 6.5 Las fotos subidas no son `immutable`
+
+1. Sube una foto a un proyecto desde el panel.
+2. En el navegador, haz clic derecho sobre la foto → "Copiar dirección de la imagen".
+3. Pégala, entre comillas simples, en lugar de `<dirección-de-la-foto>`:
+
+   ```bash
+   curl -sI -u <usuario-de-prueba> '<dirección-de-la-foto>' | grep -i -E 'cache-control|x-robots-tag'
+   ```
+
+Puede mostrar cualquier `cache-control`, **menos `immutable`**: una foto se puede reemplazar sin cambiar de nombre. Debe mostrar `x-robots-tag: noindex, nofollow`.
+
+## 7. Variante B de la protección (Apache 2.4)
+
+La plantilla usa `Satisfy any` y `Allow from env`, la sintaxis clásica de Apache.
+
+**Cuándo usar esta variante.** Si en el punto 6 pasa cualquiera de estas cosas:
+- el sitio responde `500`;
+- `/.well-known/` pide contraseña;
+- el sitio no pide contraseña.
+
+En esos casos, LiteSpeed no aceptó esa sintaxis. Esta variante usa solo la de Apache 2.4.
+
+**Cómo aplicarla:**
+
+1. Reemplaza **todo** el contenido de `~/inmobiliaria/shared/htaccess-staging` por:
+
+   ```apache
+   # Staging protection, Apache 2.4 syntax: password for everything,
+   # except /.well-known/ (AutoSSL).
+   AuthType Basic
+   AuthName "Sitio de pruebas"
+   AuthUserFile "/home/<usuario>/.htpasswds/proteccion-inmobiliaria/passwd"
+
+   SetEnvIf Request_URI "^/\.well-known/" WELL_KNOWN
+   <RequireAny>
+       Require env WELL_KNOWN
+       Require valid-user
+   </RequireAny>
+
+   <IfModule mod_headers.c>
+       Header always set X-Robots-Tag "noindex, nofollow"
+   </IfModule>
+   ```
+
+   Deja `<usuario>` tal cual: el paso 2 lo cambia por tu carpeta personal, como en el punto 3.4.
+2. Cambia el marcador y vuelve a armar el `.htaccess` de la versión activa, igual que lo hacen los scripts (la protección primero, luego el `.htaccess` de la versión, con permisos 644):
+
+   ```bash
+   cd ~/inmobiliaria
+   sed -i "s|/home/<usuario>/|$HOME/|" shared/htaccess-staging
+   grep -v '^[[:space:]]*#' shared/htaccess-staging | grep -q '<usuario>' && echo "ERROR: todavía tiene <usuario>"
+   { cat shared/htaccess-staging; printf '\n'; cat current/deploy/public.htaccess; } > current/public/.htaccess.tmp && chmod 644 current/public/.htaccess.tmp && mv current/public/.htaccess.tmp current/public/.htaccess
+   ```
+
+   Si la segunda línea muestra "ERROR", revisa el archivo antes de seguir.
+3. Repite los puntos 6.1 y 6.2.
+4. Cuéntale a Claude cuál de las dos funcionó, para dejar esa en la plantilla del repositorio (`deploy/htaccess-staging.example`). Hasta entonces, cada versión nueva toma la protección de `shared/htaccess-staging`, así que la variante B se conserva.
+
+## 8. Volver a la versión anterior
+
+Si la versión nueva se porta mal:
+
+```bash
+bash ~/inmobiliaria/current/deploy/rollback.sh
+```
+
+- Pregunta antes de cambiar nada: escribe `si` para continuar.
+- Vuelve a armar el `.htaccess` de la versión anterior con la protección de ese momento, guarda su caché, la activa y corre `app:doctor`. Tarda segundos.
+- **El esquema de la base no vuelve atrás**: por eso las migraciones de una versión solo agregan (la versión anterior funciona con el esquema nuevo).
+- Si hay más de una versión anterior, indica a cuál volver: `rollback.sh vX.Y.Z`.
+
+## 9. Una migración falla a medias
+
+En MariaDB, una migración que falla a la mitad no se deshace sola. Por eso el script deja el sitio **en mantenimiento a propósito** y no intenta arreglar nada.
+
+Una contraseña del dueño mal escrita **no** llega aquí: falla antes, en la copia de la base, y el sitio vuelve a subir solo (punto 4).
+
+1. **No subas el sitio ni ejecutes nada más todavía.** La base puede haber quedado a medias, incluso si el error parece de permisos.
+2. **Pega en el chat la salida del script. El log del día está en `~/inmobiliaria/shared/storage/logs/`; si hace falta una parte, revisa antes que no tenga datos de personas. Con Claude se decide entre:
+   - **una versión nueva que corrija la migración**: es lo normal si la base quedó en un estado que la versión anterior sigue entendiendo;
+   - **restaurar la copia que se hizo antes de migrar.** La más reciente es la primera que muestra `ls -t ~/inmobiliaria/backups`. Para restaurarla:
+
+     ```bash
+     gunzip -c ~/inmobiliaria/backups/<archivo>.sql.gz | mysql -u CUENTA_inmobiliaria_owner -p CUENTA_<base>
+     ```
+
+     - `-p` pide la contraseña del dueño sin mostrarla.
+     - La copia recrea sus tablas, con sus triggers. Si la migración fallida alcanzó a crear una tabla nueva, esa tabla no está en la copia: Claude te dirá cuál borrar en phpMyAdmin.
+     - Después, sube el sitio:
+
+       ```bash
+       cd ~/inmobiliaria/current
+       /opt/alt/php83/usr/bin/php artisan up
+       ```
+     - Este procedimiento se prueba en E8b con una base desechable.
+
+## 10. Archivos (inodos) y espacio
+
+La cuenta admite 250.000 archivos (inodos). El uso se ve en cPanel, en "Estadísticas" → "Uso de archivos". Para contar solo los de la instalación:
+
+```bash
+find ~/inmobiliaria | wc -l
+```
+
+Cada versión ocupa unos 12.500 inodos:
+- 10.235 archivos y 1.469 carpetas, medidos en E8a-3;
+- unas 800 vistas compiladas, que cada versión guarda dentro de su carpeta.
+
+Con las dos que se conservan, unos 25.000.
+
+**Antes de la importación de E8b:**
+- revisa el uso de archivos con lo que mida el `--dry-run`. Cada foto importada deja dos archivos: la versión web y la miniatura;
+- vacía la papelera del "Administrador de archivos" (donde está el WordPress abandonado) **solo si hiciera falta espacio**.
+
+El WordPress y su base se eliminan en la limpieza final, después de E8c.
+
+## 11. Videos
+
+- **Lo recomendado:** el enlace de YouTube o Vimeo. No ocupa espacio en el servidor.
+- **Si subes un `.mp4`:** comprímelo antes con HandBrake, con el preset "Fast 720p30". Un video sin comprimir puede pasar del límite de subida y gasta disco y transferencia.
+
+## 12. Tareas tuyas en GitHub
+
+**Secreto de Dependabot `BRAND_GUARD_TERMS`.** Dependabot abre cada lunes pull requests con actualizaciones de dependencias. Esos pull requests no reciben los secretos de Actions, así que sin este secreto fallan el check obligatorio `tests`. Para crearlo:
+
+1. En el repositorio, entra a "Settings" → "Secrets and variables" → "Dependabot" → "New repository secret".
+2. Nombre: `BRAND_GUARD_TERMS`. Valor: el mismo que tiene el secreto de Actions con ese nombre.
+
+Hazlo antes de que `.github/dependabot.yml` llegue a `main`, que es cuando Dependabot empieza a abrir pull requests.
+
+## 13. Lo que viene después
+
+- **E8b:**
+  - base definitiva, con migraciones y `users:create` otra vez con estos mismos scripts;
+  - opcache;
+  - la importación de la página anterior;
+  - las copias de seguridad del hosting y una restauración de prueba.
+- **E8c:**
+  - cambio de dominio;
+  - borrar `shared/htaccess-staging` y volver a armar el `.htaccess`;
+  - `APP_ENV=production`.
+
+Cada paso está en `docs/specs/fase-1-plan.md`.

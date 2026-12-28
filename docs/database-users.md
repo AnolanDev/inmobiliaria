@@ -135,18 +135,28 @@ El nombre de la base **se elige al desplegar**: aquí aparece como `<base>`, de 
 3. **Añadir usuario a la base de datos:**
    - `CUENTA_inmobiliaria_owner` → `CUENTA_<base>`: marcar **TODOS LOS PRIVILEGIOS**.
    - `CUENTA_inmobiliaria_app` → `CUENTA_<base>`: marcar **solo** `SELECT`, `INSERT`, `UPDATE` y `DELETE`. Ninguna otra casilla (ni `CREATE TEMPORARY TABLES`, `LOCK TABLES`, `EXECUTE`, `CREATE VIEW`, `SHOW VIEW`, `TRIGGER`, `EVENT`, `REFERENCES`, `INDEX`, `ALTER`, `CREATE`, `DROP`, `CREATE ROUTINE`, `ALTER ROUTINE`).
-4. Verificación opcional desde phpMyAdmin, conectado como el usuario de la aplicación: `SHOW GRANTS;` solo debe listar `USAGE` y `SELECT, INSERT, UPDATE, DELETE ON CUENTA_<base>.*`. La línea de `USAGE` incluye el hash de la contraseña: no la copies en ningún lado.
+4. **phpMyAdmin → pestaña SQL**, sobre la base nueva: `ALTER DATABASE CUENTA_<base> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`. En este hosting las bases nacen en `latin1`. Las migraciones crean sus tablas en `utf8mb4` de todos modos, pero lo que se cree por fuera de la aplicación (desde phpMyAdmin, o al restaurar una copia) tomaría el juego de caracteres de la base. `app:doctor` falla mientras la base no esté en `utf8mb4_unicode_ci`.
+5. Verificación de los permisos:
+   - **`app:doctor`** (E8a) la hace sin mostrar nada sensible: el usuario de la aplicación solo debe tener `SELECT`, `INSERT`, `UPDATE` y `DELETE`, leídos de `information_schema`.
+   - **A mano** (opcional), desde phpMyAdmin conectado como el usuario de la aplicación: `SHOW GRANTS;` solo debe listar `USAGE` y `SELECT, INSERT, UPDATE, DELETE ON CUENTA_<base>.*`. La línea de `USAGE` incluye el hash de la contraseña: no la copies en ningún lado.
 
-`.env` de producción:
+El `.env` del hosting es `~/inmobiliaria/shared/.env`, creado por `deploy/deploy.sh` desde `.env.production.example` (ver `docs/despliegue.md`). La parte de la base:
 
 ```dotenv
-DB_HOST=...        # el que indique el hosting (normalmente localhost)
-DB_PORT=...        # el que indique el hosting (normalmente 3306)
+DB_HOST=localhost  # en el hosting, localhost sí es correcto (el socket del propio servidor)
+DB_PORT=3306
 DB_DATABASE=CUENTA_<base>
 DB_USERNAME=CUENTA_inmobiliaria_app
 DB_PASSWORD=...
+DB_OWNER_USERNAME=CUENTA_inmobiliaria_owner
 ```
 
 La regla de usar `127.0.0.1` y nunca `localhost` es solo para el entorno local con Docker.
 
-Las credenciales del dueño solo hacen falta mientras se migra. Cómo ejecutar migraciones sin SSH está pendiente (ver `docs/pendientes.md`).
+**La contraseña del dueño nunca va en el `.env` del hosting.**
+- `deploy/activate.sh` la pide con `read -s` solo cuando hay migraciones pendientes.
+- La usa para copiar la base en `~/inmobiliaria/backups/` con `mysqldump`: le llega por un archivo de opciones abierto como sustitución de proceso, así que nunca toca el disco.
+- Corre `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
+- La caché de configuración se arma después, sin ella.
+
+Si el `.env` tuviera `DB_OWNER_PASSWORD` o `DB_OWNER_URL`, el script se niega a activar y `app:doctor` lo marca como falla.
