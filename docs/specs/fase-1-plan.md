@@ -261,7 +261,7 @@ bash ~/inmobiliaria/current/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria
 - `activate.sh`, en orden:
   1. Enlaces a `.env` y `storage` en la versión nueva; arma su `public/.htaccess` (antepone `shared/htaccess-staging` si existe).
   2. `app:doctor --pre` desde la versión nueva; si falla, no toca nada más y borra la versión nueva.
-  3. Si hay migraciones pendientes: `artisan down`; pide la contraseña del dueño con `read -s`; `mysqldump --single-transaction --routines --triggers` a `backups/` (contraseña en un archivo de opciones por sustitución de proceso, nunca en disco ni en el historial); `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
+  3. Si hay migraciones pendientes: `artisan down`; pide la contraseña del dueño con `read -s`; `mysqldump --single-transaction --routines --triggers` a `backups/` (contraseña solo en el entorno de `mysqldump`, `MYSQL_PWD` con `--no-defaults`; nunca en disco, como argumento ni en el historial; el hosting no tiene `/dev/fd`, así que nada de sustitución de procesos); `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
   4. `storage:link`, `view:clear` y `optimize` (configuración, rutas, vistas y eventos en caché) con `umask 077`, sin la contraseña del dueño en el entorno.
   5. Cambio atómico de `current` (`ln -sfn` a un nombre temporal y `mv -T`), `artisan up` y `queue:restart`.
   6. Borra las versiones viejas: quedan la actual y la anterior.

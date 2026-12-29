@@ -69,6 +69,19 @@ jobs:
           shellcheck --version
           shellcheck -x deploy/*.sh
 
+      # The hosting (CloudLinux with CageFS) has no /dev/fd, so bash's process
+      # substitution fails there. build.sh runs on the owner's machine only.
+      - name: No process substitution in the hosting scripts
+        run: |
+          # grep: 0 found, 1 not found, 2 a script is missing (also a failure).
+          status=0
+          grep -nE '<\(|>\(|/dev/fd' deploy/deploy.sh deploy/activate.sh deploy/rollback.sh deploy/common.sh || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::the hosting scripts use process substitution or /dev/fd, which the hosting lacks"
+            exit 1
+          fi
+          test "$status" -eq 1
+
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:

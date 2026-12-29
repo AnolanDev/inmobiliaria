@@ -64,10 +64,12 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
     - `set -euo pipefail`, y anuncian cada paso antes de cambiar algo;
     - toda su salida pasa por un filtro que oculta las rutas de la cuenta y los nombres de la base y de sus usuarios; nunca imprimen contraseñas ni valores del `.env`;
     - códigos de salida: 0 activa; 3 activa, con fallas de `app:doctor` o de un paso posterior al cambio de `current`; otro, sin activar;
-    - antes del cambio de `current`, toda falla, incluido Ctrl+C, sube otra vez el sitio y borra la versión nueva, salvo una migración fallida: el sitio queda en mantenimiento a propósito (MariaDB no deshace el DDL a medias). Una contraseña del dueño mal escrita falla antes, en `mysqldump`.
+    - antes del cambio de `current`, toda falla, incluido Ctrl+C, sube otra vez el sitio y borra la versión nueva, salvo una migración fallida: el sitio queda en mantenimiento a propósito (MariaDB no deshace el DDL a medias). Una contraseña del dueño mal escrita falla antes, en `mysqldump`;
+    - el hosting (CloudLinux con CageFS) no tiene `/dev/fd`: nunca sustitución de procesos (un paso del CI lo vigila) ni datos sensibles en here-strings (bash 4.4 los escribe en un archivo temporal); los valores se leen con sustitución de comandos, que bash espera, así que la limpieza nunca borra una versión con un proceso todavía adentro;
+    - todo PHP que lanzan (artisan y `config_values`) escribe su `error_log` en `shared/storage/logs/php-cli.log`, nunca dentro de una versión.
   - **La contraseña del dueño:**
     - la pide `activate.sh` con `read -s`, solo si hay migraciones;
-    - llega a `mysqldump` por un archivo de opciones en sustitución de proceso, y a `migrate --database=mysql_owner --force` solo en el entorno de ese proceso;
+    - llega a `mysqldump` (`MYSQL_PWD`, con `--no-defaults` para que no gane la de `~/.my.cnf`) y a `migrate --database=mysql_owner --force` solo en el entorno de cada proceso, nunca en disco ni como argumento;
     - nunca `DB_OWNER_PASSWORD` ni `DB_OWNER_URL` en el `.env` del hosting: el script y `app:doctor` lo rechazan.
   - **La configuración en caché** guarda las contraseñas del `.env`: siempre `(umask 077 && php artisan optimize)`, y `app:doctor` falla si no está en 600.
   - **Vistas compiladas:** cada versión compila las suyas en su propia `bootstrap/cache/views` (`App\Support\CompiledViewPath` en `config/view.php`, cuando existe `RELEASE`). Livewire nombra sus componentes compilados por ruta relativa y solo mira la fecha del archivo: una carpeta compartida mezclaría versiones.

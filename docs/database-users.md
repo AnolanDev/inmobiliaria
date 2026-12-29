@@ -155,7 +155,7 @@ La regla de usar `127.0.0.1` y nunca `localhost` es solo para el entorno local c
 
 **La contraseña del dueño nunca va en el `.env` del hosting.**
 - `deploy/activate.sh` la pide con `read -s` solo cuando hay migraciones pendientes.
-- La usa para copiar la base en `~/inmobiliaria/backups/` con `mysqldump`: le llega por un archivo de opciones abierto como sustitución de proceso, así que nunca toca el disco.
+- La usa para copiar la base en `~/inmobiliaria/backups/` con `mysqldump`: le llega solo en el entorno de ese proceso (`MYSQL_PWD`, con `--no-defaults` para que no gane la contraseña de `~/.my.cnf`), así que nunca toca el disco ni aparece en la lista de procesos.
 - Corre `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
 - La caché de configuración se arma después, sin ella.
 

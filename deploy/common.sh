@@ -71,13 +71,14 @@ mask_paths() {
 
 # Reads the database and user names of a release into MASK_VALUES.
 hide_database_names() {
-    local release="$1" value
+    local release="$1" output value
     local -a values=()
 
-    mapfile -t values < <(config_values "$release" \
+    output="$(config_values "$release" \
         database.connections.mysql.database \
         database.connections.mysql.username \
-        database.connections.mysql_owner.username)
+        database.connections.mysql_owner.username)" || output=""
+    lines_to_array values "$output"
     for value in "${values[@]}"; do
         if [ -n "$value" ]; then
             MASK_VALUES+=("$value")
@@ -123,22 +124,53 @@ ask() {
     printf '%s' "$__answer"
 }
 
+# Splits a text into the array named by $1, one element per line (empty lines
+# included). The hosting (CloudLinux with CageFS) has no file-descriptor
+# folder under dev, so these scripts never use process substitution, and they
+# never use here-strings either (bash 4.4 writes those to a temporary file).
+# Values are always read with command substitution, which bash waits for:
+# nothing is left running inside a release that a cleanup removes.
+# __lines_target is a name reference: the caller's array is what it fills.
+# shellcheck disable=SC2034
+lines_to_array() {
+    local -n __lines_target="$1"
+    local __lines_rest="$2"
+
+    __lines_target=()
+    while [ -n "$__lines_rest" ]; do
+        __lines_target+=("${__lines_rest%%$'\n'*}")
+        if [[ "$__lines_rest" == *$'\n'* ]]; then
+            __lines_rest="${__lines_rest#*$'\n'}"
+        else
+            __lines_rest=""
+        fi
+    done
+}
+
+# The console PHP with its error log in shared/storage/logs/php-cli.log: the
+# hosting's PHP otherwise writes an error_log file into the folder it runs
+# in, and one left inside a release would keep that folder from being removed.
+php_cli() {
+    "$PHP_BIN" -d "error_log=${DEPLOY_ROOT_REAL:?}/shared/storage/logs/php-cli.log" "$@"
+}
+
 # Runs artisan inside one release, with its output masked.
 artisan_in() {
     local release="$1"
     shift
-    (cd "$release" && "$PHP_BIN" artisan --no-interaction "$@" 2>&1) | { trap '' INT HUP; mask_paths; }
+    (cd "$release" && php_cli artisan --no-interaction "$@" 2>&1) | { trap '' INT HUP; mask_paths; }
 }
 
 # Prints the values of configuration keys of one release, one per line,
 # without the cached configuration (it may not exist yet). Never printed by
-# the scripts: they are read into variables.
+# the scripts: they are read into variables, always with command substitution
+# (see lines_to_array).
 config_values() {
     local release="$1"
     shift
     # The single quotes are PHP code: the shell must not expand its variables.
     # shellcheck disable=SC2016
-    (cd "$release" && "$PHP_BIN" -r '
+    (cd "$release" && php_cli -r '
         require "vendor/autoload.php";
         $app = require "bootstrap/app.php";
         $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();

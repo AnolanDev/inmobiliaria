@@ -77,6 +77,8 @@ on_exit() {
         artisan_in "$root/current" up || warn "No se pudo subir el sitio: ejecute artisan up en current."
     fi
 
+    # No child may still be working inside the release while it is removed.
+    wait || true
     say "Borrando releases/$version: no quedó activa"
     rm -rf -- "$release"
 }
@@ -140,42 +142,26 @@ else
     command -v gzip >/dev/null 2>&1 || fail "No se encuentra gzip: no se migró nada."
 
     connection=()
-    mapfile -t connection < <(config_values "$release" \
+    connection_values="$(config_values "$release" \
         database.connections.mysql_owner.host \
         database.connections.mysql_owner.port \
         database.connections.mysql_owner.unix_socket \
         database.connections.mysql_owner.username \
-        database.connections.mysql_owner.database)
+        database.connections.mysql_owner.database)" || connection_values=""
+    lines_to_array connection "$connection_values"
+    unset connection_values
     if [ "${#connection[@]}" -ne 5 ] || [ -z "${connection[3]}" ] || [ -z "${connection[4]}" ]; then
         fail "Faltan DB_OWNER_USERNAME o DB_DATABASE en shared/.env: no se migró nada."
     fi
 
-    # Option-file values: backslashes doubled, wrapped in the quote the value
-    # does not contain.
-    option_value() {
-        local value="${1//\\/\\\\}"
-        if [[ "$value" != *'"'* ]]; then
-            printf '"%s"' "$value"
-        elif [[ "$value" != *"'"* ]]; then
-            printf "'%s'" "$value"
-        else
-            fail "La contraseña tiene comillas simples y dobles a la vez: mysqldump no la puede leer de un archivo de opciones."
-        fi
-    }
-
-    # The password reaches mysqldump through a file descriptor (process
-    # substitution): never on disk, in the process list or in the history.
-    dump_options() {
-        printf '[client]\n'
-        printf 'host=%s\n' "$(option_value "${connection[0]}")"
-        printf 'port=%s\n' "${connection[1]}"
-        if [ -n "${connection[2]}" ]; then
-            printf 'socket=%s\n' "$(option_value "${connection[2]}")"
-        fi
-        printf 'user=%s\n' "$(option_value "${connection[3]}")"
-        printf 'password=%s\n' "$(option_value "$owner_password")"
-    }
-    option_value "$owner_password" >/dev/null
+    # Host, port, socket and user as arguments; the password only in the
+    # environment of mysqldump (MYSQL_PWD), never on disk or in the process
+    # list. --no-defaults: a password in an option file (cPanel keeps one in
+    # ~/.my.cnf) would win over MYSQL_PWD.
+    dump_connection=(--host="${connection[0]}" --port="${connection[1]}" --user="${connection[3]}")
+    if [ -n "${connection[2]}" ]; then
+        dump_connection+=(--socket="${connection[2]}")
+    fi
 
     # The MySQL 8 client (the CI's) asks MariaDB for a table it lacks unless
     # told not to; MariaDB's own client does not know the option.
@@ -190,7 +176,7 @@ else
     mkdir -p "$root/backups"
     chmod 700 "$root/backups"
     dump_errors="$(mktemp)"
-    if ! (umask 077 && mysqldump --defaults-extra-file=<(dump_options) \
+    if ! (umask 077 && MYSQL_PWD="$owner_password" mysqldump --no-defaults "${dump_connection[@]}" \
         --single-transaction --routines --triggers --no-tablespaces "${dump_extra[@]}" \
         "${connection[4]}" 2>"$dump_errors" | gzip >"$root/backups/$backup.tmp"); then
         mask_paths <"$dump_errors" >&2
@@ -200,7 +186,8 @@ else
     rm -f -- "$dump_errors"
     mv "$root/backups/$backup.tmp" "$root/backups/$backup"
 
-    mapfile -t old_backups < <(find "$root/backups" -maxdepth 1 -type f -name '*.sql.gz' -printf '%f\n' | sort -r | tail -n +4)
+    old_backups=()
+    lines_to_array old_backups "$(find "$root/backups" -maxdepth 1 -type f -name '*.sql.gz' -printf '%f\n' | sort -r | tail -n +4)"
     for old in "${old_backups[@]}"; do
         say "Borrando la copia vieja backups/$old (quedan las 3 últimas)"
         rm -f -- "$root/backups/$old"
