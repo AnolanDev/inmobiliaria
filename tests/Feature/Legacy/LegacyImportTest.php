@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\PendingCommand;
+use Tests\LegacyFixture;
 
 /*
  * legacy:import (E7-2) against inmobiliaria_legacy_test: the previous
@@ -21,85 +22,14 @@ use Illuminate\Testing\PendingCommand;
  * drawn here in a temporary folder.
  */
 
-const LEGACY_TEST_DATABASE = 'inmobiliaria_legacy_test';
-
-/** A small .mp4: an ftyp box is all FileType needs. */
-const LEGACY_MP4 = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom\x00\x00\x00\x08free";
-
 beforeEach(function () {
-    $testConnection = config()->array('database.connections.mysql');
-
-    config()->set('database.connections.legacy', [
-        ...config()->array('database.connections.legacy'),
-        'host' => $testConnection['host'],
-        'port' => $testConnection['port'],
-        'username' => $testConnection['username'],
-        'password' => $testConnection['password'],
-        'database' => LEGACY_TEST_DATABASE,
-    ]);
-    DB::purge('legacy');
-
-    // Locally, until the owner loads it (docs/database-users.md), the tests
-    // are skipped with a notice; in CI the database is always loaded.
-    try {
-        DB::connection('legacy')->getPdo();
-    } catch (Throwable $exception) {
-        if (getenv('CI') !== false) {
-            throw $exception;
-        }
-
-        $this->markTestSkipped('inmobiliaria_legacy_test is not loaded or not readable (docs/database-users.md).');
-    }
-
-    // The database the connection really reached, never another one.
-    if (preg_match('/_legacy_test$/', (string) DB::connection('legacy')->selectOne('SELECT DATABASE() AS name')->name) !== 1) {
-        throw new RuntimeException('The legacy connection only points at a *_legacy_test database in the tests.');
-    }
-
-    $this->legacyRoot = sys_get_temp_dir().'/legacy-'.Str::random(12);
-    $this->overridesRoot = $this->legacyRoot.'-overrides';
-    File::ensureDirectoryExists($this->overridesRoot);
-
-    $files = [
-        'projects/101/portada.jpg' => fakeImageBytes(800, 600),
-        'projects/101/portada-large.jpg' => fakeImageBytes(400, 300),
-        'projects/101/lago-large.jpg' => fakeImageBytes(640, 480),
-        // Too heavy for the limit set below: its "large" version is used.
-        'projects/101/enorme.jpg' => fakeImageBytes(800, 600).str_repeat("\0", 60 * 1024),
-        'projects/101/enorme-large.jpg' => fakeImageBytes(500, 375),
-        'projects/101/recorrido.mp4' => LEGACY_MP4,
-        'projects/102/fachada.jpg' => fakeImageBytes(800, 600, 'png'),
-        // Over the video limit set below.
-        'projects/102/recorrido.mp4' => LEGACY_MP4.str_repeat("\0", 8 * 1024),
-        'projects/103/playa.jpg' => fakeImageBytes(800, 600),
-        'agents/201/foto.jpg' => fakeImageBytes(900, 1200),
-        'agents/202/foto.jpg' => fakeImageBytes(600, 600),
-    ];
-
-    foreach ($files as $path => $bytes) {
-        File::ensureDirectoryExists(dirname($this->legacyRoot.'/'.$path));
-        File::put($this->legacyRoot.'/'.$path, $bytes);
-    }
-
-    // A file next to the folder, which a reference with ".." would reach.
-    File::put(dirname($this->legacyRoot).'/fuera.jpg', fakeImageBytes(100, 100));
-
-    config()->set('legacy.storage_path', $this->legacyRoot);
-    config()->set('legacy.video_overrides_path', $this->overridesRoot);
-    config()->set('media.photos.max_kilobytes', 40);
-    config()->set('media.video.max_kilobytes', 4);
-
-    Storage::fake(config()->string('media.disk'));
+    $this->legacy = LegacyFixture::create();
 });
 
 afterEach(function () {
-    if (! isset($this->legacyRoot)) {
-        return;
+    if (isset($this->legacy)) {
+        $this->legacy->delete();
     }
-
-    File::deleteDirectory($this->legacyRoot);
-    File::deleteDirectory($this->overridesRoot);
-    File::delete(dirname($this->legacyRoot).'/fuera.jpg');
 });
 
 function importLegacy(array $options = []): PendingCommand
@@ -222,7 +152,7 @@ it('imports the cover first and the gallery once, falling back to the next size'
 
 it('falls back to the next size of a photo with too many megapixels', function () {
     config()->set('media.photos.max_megapixels', 1);
-    File::put($this->legacyRoot.'/agents/201/foto-thumb.jpg', fakeImageBytes(400, 500));
+    File::put($this->legacy->root.'/agents/201/foto-thumb.jpg', fakeImageBytes(400, 500));
 
     importLegacy()->expectsOutputToContain('Foto: se usa la versión "thumbnail".')->assertSuccessful();
 
@@ -253,8 +183,8 @@ it('leaves out an .mp4 over the limit and takes it from the overrides folder in 
 
     expect(importedProject(102)->video_source)->toBe(VideoSource::None);
 
-    File::ensureDirectoryExists($this->overridesRoot.'/projects/102');
-    File::put($this->overridesRoot.'/projects/102/recorrido.mp4', LEGACY_MP4);
+    File::ensureDirectoryExists($this->legacy->overridesRoot.'/projects/102');
+    File::put($this->legacy->overridesRoot.'/projects/102/recorrido.mp4', LegacyFixture::MP4);
     $projects = Project::query()->count();
     $advisors = Advisor::query()->count();
     $photos = DB::table('project_media')->count();
@@ -268,15 +198,15 @@ it('leaves out an .mp4 over the limit and takes it from the overrides folder in 
 
     expect($project->video_source)->toBe(VideoSource::Upload)
         ->and($project->legacy_video_path)->toBe('projects/102/recorrido.mp4')
-        ->and(Storage::disk(config()->string('media.disk'))->get((string) $project->video_path))->toBe(LEGACY_MP4)
+        ->and(Storage::disk(config()->string('media.disk'))->get((string) $project->video_path))->toBe(LegacyFixture::MP4)
         ->and(Project::query()->count())->toBe($projects)
         ->and(Advisor::query()->count())->toBe($advisors)
         ->and(DB::table('project_media')->count())->toBe($photos);
 });
 
 it('never brings back a video removed after the import', function () {
-    File::ensureDirectoryExists($this->overridesRoot.'/projects/102');
-    File::put($this->overridesRoot.'/projects/102/recorrido.mp4', LEGACY_MP4);
+    File::ensureDirectoryExists($this->legacy->overridesRoot.'/projects/102');
+    File::put($this->legacy->overridesRoot.'/projects/102/recorrido.mp4', LegacyFixture::MP4);
     importLegacy()->assertSuccessful();
 
     importedProject(102)->forceFill(['video_source' => VideoSource::None, 'video_path' => null])->save();
