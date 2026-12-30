@@ -216,6 +216,12 @@ jobs:
           test -z "$(ls -A "$DEPLOY_ROOT/uploads")"
           test "$(find "$DEPLOY_ROOT/backups" -name '*.sql.gz' -perm 600 | wc -l)" -eq 1
           gzip -t "$DEPLOY_ROOT"/backups/*.sql.gz
+          # The copy keeps emojis: it was taken in utf8mb4. (grep -c reads to
+          # the end; grep -q would break the pipe and fail with pipefail.)
+          test "$(gzip -dc "$DEPLOY_ROOT"/backups/*.sql.gz | grep -c 'SET NAMES utf8mb4')" -ge 1
+          # The runner's client already defaults to utf8mb4, so the option
+          # itself is checked too.
+          grep -qF -- '--default-character-set=utf8mb4' "$DEPLOY_ROOT/current/deploy/activate.sh"
           php "$DEPLOY_ROOT/current/artisan" schedule:run
 
       - name: Second release

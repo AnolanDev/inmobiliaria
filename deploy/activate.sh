@@ -157,7 +157,9 @@ else
     # Host, port, socket and user as arguments; the password only in the
     # environment of mysqldump (MYSQL_PWD), never on disk or in the process
     # list. --no-defaults: a password in an option file (cPanel keeps one in
-    # ~/.my.cnf) would win over MYSQL_PWD.
+    # ~/.my.cnf) would win over MYSQL_PWD. It also ignores the character set
+    # of those files, so the copy asks for utf8mb4 itself: with a smaller one,
+    # every emoji would be saved as "?".
     dump_connection=(--host="${connection[0]}" --port="${connection[1]}" --user="${connection[3]}")
     if [ -n "${connection[2]}" ]; then
         dump_connection+=(--socket="${connection[2]}")
@@ -177,7 +179,7 @@ else
     chmod 700 "$root/backups"
     dump_errors="$(mktemp)"
     if ! (umask 077 && MYSQL_PWD="$owner_password" mysqldump --no-defaults "${dump_connection[@]}" \
-        --single-transaction --routines --triggers --no-tablespaces "${dump_extra[@]}" \
+        --default-character-set=utf8mb4 --single-transaction --routines --triggers --no-tablespaces "${dump_extra[@]}" \
         "${connection[4]}" 2>"$dump_errors" | gzip >"$root/backups/$backup.tmp"); then
         mask_paths <"$dump_errors" >&2
         rm -f -- "$dump_errors" "$root/backups/$backup.tmp"
