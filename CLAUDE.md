@@ -48,7 +48,7 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
 - Política de tratamiento de datos (Ley 1581; `/panel/politica-de-datos`, solo administrador, `PrivacyPolicyPolicy`): por versiones en `privacy_policies`. Un borrador (uno a la vez: columna generada `draft_slot` con índice único) se edita, se publica o se borra; una versión publicada nunca cambia ni se borra (triggers, también contra phpMyAdmin): un texto nuevo es una versión nueva, con el número siguiente y el texto vigente copiado. Vigente = `PrivacyPolicy::current()` (la última publicada, leída una vez por petición). Las acciones (`App\Actions\PrivacyPolicies`) bloquean el borrador con `LockPrivacyPolicyDraft`; publicar guarda y publica el texto en pantalla bajo el mismo bloqueo, y el panel actúa solo sobre el borrador que abrió. La página pública `/politica-de-datos` y el enlace del pie existen solo con una versión publicada (sin ella, 404); la página lleva una sección fija, escrita en la aplicación, sobre los servicios de terceros que se activan con un clic. Todo Markdown escrito en el panel se muestra con `App\Support\SafeMarkdown` (sin HTML, sin enlaces inseguros, respeta cada salto de línea). Nunca muestra imágenes, ni en la política ni en las descripciones de proyectos: una imagen cargaría contenido de un tercero sin clic del visitante; queda solo su texto alternativo, como texto plano (`App\Support\Markdown\ImagesAsAltText`; decisión del 2026-12-08). Las fotos se suben aparte.
 - Ubicaciones: países, departamentos y municipios son datos de referencia. Colombia se carga por migración desde `database/data/divipola.csv` (DIVIPOLA del DANE; origen y licencia en `database/data/README.md`). El selector de país solo aparece si hay más de uno.
 - Producción: hosting compartido con cPanel (LiteSpeed con lscache y CloudLinux), sin procesos permanentes y sin Composer ni Node; hay Terminal en cPanel, sin SSH garantizado. `public_html` y el dominio principal de la cuenta son de otro negocio: nunca se tocan.
-- Despliegue (E8a; plan en `docs/specs/fase-1-plan.md`, guía del dueño en `docs/despliegue.md`):
+- Despliegue (E8a, terminado el 2026-12-29 con la primera subida al subdominio de pruebas; sigue E8b; plan en `docs/specs/fase-1-plan.md`, guía del dueño en `docs/despliegue.md`):
   - **Una sola instalación** en `~/inmobiliaria`, staging hasta E8c y producción después:
     - `releases/<versión>`: quedan la activa y la anterior;
     - `current`: enlace relativo, cambiado de forma atómica;
@@ -69,7 +69,7 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
     - todo PHP que lanzan (artisan y `config_values`) escribe su `error_log` en `shared/storage/logs/php-cli.log`, nunca dentro de una versión.
   - **La contraseña del dueño:**
     - la pide `activate.sh` con `read -s`, solo si hay migraciones;
-    - llega a `mysqldump` (`MYSQL_PWD`, con `--no-defaults` para que no gane la de `~/.my.cnf`) y a `migrate --database=mysql_owner --force` solo en el entorno de cada proceso, nunca en disco ni como argumento;
+    - llega a `mysqldump` (`MYSQL_PWD`, con `--no-defaults` para que no gane la de `~/.my.cnf`, y por eso con `--default-character-set=utf8mb4`: sin ella, la copia podría dañar los emojis) y a `migrate --database=mysql_owner --force` solo en el entorno de cada proceso, nunca en disco ni como argumento;
     - nunca `DB_OWNER_PASSWORD` ni `DB_OWNER_URL` en el `.env` del hosting: el script y `app:doctor` lo rechazan.
   - **La configuración en caché** guarda las contraseñas del `.env`: siempre `(umask 077 && php artisan optimize)`, y `app:doctor` falla si no está en 600.
   - **Vistas compiladas:** cada versión compila las suyas en su propia `bootstrap/cache/views` (`App\Support\CompiledViewPath` en `config/view.php`, cuando existe `RELEASE`). Livewire nombra sus componentes compilados por ruta relativa y solo mira la fecha del archivo: una carpeta compartida mezclaría versiones.
@@ -120,6 +120,10 @@ Resumen de los riesgos de MariaDB 10.11; el detalle está en `docs/specs/fase-0b
 **cPanel**
 - Nada de `queue:work` permanente: colas y tareas programadas por el cron de `schedule:run`, que corre cada minuto.
 - El cron y todo comando de Artisan usan `/opt/alt/php83/usr/bin/php` (PHP 8.3 de consola): el `php` por defecto del hosting es php-cgi y no sirve para Artisan.
+- La carpeta personal no siempre es `/home/<usuario>`: el cron, los comandos y la guía usan `$HOME` o `~`. En la plantilla de la protección, `/home/<usuario>/` es solo un marcador que un `sed` cambia por `$HOME/`.
+- El PHP de consola escribe `error_log` en la carpeta de trabajo: todo script nuevo de `deploy/` lo lanza con `php_cli` o `artisan_in` (`deploy/common.sh`).
+- Al crear un subdominio, "Share document root" viene marcada con la carpeta del dominio principal y no se puede cambiar después: se desmarca antes de enviar.
+- El correo sale por MailChannels: el SPF del dominio de la marca debe incluir `include:relay.mailchannels.net`; nunca "Repair" de "Email Deliverability" sin revisarlo.
 - Los assets se compilan localmente (`npm run build`) y se suben ya construidos.
 - Boost escribe en sus guías que Laravel se despliega en Laravel Cloud: no aplica, aquí se despliega en cPanel.
 - Los menús de cPanel dicen "MySQL" aunque el motor es MariaDB. El nombre de la base se elige al desplegar (`CUENTA_<base>`): nunca dar por hecho uno.

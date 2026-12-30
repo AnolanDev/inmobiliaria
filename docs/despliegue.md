@@ -10,13 +10,13 @@ Esta guía nunca usa datos reales. Donde veas un marcador, escribe el valor de t
 
 | Marcador | Qué es |
 |---|---|
-| `<usuario>` | El usuario de la cuenta de cPanel |
+| `<usuario>` | El usuario de la cuenta de cPanel. En los comandos solo aparece en la protección (puntos 3.4 y 7), y ahí se deja tal cual |
 | `CUENTA_` | El prefijo que cPanel antepone a bases y usuarios de base de datos |
 | `CUENTA_<base>` | La base de datos del sitio (en E8a, la desechable `CUENTA_inmo_e8a`) |
 | `<subdominio>` | El subdominio de pruebas, por ejemplo `pruebas.<dominio-marca>` |
 | `<dominio-marca>` | El dominio normal de la marca |
 | `<usuario-de-prueba>` | El usuario de la protección del sitio de pruebas (punto 1.3) |
-| `vX.Y.Z` | La versión del paquete, por ejemplo `v1.0.0-rc.1` |
+| `vX.Y.Z` | La versión del paquete, por ejemplo `v1.0.0-rc.3` |
 
 ### Reglas
 
@@ -24,10 +24,11 @@ Esta guía nunca usa datos reales. Donde veas un marcador, escribe el valor de t
 - **Nunca** pegues en el chat, en un issue o en un correo:
   - contraseñas;
   - el contenido de `shared/.env`;
-  - rutas de la cuenta (`/home/…`);
+  - rutas de la cuenta (lo que muestra `echo "$HOME"`);
   - líneas del log que tengan datos de personas.
 - **Sí** puedes pegar la salida de los scripts de `deploy/` y la de `app:doctor`: nunca muestran rutas de la cuenta, nombres de la base ni valores del `.env`. Si pegas la salida de `curl`, cambia antes el nombre del subdominio por `<subdominio>`.
 - **Artisan siempre con `/opt/alt/php83/usr/bin/php`.** El `php` normal del hosting es php-cgi y no sirve para Artisan.
+- **La carpeta personal** se escribe siempre `~` o `$HOME`, nunca `/home/<usuario>`: en algunos servidores está en otra ruta. `echo "$HOME"` muestra la de tu cuenta.
 - **La Terminal** está en cPanel, en "Avanzado" → "Terminal".
   - Copia y pega los comandos de esta guía tal como están, cambiando solo los marcadores. La excepción es `<usuario>` en los comandos de los puntos 3.4 y 7, que se escribe tal cual.
   - Las líneas que empiezan con `#` son explicaciones y no hace falta copiarlas.
@@ -59,7 +60,11 @@ No olvides el último paso de esa sección: el `ALTER DATABASE` en phpMyAdmin. L
 
 1. Entra a "Correo electrónico" → "Cuentas de correo electrónico" → "Crear".
 2. Crea la cuenta que enviará los avisos del sitio (invitaciones, solicitudes de visita).
-3. Anota su servidor SMTP y su puerto: los vas a necesitar en el punto 3.3. Normalmente el puerto es 465, y cPanel los muestra en "Conectar dispositivos".
+   - Créala en `<dominio-marca>`, que usa el correo del hosting: el remitente debe ser una cuenta de ese dominio.
+3. Anota su servidor SMTP y su puerto: los vas a necesitar en el punto 3.3. El servidor es `mail.<dominio-marca>` y el puerto, normalmente, 465; cPanel los muestra en "Conectar dispositivos".
+4. **Revisa el SPF**, el registro DNS que dice quién puede enviar correo del dominio. Está en "Email Deliverability" (entregabilidad del correo).
+   - El hosting envía por MailChannels, así que el SPF de `<dominio-marca>` debe incluir `include:relay.mailchannels.net`. Sin eso, los avisos pueden llegar a correo no deseado o ser rechazados.
+   - **No uses el botón "Repair"** (reparar) sin revisar antes el SPF que propone: podría reemplazar el registro por uno sin ese `include`.
 
 ### 1.3 Contraseña de la protección del sitio de pruebas
 
@@ -75,7 +80,7 @@ cPanel guarda el archivo en `~/.htpasswds/proteccion-inmobiliaria/passwd`, que e
 
 **No protejas la carpeta `inmobiliaria`.** cPanel escribiría un `.htaccess` dentro de ella, que se aplicaría a todo el sitio y no se quitaría en E8c.
 
-Si "Privacidad de directorios" no muestra carpetas fuera de `public_html`, detente y avísale a Claude.
+"Privacidad de directorios" sí muestra carpetas fuera de `public_html` (comprobado en E8a-5). Si algún día no lo hiciera, detente y avísale a Claude.
 
 ## 2. Armar el paquete (en el computador)
 
@@ -91,14 +96,16 @@ El script se detiene en estos casos:
 
 Al terminar, muestra el peso y la cantidad de archivos. La medición de E8a-3 dio 10,6 MB y 10.235 archivos.
 
-Para la primera subida (E8a-5), la versión es `v1.0.0-rc.1`.
+En la primera subida (E8a-5) se instaló `v1.0.0-rc.2` y después `v1.0.0-rc.3`. No uses `v1.0.0-rc.1`: no se puede instalar en este hosting.
 
 ## 3. Primera instalación
 
 ### 3.1 Subir el paquete
 
 1. En el "Administrador de archivos", crea en tu carpeta personal la carpeta `inmobiliaria` y, dentro, la carpeta `uploads`.
-2. Sube a `inmobiliaria/uploads` **los dos archivos**: el `.tar.gz` y su `.sha256`.
+2. Entra a esa carpeta y sube **los dos archivos**: el `.tar.gz` y su `.sha256`.
+   - Antes de elegir los archivos, revisa que la ruta que muestra la pantalla de subida termine en `inmobiliaria/uploads`. Es fácil subirlos a otra carpeta por error.
+   - Para comprobarlo, `ls ~/inmobiliaria/uploads` en la Terminal debe mostrar los dos.
 
 ### 3.2 Primera ejecución: crea la configuración
 
@@ -106,8 +113,8 @@ La primera vez todavía no existe `current`, así que el instalador se saca del 
 
 ```bash
 mkdir -p ~/inmobiliaria/instalador
-tar -xzf ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz -C ~/inmobiliaria/instalador deploy
-bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+tar -xzf ~/inmobiliaria/uploads/inmobiliaria-vX.Y.Z.tar.gz -C ~/inmobiliaria/instalador deploy
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-vX.Y.Z.tar.gz
 ```
 
 El script:
@@ -130,7 +137,8 @@ Todavía no instala nada.
 | `DB_USERNAME` | `CUENTA_inmobiliaria_app` |
 | `DB_PASSWORD` | La contraseña de `CUENTA_inmobiliaria_app` |
 | `DB_OWNER_USERNAME` | `CUENTA_inmobiliaria_owner` (**sin** su contraseña) |
-| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Los de la cuenta de correo del punto 1.2 |
+| `MAIL_HOST` | `mail.<dominio-marca>` (punto 1.2) |
+| `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` | Los de la cuenta de correo del punto 1.2; el remitente es esa misma cuenta |
 | `MAIL_PORT` | Viene en 465; cámbialo solo si cPanel indica otro puerto SMTP |
 
 Lo demás ya viene listo:
@@ -144,12 +152,16 @@ Reglas del archivo:
 - **Nunca** agregues `DB_OWNER_PASSWORD` ni `DB_OWNER_URL`. El script pide esa contraseña solo mientras migra, y si la encuentra en el `.env` se niega a activar.
 - Nunca agregues `DB_CHARSET` ni `DB_COLLATION`.
 
-Para comprobar los permisos:
+Para comprobar los permisos, y que en `DB_OWNER_USERNAME` quedó el nombre del usuario y no una contraseña pegada en el campo equivocado:
 
 ```bash
 ls -l ~/inmobiliaria/shared/.env
 #   debe empezar con -rw-------  (600: solo la cuenta lo lee)
+grep '^DB_OWNER_USERNAME=' ~/inmobiliaria/shared/.env
+#   debe terminar en _inmobiliaria_owner
 ```
+
+El segundo comando muestra solo esa línea. No pegues su salida en el chat: lleva el prefijo de la cuenta y, si hubo un error, una contraseña.
 
 ### 3.4 La protección: `shared/htaccess-staging`
 
@@ -160,7 +172,7 @@ sed "s|/home/<usuario>/|$HOME/|" ~/inmobiliaria/instalador/deploy/htaccess-stagi
 test -f ~/.htpasswds/proteccion-inmobiliaria/passwd && echo "El archivo de contraseñas existe"
 ```
 
-Escribe `<usuario>` **tal cual**, con los signos `<` y `>`: el comando lo cambia solo por tu carpeta personal (`$HOME`).
+Escribe `<usuario>` **tal cual**, con los signos `<` y `>`: el comando lo cambia solo por tu carpeta personal (`$HOME`), aunque no esté en `/home`.
 
 Si el segundo comando no responde "El archivo de contraseñas existe", vuelve al punto 1.3.
 
@@ -169,7 +181,7 @@ El sitio nunca queda en línea sin protección. Mientras sea de pruebas, si falt
 ### 3.5 Segunda ejecución: instala
 
 ```bash
-bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-vX.Y.Z.tar.gz
 ```
 
 El script anuncia cada paso antes de hacerlo:
@@ -200,8 +212,11 @@ Pide nombre, correo, rol (elige administrador) y contraseña. La contraseña no 
 
 Se crea **después** de la primera instalación: si `current` no existe todavía, cPanel crearía una carpeta real en su lugar.
 
-1. **Crea el subdominio.** En "Dominios" → "Crear un nuevo dominio", escribe `<subdominio>`, desmarca "Compartir la raíz del documento" y pon como raíz del documento `inmobiliaria/current/public`.
-2. **Si cPanel no acepta esa ruta** (pasa por el enlace `current`), detente y avísale a Claude. El plan tiene una alternativa (E8a, punto 1).
+1. **Crea el subdominio.** En "Dominios" → "Crear un nuevo dominio":
+   - escribe `<subdominio>`;
+   - **desmarca "Share document root" (compartir la raíz del documento) ANTES de enviar.** Viene marcada, con la carpeta del dominio principal, que es de otro negocio, y después no se puede cambiar;
+   - al desmarcarla aparece el campo de la raíz del documento: escribe `inmobiliaria/current/public`.
+2. **Revisa la raíz** en la lista de "Dominios": debe decir `inmobiliaria/current/public`. cPanel acepta esa ruta aunque pase por el enlace `current` (comprobado en E8a-5). Si dice otra cosa, detente y avísale a Claude.
 3. **Pide el certificado.** En "Estado de SSL/TLS", ejecuta "AutoSSL" para el subdominio. Puede tardar unos minutos.
 
 ### 3.8 El cron
@@ -212,8 +227,10 @@ En "Trabajos de cron", agrega **una línea nueva**, sin tocar las que ya existen
 - Comando:
 
 ```
-/opt/alt/php83/usr/bin/php /home/<usuario>/inmobiliaria/current/artisan schedule:run >> /dev/null 2>&1
+/opt/alt/php83/usr/bin/php "$HOME/inmobiliaria/current/artisan" schedule:run >> /dev/null 2>&1
 ```
+
+Cópiala tal cual: el cron reemplaza `$HOME` por tu carpeta personal. Si `app:doctor` dice que falta el cron, escribe en lugar de `$HOME` la ruta que muestra `echo "$HOME"` en la Terminal. No des por hecho que es `/home/<usuario>`.
 
 La línea apunta a `current`: no hay que editarla al subir una versión nueva. Sin ella no se envían correos ni vencen las separaciones.
 
@@ -233,15 +250,14 @@ La línea apunta a `current`: no hay que editarla al subir una versión nueva. S
 3. **Mira la página "Servidor"** del panel (`/panel/servidor`): muestra el PHP de la web, que puede ser distinto del de consola.
 4. **Haz las comprobaciones con `curl`** del punto 6.
 
-**La revisión de E8a-5** agrega:
-- subir una foto de 40 megapíxeles y un video;
-- comprobar el 401 sin credenciales;
-- comprobar que `x-litespeed-cache` nunca diga `hit`;
-- anotar el uso de disco y de archivos (punto 10).
+5. **Sube una foto grande y un video** desde el panel.
+6. **Anota el uso de disco y de archivos** (punto 10).
+
+En E8a-5 (2026-12-29), `app:doctor`, las comprobaciones con `curl`, la foto y el video salieron bien. La página "Servidor" mostró SAPI `litespeed`, límite de subida de 64M, HTTPS sí y opcache apagado (se activa en E8b).
 
 ## 4. Versiones siguientes
 
-1. Claude arma el paquete (punto 2) y tú subes los dos archivos a `inmobiliaria/uploads`.
+1. Claude arma el paquete (punto 2) y tú subes los dos archivos. Revisa que la ruta termine en `inmobiliaria/uploads` (punto 3.1).
 2. En la Terminal:
 
    ```bash
@@ -263,6 +279,13 @@ Al terminar, quedan la versión nueva y la anterior; las más viejas se borran s
 Casos frecuentes con código "Otro":
 
 - **Contraseña del dueño mal escrita.** Falla la copia de la base ("La copia de la base falló: no se migró nada."), antes de migrar: la base no cambió y el sitio vuelve a subir solo. Ejecuta el mismo comando otra vez; el paquete sigue en `uploads/`.
+- **"Access denied" aunque la contraseña esté bien.** Puede que `DB_OWNER_USERNAME` esté mal escrito o tenga una contraseña pegada por error. Revísalo sin mostrar las contraseñas de los demás campos, y no pegues la salida en el chat:
+
+  ```bash
+  grep '^DB_OWNER_USERNAME=' ~/inmobiliaria/shared/.env
+  ```
+
+  Corrígelo en `shared/.env` y ejecuta el mismo comando otra vez.
 - **Cancelaste con Ctrl+C** antes del cambio de versión (por ejemplo, cuando pide la contraseña). El sitio vuelve a subir en la versión anterior y la nueva se borra. La excepción es un Ctrl+C mientras migra, que cuenta como migración fallida (punto 9).
 - **"current existe y no es un enlace simbólico".** Casi siempre pasa porque el subdominio se creó antes de la primera instalación y cPanel hizo una carpeta real. En el "Administrador de archivos", mira `~/inmobiliaria/current`:
   - si es una carpeta con solo `public/` vacía (la que crea cPanel), bórrala y ejecuta el mismo comando otra vez;
@@ -316,13 +339,15 @@ rm ~/inmobiliaria/current/public/.well-known/prueba.txt
 
 Debe mostrar `ok` y `200`. Si muestra `401`, usa la variante B (punto 7).
 
+AutoSSL deja la carpeta `public/.well-known/acme-challenge` dentro de la versión activa. Es normal: no hay que borrarla.
+
 ### 6.3 lscache nunca guarda páginas
 
 ```bash
 curl -sI -u <usuario-de-prueba> https://<subdominio>/login | grep -i x-litespeed-cache
 ```
 
-Hazlo dos veces seguidas: la cabecera puede no aparecer, o decir `miss` o `no-cache`, pero **nunca `hit`**.
+Hazlo dos veces seguidas: la cabecera puede no aparecer, o decir `miss` o `no-cache`, pero **nunca `hit`**. En E8a-5 respondió `no-cache`.
 
 ### 6.4 Los archivos de `/build/` se guardan un año (`immutable`)
 
@@ -352,9 +377,11 @@ Debe mostrar dos cabeceras:
    curl -sI -u <usuario-de-prueba> '<dirección-de-la-foto>' | grep -i -E 'cache-control|x-robots-tag'
    ```
 
-Puede mostrar cualquier `cache-control`, **menos `immutable`**: una foto se puede reemplazar sin cambiar de nombre. Debe mostrar `x-robots-tag: noindex, nofollow`.
+Puede mostrar cualquier `cache-control`, **menos `immutable`**: una foto se puede reemplazar sin cambiar de nombre. En E8a-5 mostró `max-age=604800` (7 días). Debe mostrar `x-robots-tag: noindex, nofollow`.
 
 ## 7. Variante B de la protección (Apache 2.4)
+
+**No hizo falta:** la plantilla (variante A) funciona en el LiteSpeed del hosting, comprobado en E8a-5. Esta variante queda solo por si el hosting cambia.
 
 La plantilla usa `Satisfy any` y `Allow from env`, la sintaxis clásica de Apache.
 
@@ -413,6 +440,9 @@ bash ~/inmobiliaria/current/deploy/rollback.sh
 - Vuelve a armar el `.htaccess` de la versión anterior con la protección de ese momento, guarda su caché, la activa y corre `app:doctor`. Tarda segundos.
 - **El esquema de la base no vuelve atrás**: por eso las migraciones de una versión solo agregan (la versión anterior funciona con el esquema nuevo).
 - Si hay más de una versión anterior, indica a cuál volver: `rollback.sh vX.Y.Z`.
+- **Para regresar después a la versión nueva**, usa el mismo script con su número: `bash ~/inmobiliaria/current/deploy/rollback.sh vX.Y.Z`. `deploy.sh` la rechazaría, porque su carpeta ya está en `releases/`.
+
+Las dos direcciones se probaron en E8a-5.
 
 ## 9. Una migración falla a medias
 
@@ -421,7 +451,7 @@ En MariaDB, una migración que falla a la mitad no se deshace sola. Por eso el s
 Una contraseña del dueño mal escrita **no** llega aquí: falla antes, en la copia de la base, y el sitio vuelve a subir solo (punto 4).
 
 1. **No subas el sitio ni ejecutes nada más todavía.** La base puede haber quedado a medias, incluso si el error parece de permisos.
-2. **Pega en el chat la salida del script. El log del día está en `~/inmobiliaria/shared/storage/logs/`; si hace falta una parte, revisa antes que no tenga datos de personas. Con Claude se decide entre:
+2. **Pega en el chat la salida del script.** El log del día está en `~/inmobiliaria/shared/storage/logs/`, y los errores del PHP de consola que lanzan los scripts, en `php-cli.log`, en esa misma carpeta; si hace falta una parte, revisa antes que no tenga datos de personas. Con Claude se decide entre:
    - **una versión nueva que corrija la migración**: es lo normal si la base quedó en un estado que la versión anterior sigue entendiendo;
    - **restaurar la copia que se hizo antes de migrar.** La más reciente es la primera que muestra `ls -t ~/inmobiliaria/backups`. Para restaurarla:
 
@@ -451,7 +481,9 @@ Cada versión ocupa unos 12.500 inodos:
 - 10.235 archivos y 1.469 carpetas, medidos en E8a-3;
 - unas 800 vistas compiladas, que cada versión guarda dentro de su carpeta.
 
-Con las dos que se conservan, unos 25.000.
+Con las dos que se conservan, unos 25.000. En E8a-5 (2026-12-29) la instalación con dos versiones midió 24.988 archivos y 183 MB, y la cuenta quedó en 90.160 de 250.000 archivos (36 %).
+
+**Archivos `error_log`.** El PHP de consola del hosting escribe sus errores en un archivo `error_log` en la carpeta desde donde se ejecuta. Los scripts lo evitan con `php-cli.log` (punto 9), pero un comando de Artisan escrito a mano puede dejar uno en `current`. No afecta al sitio y se va con la versión; antes de pegarlo en el chat, revisa que no tenga rutas ni datos de personas.
 
 **Antes de la importación de E8b:**
 - revisa el uso de archivos con lo que mida el `--dry-run`. Cada foto importada deja dos archivos: la versión web y la miniatura;
@@ -475,9 +507,11 @@ Hazlo antes de que `.github/dependabot.yml` llegue a `main`, que es cuando Depen
 
 ## 13. Lo que viene después
 
+E8a terminó el 2026-12-29 con la primera subida (E8a-5). Sigue E8b.
+
 - **E8b:**
   - base definitiva, con migraciones y `users:create` otra vez con estos mismos scripts;
-  - opcache;
+  - activar opcache, con la revisión de los otros sitios de la cuenta;
   - la importación de la página anterior;
   - las copias de seguridad del hosting y una restauración de prueba.
 - **E8c:**

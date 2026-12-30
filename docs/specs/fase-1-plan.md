@@ -40,7 +40,7 @@ MariaDB **10.11.20** (pasó de 10.11.19 sin aviso), registro binario apagado, cr
 | E2a | Ubicaciones, proyectos y financiación | E1 | `feat(projects): add projects with location, zone and financing terms` |
 | E2b-1 | Fotos, video y ubicación en el mapa del proyecto | E2a | `feat(projects): add project photos, video and map location` |
 | E2b-2 | Perfiles de asesor y su asignación a proyectos | E2a | `feat(advisors): add advisor profiles and assign them to projects` |
-| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas (en seis commits, E8a-0 a E8a-5: ver su sección) | E1 | `docs: detail E8a deployment plan`, `feat(deploy): harden staging and web server responses`, `feat(deploy): add app:doctor environment check`, `chore(deploy): add release build and deployment scripts`, `docs: add deployment guide`, `docs: record first staging deployment` |
+| E8a | Paquete de despliegue, `app:doctor`, guía y primera subida a pruebas (en seis commits, E8a-0 a E8a-5: ver su sección). Terminado el 2026-12-29 | E1 | `docs: detail E8a deployment plan`, `feat(deploy): harden staging and web server responses`, `feat(deploy): add app:doctor environment check`, `chore(deploy): add release build and deployment scripts`, `docs: add deployment guide`, `docs: record first staging deployment` |
 | E3 | Unidades, precio por m², historiales y carga masiva desde CSV | E2a | `feat(units): add units with price per m2, append-only history and CSV bulk import` |
 | E2c | Amenidades: catálogo y amenidades por proyecto (agregado el 2026-12-06; no estaba en la Fase 1) | E2a | `feat(projects): add amenities catalog and per-project amenities` |
 | E4a | Separaciones: núcleo atómico, historial y concurrencia | E3 | `feat(reservations): reserve units atomically with append-only history` |
@@ -127,7 +127,7 @@ Reemplaza el plan inicial de E8a (2026-12-03, con los agregados del 2026-12-08 y
 | E8a-2 | `app:doctor` y la página "Servidor" del panel | `feat(deploy): add app:doctor environment check` |
 | E8a-3 | `.gitattributes`, `deploy/*.sh`, `.env.production.example`, job `deploy-smoke` con `shellcheck`, `.github/dependabot.yml`; tamaño del paquete medido | `chore(deploy): add release build and deployment scripts` |
 | E8a-4 | `docs/despliegue.md`, `docs/database-users.md`, `CLAUDE.md` y `docs/pendientes.md`; revisión con `revisor-cumplimiento` | `docs: add deployment guide` |
-| E8a-5 | Primera subida al subdominio de pruebas con la base desechable (la hace el dueño del producto); hallazgos sin datos reales | `docs: record first staging deployment` |
+| E8a-5 | Primera subida al subdominio de pruebas con la base desechable (la hace el dueño del producto); hallazgos sin datos reales. **Terminada el 2026-12-29** (ver "Resultado de E8a-5") | `docs: record first staging deployment` |
 
 **E8a-3 tiene un segundo commit** (2026-12-27): `fix(deploy): pass shellcheck and give the staging password file its own folder`.
 - **Por qué:** el job `deploy-smoke` se detuvo en `shellcheck` en su primera ejecución (en local no se pudo correr).
@@ -197,7 +197,7 @@ Una sola instalación: es staging hasta E8c y producción después. La importaci
 
 - **Subdominio de pruebas (E8a y E8b):** un subdominio nuevo de un dominio de la marca (`<subdominio>`), nunca del dominio principal de la cuenta, con raíz del documento `inmobiliaria/current/public`. Se crea **después** del primer despliegue: si no, cPanel crearía `current/public` como carpeta real.
 - **Dominios de la marca:** siguen en la página anterior hasta E8c (ver E8c). Nada apunta a `public_html` ni hay enlaces simbólicos hacia ella.
-- **Riesgo:** que cPanel no acepte una raíz del documento que pasa por el enlace `current`. Se comprueba en E8a-5; la alternativa es una carpeta real (`~/inmobiliaria/app/public`) y cambiar de versión renombrando carpetas con `mv`.
+- **Riesgo descartado en E8a-5:** cPanel acepta una raíz del documento que pasa por el enlace `current`. La alternativa (una carpeta real, `~/inmobiliaria/app/public`, y cambiar de versión renombrando carpetas con `mv`) no hizo falta.
 - **Base desechable en E8a** (`CUENTA_inmo_e8a`): los proyectos y las unidades nunca se borran, así que un proyecto de prueba de E8a quedaría para siempre en producción. En E8b se crea la base definitiva, se vacían `shared/storage/app/public` y `shared/storage/app/private`, y el dueño borra la base desechable desde cPanel.
 
 #### 2. Cómo llega el código
@@ -217,7 +217,8 @@ El paquete se arma en local y se sube por el Administrador de archivos. Ni Git n
   - **Por versión:** unos 12.500 inodos (10.235 archivos y 1.469 carpetas medidos en E8a-3, más unas 800 vistas compiladas).
   - **Con dos versiones:** unos 25.000.
   - **Corregido el 2026-12-27:** el WordPress abandonado de la cuenta (unos 72.000 archivos) no se elimina antes de E8b. Su carpeta ya está en la papelera del Administrador de archivos, que sigue contando, y su base está intacta. Se elimina en la limpieza final, después de E8c.
-  - **Estimación vigente:** el uso queda en unos 177.000 inodos (71 %) según la estimación del plan (20.000 por las dos versiones), o en unos 182.000 (73 %) con lo medido en E8a-3. Es antes de los medios de la importación, que se miden con el `--dry-run` de E8b.
+  - **Estimación del 2026-12-27:** el uso queda en unos 177.000 inodos (71 %) según la estimación del plan (20.000 por las dos versiones), o en unos 182.000 (73 %) con lo medido en E8a-3. Es antes de los medios de la importación, que se miden con el `--dry-run` de E8b.
+  - **Medido en E8a-5 (2026-12-29), reemplaza la estimación:** la instalación con dos versiones ocupa 24.988 archivos y 183 MB, y la cuenta quedó en 90.160 de 250.000 (36 %). Es menos que los 157.000 de antes de instalar, y la causa no está anotada: antes de E8b, el dueño confirma si se vació la papelera (donde estaba el WordPress).
   - **En E8b:** antes de importar se revisa el uso de archivos (inodos); si hiciera falta espacio, se vacía la papelera.
 
 #### 3. Primer despliegue y despliegues siguientes
@@ -233,13 +234,13 @@ El paquete se arma en local y se sube por el Administrador de archivos. Ni Git n
 
 ```bash
 cd ~/inmobiliaria/uploads
-sha256sum -c inmobiliaria-v1.0.0-rc.1.tar.gz.sha256
+sha256sum -c inmobiliaria-v1.0.0-rc.2.tar.gz.sha256
 mkdir -p ~/inmobiliaria/instalador
-tar -xzf inmobiliaria-v1.0.0-rc.1.tar.gz -C ~/inmobiliaria/instalador deploy
-bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+tar -xzf inmobiliaria-v1.0.0-rc.2.tar.gz -C ~/inmobiliaria/instalador deploy
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.2.tar.gz
 #   crea shared/, copia .env.production.example a shared/.env (600, con APP_KEY y el secreto de las passkeys) y se detiene
 nano ~/inmobiliaria/shared/.env
-bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.1.tar.gz
+bash ~/inmobiliaria/instalador/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.2.tar.gz
 #   (antes: shared/htaccess-staging, punto 6) instala, migra (pide la contraseña del dueño) y activa; termina con código 3 porque el cron todavía no existe
 rm -rf ~/inmobiliaria/instalador
 cd ~/inmobiliaria/current
@@ -261,7 +262,7 @@ bash ~/inmobiliaria/current/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria
 - `activate.sh`, en orden:
   1. Enlaces a `.env` y `storage` en la versión nueva; arma su `public/.htaccess` (antepone `shared/htaccess-staging` si existe).
   2. `app:doctor --pre` desde la versión nueva; si falla, no toca nada más y borra la versión nueva.
-  3. Si hay migraciones pendientes: `artisan down`; pide la contraseña del dueño con `read -s`; `mysqldump --single-transaction --routines --triggers` a `backups/` (contraseña solo en el entorno de `mysqldump`, `MYSQL_PWD` con `--no-defaults`; nunca en disco, como argumento ni en el historial; el hosting no tiene `/dev/fd`, así que nada de sustitución de procesos); `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
+  3. Si hay migraciones pendientes: `artisan down`; pide la contraseña del dueño con `read -s`; `mysqldump --default-character-set=utf8mb4 --single-transaction --routines --triggers` a `backups/` (contraseña solo en el entorno de `mysqldump`, `MYSQL_PWD` con `--no-defaults`; nunca en disco, como argumento ni en el historial; `--no-defaults` también ignora el juego de caracteres de los archivos de opciones, así que la copia pide `utf8mb4` ella misma para no dañar los emojis; el hosting no tiene `/dev/fd`, así que nada de sustitución de procesos); `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
   4. `storage:link`, `view:clear` y `optimize` (configuración, rutas, vistas y eventos en caché) con `umask 077`, sin la contraseña del dueño en el entorno.
   5. Cambio atómico de `current` (`ln -sfn` a un nombre temporal y `mv -T`), `artisan up` y `queue:restart`.
   6. Borra las versiones viejas: quedan la actual y la anterior.
@@ -280,7 +281,7 @@ Lo crea y lo edita solo el dueño del producto, en el servidor (`shared/.env`, p
 - **Sesión, caché, cola y archivos:** `SESSION_DRIVER=database`, `SESSION_LIFETIME`, `SESSION_SECURE_COOKIE=true`, `SESSION_DOMAIN` vacío (la sesión no se comparte con otros sitios de la cuenta), `CACHE_STORE=database`, `QUEUE_CONNECTION=database`, `FILESYSTEM_DISK=local`.
 - **Correo:** `MAIL_MAILER=smtp`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`.
 - **Passkeys:** `PASSKEYS_USER_HANDLE_SECRET`, un valor propio para que rotar `APP_KEY` no rompa las passkeys.
-- **Opcionales:** `MEDIA_*` (por ejemplo, bajar `MEDIA_PHOTO_MAX_MEGAPIXELS` si 256 MB de memoria no alcanzan para procesar una foto de 40 megapíxeles; se prueba en E8a-5) y `APP_PREVIOUS_KEYS` (rotar la llave).
+- **Opcionales:** `MEDIA_*` (por ejemplo, bajar `MEDIA_PHOTO_MAX_MEGAPIXELS` si 256 MB de memoria no alcanzan para procesar una foto de 40 megapíxeles; en E8a-5, una foto grande se procesó sin error) y `APP_PREVIOUS_KEYS` (rotar la llave).
 - **Solo en E8b y E8c:** `LEGACY_DB_*`, `LEGACY_STORAGE_PATH`, `LEGACY_VIDEO_OVERRIDES_PATH`.
 - **No van:** AWS, Redis, Memcached, `BRAND_GUARD_TERMS`.
 
@@ -289,8 +290,10 @@ Lo crea y lo edita solo el dueño del producto, en el servidor (`shared/.env`, p
 Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la cuenta:
 
 ```
-* * * * * /opt/alt/php83/usr/bin/php /home/<usuario>/inmobiliaria/current/artisan schedule:run >> /dev/null 2>&1
+* * * * * /opt/alt/php83/usr/bin/php "$HOME/inmobiliaria/current/artisan" schedule:run >> /dev/null 2>&1
 ```
+
+- `$HOME`, o la ruta que muestra `echo "$HOME"`, nunca `/home/<usuario>`: la carpeta personal no siempre está ahí (corregido en E8a-5).
 
 - Apunta a `current`: toma la versión nueva sin editar la línea. Los subprocesos del programador usan el mismo PHP (`PHP_BINARY`).
 - La cola ya sale del programador (`queue:work --stop-when-empty --max-time=50 --tries=3`, sin solaparse). `reservations:expire` y `leads:purge` siguen igual.
@@ -308,7 +311,7 @@ Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la 
 - **Protección de staging:** "Privacidad de directorios" escribe en el `.htaccess` de la carpeta y cada versión trae uno nuevo, así que la protección se perdería. Por eso el script antepone `shared/htaccess-staging` al `.htaccess` de cada versión (también al volver atrás): autenticación básica con excepción para `/.well-known/`, y `Header always set X-Robots-Tag "noindex, nofollow"` para las imágenes y los archivos estáticos. La plantilla `deploy/htaccess-staging.example` se versiona sin rutas reales.
   - **El archivo de contraseñas** lo crea el dueño con "Privacidad de directorios" sobre una carpeta vacía propia, `~/proteccion-inmobiliaria` (corregido el 2026-12-27). Proteger `~/inmobiliaria` escribiría un `.htaccess` en una carpeta superior del sitio, que se aplicaría a todo y no se quitaría en E8c.
   - **Con `APP_ENV=staging`**, `activate.sh` y `rollback.sh` no activan nada sin `shared/htaccess-staging` o si todavía tiene el marcador `<usuario>`.
-  - **La plantilla usa `Satisfy any` y `Allow from env`.** Si LiteSpeed no los acepta (500, `/.well-known/` con contraseña o un sitio sin contraseña), la guía trae una variante solo con sintaxis de Apache 2.4 (`<RequireAny>` con `Require env` y `Require valid-user`). Se comprueba en E8a-5.
+  - **La plantilla usa `Satisfy any` y `Allow from env`.** Si LiteSpeed no los acepta (500, `/.well-known/` con contraseña o un sitio sin contraseña), la guía trae una variante solo con sintaxis de Apache 2.4 (`<RequireAny>` con `Require env` y `Require valid-user`). En E8a-5, LiteSpeed aceptó la plantilla: la variante no hizo falta.
 - **Verificación (guía, punto 6 de `docs/despliegue.md`):**
   - sin credenciales, 401 en `/`, `/login` y `/up`;
   - `/.well-known/` responde 200 sin contraseña, comprobado con un archivo real: una dirección que no existe pasa a Laravel y ahí sí se pide contraseña;
@@ -364,9 +367,38 @@ Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la 
   - **En local, con PHP y `mysqldump` simulados:** los mismos casos, más una contraseña errada, Ctrl+C en la pregunta de la contraseña y una contraseña con comillas, `$`, `\` y `#`.
   - **Pruebas de la aplicación:** `CompiledViewPath` y los chequeos nuevos de `app:doctor`.
 
-**Riesgos:** `Schedule::command` lanza un subproceso con `proc_open` (si estuviera deshabilitado, se pasa a `Schedule::call`/`Schedule::job`; lo comprueba `app:doctor`); cPanel podría no aceptar una raíz del documento que pasa por un enlace simbólico (alternativa en el punto 1); 256 MB de memoria pueden no alcanzar para una foto de 40 megapíxeles; activar opcache afecta a toda la cuenta (punto 7); "Privacidad de directorios" reescribiría el `.htaccess` de una versión (por eso la protección va en `shared/`); AutoSSL debe poder validar `/.well-known/` con la protección puesta.
+**Riesgos:** `Schedule::command` lanza un subproceso con `proc_open` (si estuviera deshabilitado, se pasa a `Schedule::call`/`Schedule::job`; lo comprueba `app:doctor`); cPanel podría no aceptar una raíz del documento que pasa por un enlace simbólico (descartado en E8a-5); 256 MB de memoria pueden no alcanzar para una foto de 40 megapíxeles; activar opcache afecta a toda la cuenta (punto 7); "Privacidad de directorios" reescribiría el `.htaccess` de una versión (por eso la protección va en `shared/`); AutoSSL debe poder validar `/.well-known/` con la protección puesta (comprobado en E8a-5, igual que `proc_open`).
 
 **Usuario (E8a-5):** crea la base desechable, los usuarios, la cuenta de correo y el archivo de contraseñas; sube el paquete; completa `shared/.env`; ejecuta `deploy.sh`, `users:create` y `app:doctor`; crea el subdominio con su certificado y la línea del cron; revisa en el navegador (panel, doble factor, una foto de 40 megapíxeles, un video, el 401 sin credenciales y que `x-litespeed-cache` nunca diga `hit`); mira la página "Servidor"; anota el uso de disco e inodos.
+
+#### Resultado de E8a-5 (2026-12-29)
+
+**Terminada.** Con la base desechable y el subdominio de pruebas:
+
+- **Primera instalación:** `v1.0.0-rc.2`, con 47 migraciones y los triggers creados por el usuario dueño; primer administrador, subdominio con raíz `inmobiliaria/current/public`, AutoSSL y cron. `app:doctor`: 0 fallas, cron al día y 401 sin credenciales. `v1.0.0-rc.1` no llegó a activarse (hallazgo 1).
+- **Segunda versión y vuelta atrás:** `v1.0.0-rc.3`, sin migraciones y sin pedir la contraseña; `rollback.sh` a rc.2 y `rollback.sh v1.0.0-rc.3` para regresar. Los tres, con código 0.
+- **Medios:** una foto grande (convertida a WebP) y un video de 20 MB subidos sin error.
+- **Servidor:** bash 4.4.20; `mysqldump`, `tar`, `gzip` y `sha256sum`; `/dev/tty` para `read -s`; "Privacidad de directorios" fuera de `public_html`.
+- **Respuestas web:**
+  - la plantilla de la protección (variante A) funciona en LiteSpeed, y `/.well-known/` responde 200 sin contraseña;
+  - lscache responde `no-cache`, nunca `hit`;
+  - `/build/` con `immutable` y `noindex`; una foto subida con `max-age=604800`, sin `immutable` y con `noindex`.
+- **Página "Servidor":** SAPI `litespeed`, límite de subida de 64M, HTTPS sí y opcache apagado (se activa en E8b).
+- **Uso medido:** 24.988 archivos y 183 MB con dos versiones; la cuenta, en 90.160 de 250.000 archivos (36 %).
+
+**Hallazgos** (los que cambian un paso ya están en `docs/despliegue.md`):
+
+1. **El hosting no tiene `/dev/fd`** (CageFS). Corregido en `23d1da9`: sin sustitución de procesos, `MYSQL_PWD` con `--no-defaults` y un paso del CI que lo vigila.
+2. **El PHP de consola escribe `error_log` en la carpeta de trabajo.** En el mismo commit, los scripts lo mandan a `shared/storage/logs/php-cli.log`.
+3. **`mysqldump` con `--default-character-set=utf8mb4`** (`59482ac`): sin la opción, `--no-defaults` podía dejar la copia en un juego de caracteres menor y dañar los emojis. La rc.3 no traía migraciones, así que en el hosting la opción se estrena con la primera versión que migre (E8b).
+4. **La carpeta personal no siempre es `/home/<usuario>`:** el cron y los comandos usan `$HOME`.
+5. **"Share document root" viene marcada** al crear el subdominio, con la carpeta del dominio principal, y no se puede cambiar después: se desmarca antes de enviar.
+6. **Subida por el Administrador de archivos:** se revisa que la ruta termine en `inmobiliaria/uploads`.
+7. **Correo:** el dominio de la marca usa el correo del hosting (`MAIL_HOST` es `mail.<dominio-marca>` y el remitente, una cuenta de ese dominio). El hosting envía por MailChannels: el SPF debe incluir `include:relay.mailchannels.net`, y no se usa "Repair" de "Email Deliverability" sin revisar el SPF.
+8. **AutoSSL deja `public/.well-known/acme-challenge`** dentro de la versión activa: es normal.
+9. **Una contraseña pegada en `DB_OWNER_USERNAME`** da "Access denied" en `mysqldump`: la guía explica cómo revisar solo esa línea.
+
+**Sigue E8b**, que incluye activar opcache (punto 7).
 
 ### E2a — Ubicaciones, proyectos y financiación
 
@@ -1047,6 +1079,8 @@ Pedido del dueño del producto tras revisar el sitio en pantalla, antes de E8a. 
 
 ### E8b — Despliegue completo en el subdominio de pruebas
 
+Es el siguiente entregable (E8a terminó el 2026-12-29).
+
 - Subida de la versión final, migraciones con el dueño, importación real, invitación de usuarios, revisión de contenido y publicación por el editor. El subdominio sigue protegido con usuario y contraseña.
 - **Antes (agregado el 2026-12-27, con el plan detallado de E8a):**
   - revisar el uso de archivos (inodos) antes de la importación; si hiciera falta espacio, vaciar la papelera (corregido el 2026-12-27: el WordPress abandonado ya está en la papelera y se elimina en la limpieza final, después de E8c);
@@ -1056,7 +1090,7 @@ Pedido del dueño del producto tras revisar el sitio en pantalla, antes de E8a. 
 - **Usuarios:** los enlaces de invitación llevan el host del subdominio y vencen en 72 horas: en E8b se invita solo a quien revisa el contenido; los asesores, después de E8c. En el subdominio, doble factor solo con código (TOTP), sin passkeys: dependen del dominio y no servirían después de E8c.
 - **Copias de seguridad:** herramienta del hosting (frecuencia y retención definidas) y restauración de prueba en una base desechable: los triggers existen y su `DEFINER` es `CUENTA_inmobiliaria_owner@localhost`. También se prueba restaurar una copia de `backups/` (las que hace `activate.sh` antes de migrar).
 - La migración de E4a confirma que el usuario dueño puede crear triggers en producción (falla si no).
-- Correo saliente: SPF y DKIM ("Email Deliverability" de cPanel).
+- Correo saliente: SPF y DKIM ("Email Deliverability" de cPanel). El SPF debe incluir `include:relay.mailchannels.net`; nunca "Repair" sin revisarlo (E8a-5, hallazgo 7).
 - Política de tratamiento de datos publicada (requisito de `docs/pendientes.md`).
 - El commit solo registra hallazgos en `docs/`, sin datos reales.
 
@@ -1102,10 +1136,10 @@ Respondido por el dueño del producto el 2026-12-27 (abajo, "Resultado"). Pregun
 - Disco con espacio de sobra; el límite de archivos (inodos) va en 63 % (157.000 de 250.000). Corregido el mismo día: el WordPress abandonado (unos 72.000 archivos) está en la papelera y se elimina en la limpieza final, después de E8c (ver E8a, punto 2).
 - Cada dominio o subdominio puede apuntar a cualquier carpeta. Se pueden crear subdominios, bases de datos y la cuenta de correo de los avisos. Hay copias de seguridad automáticas (frecuencia y retención: E8b).
 - `public_html` y el dominio principal de la cuenta son el sitio activo de otro negocio: nunca se tocan. La página anterior está en otra carpeta y la publican los dominios de la marca (el normal, su variante con ñ y uno que redirige) y el subdominio `app.` de su panel.
-- Pendiente de comprobar en E8a-5:
-  - `proc_open` en el PHP de consola (lo revisa `app:doctor`);
-  - que cPanel acepte una raíz del documento que pasa por un enlace simbólico;
-  - que "Privacidad de directorios" muestre `~/proteccion-inmobiliaria`, fuera de `public_html`, para crear el archivo de contraseñas;
-  - que LiteSpeed acepte la protección (si no, la variante de Apache 2.4 de la guía);
-  - bash 4.4 o más;
-  - que `mysqldump` llegue a la base con `DB_HOST=localhost`.
+- Comprobado en E8a-5 (2026-12-29; ver "Resultado de E8a-5"):
+  - `proc_open` en el PHP de consola (`app:doctor`, sin fallas);
+  - cPanel acepta una raíz del documento que pasa por un enlace simbólico;
+  - "Privacidad de directorios" muestra carpetas fuera de `public_html`;
+  - LiteSpeed acepta la protección de la plantilla;
+  - bash 4.4.20;
+  - `mysqldump` llega a la base (copia previa a las migraciones de la primera instalación).

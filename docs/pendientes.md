@@ -2,14 +2,11 @@
 
 - **Copias de seguridad (E8b, antes de producción):** definir copias de seguridad automáticas de la base de datos en cPanel (frecuencia, retención y dónde se guardan) y probar una restauración completa antes de salir a producción. Si hay triggers, revisar su `DEFINER` al restaurar: apunta al usuario dueño de la cuenta original. Probar también la restauración de una copia de `~/inmobiliaria/backups/` (las que hace `deploy/activate.sh` antes de migrar), con el procedimiento del punto 9 de `docs/despliegue.md`.
 - **Secreto de Dependabot `BRAND_GUARD_TERMS` (tarea del dueño, antes de pasar `fase-1` a `main`):** los pull requests de Dependabot no reciben los secretos de Actions, así que sin este secreto fallarían el check obligatorio `tests`. Se crea en "Settings" → "Secrets and variables" → "Dependabot", con el mismo valor que el de Actions (punto 12 de `docs/despliegue.md`).
-- **Comprobar en el hosting (E8a-5):**
-  - que LiteSpeed acepte la protección de staging, con 401 sin credenciales y `/.well-known/` sin contraseña; si no, la variante B del punto 7 de `docs/despliegue.md`;
-  - que cPanel acepte la raíz del documento `inmobiliaria/current/public`;
-  - que "Privacidad de directorios" muestre carpetas fuera de `public_html`;
-  - bash 4.4 o más (`bash --version`);
-  - que `mysqldump` llegue a la base con `DB_HOST=localhost`;
-  - `proc_open` en el PHP de consola.
-- **Limpieza final (después de E8c):** el dueño elimina el WordPress abandonado de la cuenta: vacía la papelera del "Administrador de archivos", donde ya está su carpeta, y borra su base. Antes de E8c no se borra nada; en E8b solo se vacía la papelera si hiciera falta espacio para la importación.
+- **Siguiente entregable: E8b**, el despliegue completo en el subdominio de pruebas (ver `docs/specs/fase-1-plan.md`). Incluye:
+  - **activar opcache** después del primer despliegue estable y antes de la revisión del editor, con la revisión de los otros sitios de la cuenta antes, en el momento, a las 24 y a las 72 horas (punto 7 de E8a);
+  - **revisar el correo saliente:** SPF con `include:relay.mailchannels.net` y DKIM, sin usar "Repair" a ciegas (punto 1.2 de `docs/despliegue.md`);
+  - **revisar la primera copia de la base** hecha con `--default-character-set=utf8mb4`: `v1.0.0-rc.3` no traía migraciones, así que esa opción todavía no se ha usado en el hosting.
+- **Limpieza final (después de E8c):** el dueño elimina el WordPress abandonado de la cuenta: vacía la papelera del "Administrador de archivos", donde ya está su carpeta, y borra su base. Antes de E8c no se borra nada; en E8b solo se vacía la papelera si hiciera falta espacio para la importación. Por confirmar con el dueño: en E8a-5 la cuenta midió 90.160 archivos, menos que los 157.000 de antes; si la papelera ya se vació, aquí solo falta borrar la base.
 - **Política de tratamiento de datos (antes de producción):** la redacta un abogado (Ley 1581 de 2012) y la consigue el dueño del producto. Debe incluir la regla de conservación de interesados: se eliminan 2 años después de su último movimiento, o antes si el titular lo pide. El admin la carga y publica en el panel (Fase 1, E5b); el formulario de contacto no se habilita mientras no haya una versión publicada.
 
 - **Autorización de los asesores (Ley 1581), después de la importación (E7-2):** todos los asesores importados entran privados. Antes de hacer público a cada uno, el dueño del producto recoge su autorización firmada; luego el administrador lo hace público desde el panel, que registra la fecha.
@@ -17,14 +14,14 @@
 - **Paquetes de Composer abandonados (revisar más adelante; anotado el 2026-12-14):** `dragon-code/contracts`, `dragon-code/support` y `laravel-lang/native-currency-names`. No tienen avisos de seguridad y son solo de desarrollo: los trae `laravel-lang/locales` (por `laravel-lang/native-country-names`), no van al paquete de producción. Revisar si una versión nueva de `laravel-lang` deja de pedirlos o si conviene reemplazar esas herramientas de traducción.
 - **Retirar el importador (después de eliminar la página anterior, tras E8c):** quitar `legacy:import`, la conexión y el disco `legacy` y sus variables. `legacy_id` se queda, por las redirecciones.
 
-## E8a (planeado y aprobado el 2026-12-27: ver `docs/specs/fase-1-plan.md`)
+## E8a (planeado y aprobado el 2026-12-27: ver `docs/specs/fase-1-plan.md`; terminado el 2026-12-29 con E8a-5)
 
 Despliegue en el hosting con cPanel, en seis commits:
 - staging con las reglas de producción;
 - `app:doctor` y la página "Servidor";
 - los scripts de `deploy/` y el job `deploy-smoke`;
 - la guía `docs/despliegue.md`;
-- la primera subida al subdominio de pruebas con una base desechable (E8a-5, la hace el dueño).
+- la primera subida al subdominio de pruebas con una base desechable (E8a-5, hecha por el dueño; terminada el 2026-12-29, con sus hallazgos en "Resultado de E8a-5" del plan).
 
 Resuelto con E8a lo que antes estaba pendiente:
 - **Producción sin SSH:** hay Terminal en cPanel. Las migraciones van con `deploy/activate.sh`, que pide la contraseña del dueño, y `users:create` va por la Terminal.
