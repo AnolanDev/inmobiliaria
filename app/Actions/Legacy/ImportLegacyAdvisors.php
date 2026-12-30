@@ -53,73 +53,86 @@ class ImportLegacyAdvisors
             ->orderBy('id')
             ->get();
 
-        foreach ($agents as $agent) {
-            $legacyId = (int) $agent->id;
-            $name = trim((string) $agent->name);
-            $note = fn (string $text) => $report->note(self::SECTION, $legacyId, $name, $text);
-
-            if (! (bool) $agent->is_active) {
-                $note(__('Inactive on the previous website: not imported.'));
-
-                continue;
+        foreach ($agents as $index => $agent) {
+            if ($this->import($agent, $files, $report, $dryRun)) {
+                $imported[] = (int) $agent->id;
             }
 
-            if (Advisor::query()->where('legacy_id', $legacyId)->exists()) {
-                $note(__('Already imported: nothing changes.'));
-
-                continue;
-            }
-
-            if ($name === '' || mb_strlen($name) > 150) {
-                $note(__('Not imported: the name is empty or longer than 150 characters. Load the profile by hand.'));
-
-                continue;
-            }
-
-            $attributes = $this->contactData($agent, $note);
-
-            if (LegacyText::looksDamaged($name)) {
-                $note(__('The name looks damaged (wrong characters): review it.'));
-            }
-
-            if (trim((string) $agent->bio) !== '') {
-                $note(__('Had a biography: it is not imported.'));
-            }
-
-            if ((bool) $agent->is_public) {
-                $note(__('Was visible on the previous website: it enters private. Collect the signed authorization before making it public.'));
-            } else {
-                $note(__('Enters private.'));
-            }
-
-            $photo = $this->photoPicker->candidates(LegacyImage::versions($agent->profile_picture), $files);
-
-            if ($photo['problem'] !== null) {
-                $note(__('Photo: :problem.', ['problem' => $photo['problem']]));
-            }
-
-            if ($photo['candidates'] !== [] && $photo['candidates'][0]['size'] !== LegacyImage::SIZES[0] && $photo['candidates'][0]['size'] !== LegacyImage::PLAIN) {
-                $note(__('Photo: the ":size" version is used.', ['size' => $photo['candidates'][0]['size']]));
-            }
-
-            $imported[] = $legacyId;
-
-            if ($dryRun) {
-                $note(__('Imported, at the end of the order of the site.'));
-
-                continue;
-            }
-
-            try {
-                $this->create($legacyId, $name, $attributes, $photo['candidates'], $note);
-                $note(__('Imported, at the end of the order of the site.'));
-            } catch (Throwable $exception) {
-                array_pop($imported);
-                $note(__('Not imported, because of an error: :error', ['error' => LegacyImportReport::describe($exception)]));
-            }
+            $report->finish(self::SECTION, (int) $agent->id, $index + 1, $agents->count());
         }
 
         return $imported;
+    }
+
+    /**
+     * @return bool whether it was imported (or would be, in a dry run)
+     */
+    private function import(stdClass $agent, LegacyFiles $files, LegacyImportReport $report, bool $dryRun): bool
+    {
+        $legacyId = (int) $agent->id;
+        $name = trim((string) $agent->name);
+        $note = fn (string $text) => $report->note(self::SECTION, $legacyId, $name, $text);
+
+        if (! (bool) $agent->is_active) {
+            $note(__('Inactive on the previous website: not imported.'));
+
+            return false;
+        }
+
+        if (Advisor::query()->where('legacy_id', $legacyId)->exists()) {
+            $note(__('Already imported: nothing changes.'));
+
+            return false;
+        }
+
+        if ($name === '' || mb_strlen($name) > 150) {
+            $note(__('Not imported: the name is empty or longer than 150 characters. Load the profile by hand.'));
+
+            return false;
+        }
+
+        $attributes = $this->contactData($agent, $note);
+
+        if (LegacyText::looksDamaged($name)) {
+            $note(__('The name looks damaged (wrong characters): review it.'));
+        }
+
+        if (trim((string) $agent->bio) !== '') {
+            $note(__('Had a biography: it is not imported.'));
+        }
+
+        if ((bool) $agent->is_public) {
+            $note(__('Was visible on the previous website: it enters private. Collect the signed authorization before making it public.'));
+        } else {
+            $note(__('Enters private.'));
+        }
+
+        $photo = $this->photoPicker->candidates(LegacyImage::versions($agent->profile_picture), $files);
+
+        if ($photo['problem'] !== null) {
+            $note(__('Photo: :problem.', ['problem' => $photo['problem']]));
+        }
+
+        if ($photo['candidates'] !== [] && $photo['candidates'][0]['size'] !== LegacyImage::SIZES[0] && $photo['candidates'][0]['size'] !== LegacyImage::PLAIN) {
+            $note(__('Photo: the ":size" version is used.', ['size' => $photo['candidates'][0]['size']]));
+        }
+
+        if ($dryRun) {
+            $note(__('Imported, at the end of the order of the site.'));
+
+            return true;
+        }
+
+        try {
+            $this->create($legacyId, $name, $attributes, $photo['candidates'], $note);
+            $note(__('Imported, at the end of the order of the site.'));
+
+            return true;
+        } catch (Throwable $exception) {
+            $report->failure(self::SECTION, $legacyId, $name, __('Not imported, because of an error: :error', ['error' => LegacyImportReport::describe($exception)]));
+
+            return false;
+        }
     }
 
     /**

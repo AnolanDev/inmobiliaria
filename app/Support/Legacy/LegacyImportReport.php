@@ -2,6 +2,7 @@
 
 namespace App\Support\Legacy;
 
+use Closure;
 use Throwable;
 
 /**
@@ -12,7 +13,7 @@ use Throwable;
  */
 final class LegacyImportReport
 {
-    /** @var array<string, array{title: string, notes: list<string>}> */
+    /** @var array<string, array{title: string, notes: list<string>, printed: int}> */
     private array $entries = [];
 
     /** @var array<string, list<string>> section => entry keys, in order */
@@ -21,12 +22,19 @@ final class LegacyImportReport
     /** @var list<string> */
     private array $general = [];
 
+    private int $failures = 0;
+
+    /**
+     * @param  (Closure(string, list<string>): void)|null  $printer  gets the section and the lines of each entry as soon as it is finished
+     */
+    public function __construct(private readonly ?Closure $printer = null) {}
+
     public function note(string $section, int|string $legacyId, string $name, string $note): void
     {
         $key = $section.':'.$legacyId;
 
         if (! isset($this->entries[$key])) {
-            $this->entries[$key] = ['title' => __(':name (no. :id)', ['name' => $name, 'id' => $legacyId]), 'notes' => []];
+            $this->entries[$key] = ['title' => __(':name (no. :id)', ['name' => $name, 'id' => $legacyId]), 'notes' => [], 'printed' => 0];
             $this->sections[$section][] = $key;
         }
 
@@ -45,6 +53,36 @@ final class LegacyImportReport
         return class_basename($exception).($code !== 0 && $code !== '' ? ' '.$code : '');
     }
 
+    /**
+     * A note about something that was not imported because of an error: the
+     * command then fails, and running it again tries once more.
+     */
+    public function failure(string $section, int|string $legacyId, string $name, string $note): void
+    {
+        $this->note($section, $legacyId, $name, $note);
+        $this->failures++;
+    }
+
+    public function failures(): int
+    {
+        return $this->failures;
+    }
+
+    /**
+     * An entry is done: it is printed at once, so a run that is cut short
+     * leaves in its log what it did.
+     */
+    public function finish(string $section, int|string $legacyId, int $position, int $total): void
+    {
+        $key = $section.':'.$legacyId;
+
+        if ($this->printer === null || ! isset($this->entries[$key])) {
+            return;
+        }
+
+        ($this->printer)($section, $this->entryLines($key, "[{$position}/{$total}] "));
+    }
+
     public function general(string $note): void
     {
         $this->general[] = $note;
@@ -59,7 +97,8 @@ final class LegacyImportReport
     }
 
     /**
-     * The report as lines of text, section by section.
+     * The report as lines of text, section by section: what was not
+     * printed yet.
      *
      * @param  array<string, string>  $headings  section => heading, in the order to print
      * @return list<string>
@@ -69,25 +108,42 @@ final class LegacyImportReport
         $lines = [];
 
         foreach ($headings as $section => $heading) {
-            if (($this->sections[$section] ?? []) === []) {
+            $pending = array_filter($this->sections[$section] ?? [], fn (string $key): bool => $this->entries[$key]['printed'] < count($this->entries[$key]['notes']));
+
+            if ($pending === []) {
                 continue;
             }
 
             $lines[] = '';
             $lines[] = $heading;
 
-            foreach ($this->sections[$section] as $key) {
-                $lines[] = '- '.$this->entries[$key]['title'];
-
-                foreach ($this->entries[$key]['notes'] as $note) {
-                    $lines[] = '    · '.$note;
-                }
+            foreach ($pending as $key) {
+                array_push($lines, ...$this->entryLines($key));
             }
         }
 
         foreach ($this->general as $note) {
             $lines[] = $note;
         }
+
+        return $lines;
+    }
+
+    /**
+     * The title of an entry and its notes not printed yet, now printed.
+     *
+     * @return list<string>
+     */
+    private function entryLines(string $key, string $counter = ''): array
+    {
+        $entry = $this->entries[$key];
+        $lines = ['- '.$counter.$entry['title']];
+
+        foreach (array_slice($entry['notes'], $entry['printed']) as $note) {
+            $lines[] = '    · '.$note;
+        }
+
+        $this->entries[$key]['printed'] = count($entry['notes']);
 
         return $lines;
     }

@@ -73,74 +73,90 @@ class ImportLegacyProjects
             ->orderBy('id')
             ->get();
 
-        foreach ($projects as $row) {
-            $legacyId = (int) $row->id;
-            $name = trim((string) $row->name);
-            $note = fn (string $text) => $report->note(self::SECTION, $legacyId, $name, $text);
-            $existing = Project::query()->where('legacy_id', $legacyId)->first();
-
-            if ($existing !== null) {
-                $note(__('Already imported: nothing changes.'));
-                $this->completePendingVideo($existing, $row, $files, $note, $dryRun);
-
-                continue;
+        foreach ($projects as $index => $row) {
+            if ($this->import($row, $propertyCounts, $files, $report, $dryRun)) {
+                $imported[] = (int) $row->id;
             }
 
-            if ($name === '' || mb_strlen($name) > 255) {
-                $note(__('Not imported: the name is empty or longer than 255 characters.'));
-
-                continue;
-            }
-
-            $this->describeState($row, $propertyCounts, $note);
-
-            $zone = self::ZONES[Str::lower(Str::ascii(trim((string) $row->type)))] ?? null;
-
-            if ($zone === null) {
-                $note(__('Unknown type ":type": no zone.', ['type' => (string) $row->type]));
-            }
-
-            $municipalityId = $this->places->municipalityId($row->city, $row->state);
-
-            if ($municipalityId === null) {
-                $note(__('No municipality matches ":city, :state": choose it in the panel.', ['city' => (string) $row->city, 'state' => (string) $row->state]));
-            }
-
-            $description = LegacyText::plain($row->description);
-
-            if ($description['converted']) {
-                $note(__('The description had HTML: it was turned into text, one line per paragraph. Review it.'));
-            }
-
-            foreach ([$name, $description['text'], $row->city, $row->state] as $text) {
-                if (LegacyText::looksDamaged($text)) {
-                    $note(__('Its name, description, city or department look damaged (wrong characters): review them.'));
-
-                    break;
-                }
-            }
-
-            $photos = $this->photos($row, $files, $note);
-            $video = $this->video($row, $files, $note);
-            $imported[] = $legacyId;
-
-            if ($dryRun) {
-                $draft = (new Project)->forceFill(['zone' => $zone, 'municipality_id' => $municipalityId]);
-                $this->noteMissing($photos === [] ? $draft->missingForPublication() : array_values(array_diff($draft->missingForPublication(), [__('Cover photo')])), $note);
-
-                continue;
-            }
-
-            try {
-                $project = $this->create($legacyId, $name, $zone, $municipalityId, $description['text'], $photos, $video, $note);
-                $this->noteMissing($project->missingForPublication(), $note);
-            } catch (Throwable $exception) {
-                array_pop($imported);
-                $note(__('Not imported, because of an error: :error', ['error' => LegacyImportReport::describe($exception)]));
-            }
+            $report->finish(self::SECTION, (int) $row->id, $index + 1, $projects->count());
         }
 
         return $imported;
+    }
+
+    /**
+     * @param  Collection<array-key, mixed>  $propertyCounts  legacy project id => properties
+     * @return bool whether it was imported (or would be, in a dry run)
+     */
+    private function import(stdClass $row, Collection $propertyCounts, LegacyFiles $files, LegacyImportReport $report, bool $dryRun): bool
+    {
+        $legacyId = (int) $row->id;
+        $name = trim((string) $row->name);
+        $note = fn (string $text) => $report->note(self::SECTION, $legacyId, $name, $text);
+        $failure = fn (string $text) => $report->failure(self::SECTION, $legacyId, $name, $text);
+        $existing = Project::query()->where('legacy_id', $legacyId)->first();
+
+        if ($existing !== null) {
+            $note(__('Already imported: nothing changes.'));
+            $this->completePendingVideo($existing, $row, $files, $note, $failure, $dryRun);
+
+            return false;
+        }
+
+        if ($name === '' || mb_strlen($name) > 255) {
+            $note(__('Not imported: the name is empty or longer than 255 characters.'));
+
+            return false;
+        }
+
+        $this->describeState($row, $propertyCounts, $note);
+
+        $zone = self::ZONES[Str::lower(Str::ascii(trim((string) $row->type)))] ?? null;
+
+        if ($zone === null) {
+            $note(__('Unknown type ":type": no zone.', ['type' => (string) $row->type]));
+        }
+
+        $municipalityId = $this->places->municipalityId($row->city, $row->state);
+
+        if ($municipalityId === null) {
+            $note(__('No municipality matches ":city, :state": choose it in the panel.', ['city' => (string) $row->city, 'state' => (string) $row->state]));
+        }
+
+        $description = LegacyText::plain($row->description);
+
+        if ($description['converted']) {
+            $note(__('The description had HTML: it was turned into text, one line per paragraph. Review it.'));
+        }
+
+        foreach ([$name, $description['text'], $row->city, $row->state] as $text) {
+            if (LegacyText::looksDamaged($text)) {
+                $note(__('Its name, description, city or department look damaged (wrong characters): review them.'));
+
+                break;
+            }
+        }
+
+        $photos = $this->photos($row, $files, $note);
+        $video = $this->video($row, $files, $note);
+
+        if ($dryRun) {
+            $draft = (new Project)->forceFill(['zone' => $zone, 'municipality_id' => $municipalityId]);
+            $this->noteMissing($photos === [] ? $draft->missingForPublication() : array_values(array_diff($draft->missingForPublication(), [__('Cover photo')])), $note);
+
+            return true;
+        }
+
+        try {
+            $project = $this->create($legacyId, $name, $zone, $municipalityId, $description['text'], $photos, $video, $note);
+            $this->noteMissing($project->missingForPublication(), $note);
+
+            return true;
+        } catch (Throwable $exception) {
+            $failure(__('Not imported, because of an error: :error', ['error' => LegacyImportReport::describe($exception)]));
+
+            return false;
+        }
     }
 
     /**
@@ -322,8 +338,9 @@ class ImportLegacyProjects
      * after the import (legacy_video_path is kept) never comes back.
      *
      * @param  \Closure(string): void  $note
+     * @param  \Closure(string): void  $failure
      */
-    private function completePendingVideo(Project $project, stdClass $row, LegacyFiles $files, \Closure $note, bool $dryRun): void
+    private function completePendingVideo(Project $project, stdClass $row, LegacyFiles $files, \Closure $note, \Closure $failure, bool $dryRun): void
     {
         if ($project->video_source !== VideoSource::None || $project->legacy_video_path !== null) {
             return;
@@ -352,7 +369,7 @@ class ImportLegacyProjects
         } catch (Throwable $exception) {
             $project->refresh();
             $disk->delete(array_values(array_diff($disk->allFiles($directory), $before)));
-            $note(__('Its pending video could not be imported: :error', ['error' => LegacyImportReport::describe($exception)]));
+            $failure(__('Its pending video could not be imported: :error', ['error' => LegacyImportReport::describe($exception)]));
         }
     }
 

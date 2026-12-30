@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Advisors\SetAdvisorPhoto;
+use App\Actions\Projects\SetProjectVideoFile;
 use App\Actions\Projects\SetProjectVideoLink;
 use App\Enums\VideoSource;
 use App\Enums\Zone;
@@ -13,6 +15,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\PendingCommand;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\LegacyFixture;
 
 /*
@@ -73,7 +76,7 @@ it('writes nothing in a dry run and reports what it would import', function () {
 });
 
 it('reports the same in a dry run as in the import', function () {
-    $withoutSummary = fn (string $report): string => Str::after(trim($report), "\n");
+    $withoutSummary = fn (string $report): string => (string) preg_replace('/^.*(Prueba sin escribir nada|Asesores importados).*$/mu', '', $report);
 
     $dryRun = legacyReport(['--dry-run' => true]);
     $import = legacyReport();
@@ -300,6 +303,68 @@ it('rolls a failing project back with its new files and never reports the error 
         ->and(collect(Storage::disk(config()->string('media.disk'))->allFiles())
             ->reject(fn (string $path): bool => Str::startsWith($path, ['projects/'.importedProject(102)->id.'/', 'projects/'.importedProject(103)->id.'/', 'advisors/']))
             ->all())->toBe([]);
+});
+
+it('prints each advisor and project with a counter, as soon as it is done', function () {
+    // What the command had printed when the video link of 101, the second project, was being saved.
+    $command = new BufferedOutput;
+    $before = null;
+    $real = app(SetProjectVideoLink::class);
+    $this->mock(SetProjectVideoLink::class)->shouldReceive('handle')->andReturnUsing(function (...$arguments) use ($command, $real, &$before) {
+        $before = $command->fetch();
+
+        return $real->handle(...$arguments);
+    });
+
+    Artisan::call('legacy:import', [], $command);
+
+    expect($before)
+        ->toContain('- [5/5] ')
+        ->toContain('- [1/3] Condominio')
+        ->not->toContain('[2/3]')
+        ->and($command->fetch())
+        ->toContain('- [2/3] Parcelación Arrayanes Inventada (n.º 101)')
+        ->toContain('- [3/3] ');
+});
+
+it('prints each note once', function () {
+    $report = legacyReport();
+
+    expect(substr_count($report, 'Falta antes de publicar'))->toBe(3)
+        ->and(substr_count($report, 'La descripción tenía HTML'))->toBe(1)
+        ->and(substr_count($report, 'Asesores (según sus inmuebles)'))->toBe(3)
+        ->and(substr_count($report, 'Inactivo en la página anterior'))->toBe(1);
+});
+
+it('fails when something was not imported because of an error, and the next run completes it', function () {
+    $this->mock(SetProjectVideoLink::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('detalle-interno-del-error'));
+
+    importLegacy()
+        ->expectsOutputToContain('1 elemento no se importó por un error: vuelva a ejecutar legacy:import.')
+        ->assertExitCode(1);
+
+    app()->forgetInstance(SetProjectVideoLink::class);
+    app()->offsetUnset(SetProjectVideoLink::class);
+
+    importLegacy()
+        ->expectsOutputToContain('Asesores importados: 0. Proyectos importados: 1.')
+        ->assertExitCode(0);
+
+    expect(importedProject(101)->photos()->count())->toBe(3)
+        ->and(Artisan::call('legacy:verify'))->toBe(0);
+});
+
+it('fails when an advisor or a pending video could not be imported because of an error', function () {
+    importLegacy(['--only' => 'projects'])->assertExitCode(0);
+    File::ensureDirectoryExists($this->legacy->overridesRoot.'/projects/102');
+    File::put($this->legacy->overridesRoot.'/projects/102/recorrido.mp4', LegacyFixture::MP4);
+    $this->mock(SetAdvisorPhoto::class)->shouldReceive('handle')->andThrow(new RuntimeException('detalle-interno-del-error'));
+    $this->mock(SetProjectVideoFile::class)->shouldReceive('handle')->once()->andThrow(new RuntimeException('detalle-interno-del-error'));
+
+    // The two advisors with a photo and the video.
+    importLegacy()
+        ->expectsOutputToContain('3 elementos no se importaron por un error: vuelva a ejecutar legacy:import.')
+        ->assertExitCode(1);
 });
 
 it('duplicates nothing in a second run', function () {

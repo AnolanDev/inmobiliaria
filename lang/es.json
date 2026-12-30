@@ -1420,6 +1420,7 @@
     "{1} One unit available|[2,*] :count units available": "{1} 1 disponible|[2,*] :count disponibles",
     "{1} One unit changes its price.|[2,*] :count units change their price.": "{1} Una unidad cambia de precio.|[2,*] :count unidades cambian de precio.",
     "{1} One unit to create|[2,*] :count units to create": "{1} Una unidad por crear|[2,*] :count unidades por crear",
+    "{1} One item was not imported because of an error: run legacy:import again.|[2,*] :count items were not imported because of an error: run legacy:import again.": "{1} 1 elemento no se importó por un error: vuelva a ejecutar legacy:import.|[2,*] :count elementos no se importaron por un error: vuelva a ejecutar legacy:import.",
     "{1} One unit was created.|[2,*] :count units were created.": "{1} Se creó una unidad.|[2,*] Se crearon :count unidades.",
     "{1} One unit|[2,*] :count units": "{1} 1 unidad|[2,*] :count unidades",
     "… and :count more.": "… y :count más."
