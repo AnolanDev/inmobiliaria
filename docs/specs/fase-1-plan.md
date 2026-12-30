@@ -23,7 +23,7 @@ Rama `fase-1`, un commit por entregable (Conventional Commits), PR en borrador h
 - **Política de tratamiento de datos (Ley 1581 de 2012):** la consigue el dueño del producto (abogado). El sistema publica el texto que carga el admin, con versión. El formulario de contacto no se habilita mientras no exista una versión publicada.
 - **Video del proyecto:** enlace de YouTube/Vimeo **o** archivo `.mp4` subido (máximo 50 MB por defecto, configurable), con imagen de portada y carga solo al hacer clic.
 - **Migración:** desde la página anterior se migran proyectos y asesores, con sus fotos y videos. Los interesados no se migran. La dirección vieja de cada proyecto redirige a la nueva por `legacy_id`: 301 si está publicado, 302 al catálogo si no, 404 si no existe (revisado el 2026-12-13 en E7; la dirección vieja es `/proyectos/{número}`, confirmada por el dueño del producto).
-- **Producción:** la página anterior se apaga al cambiar los dominios de la marca (E8c; nunca el dominio principal de la cuenta, que es de otro negocio); su base y sus archivos se conservan unas semanas como respaldo, con un usuario de solo lectura.
+- **Producción:** la página anterior se apaga al cambiar los dominios de la marca (E8c; nunca el dominio principal de la cuenta, que es de otro negocio); su base y sus archivos se conservan unas semanas como respaldo, sin ningún usuario de la aplicación (el de solo lectura se borra en E8b).
 - **Fuera de la Fase 1:** plano interactivo (Fase 2).
 
 ## Resultado de B0 (verificación de producción)
@@ -216,10 +216,10 @@ El paquete se arma en local y se sube por el Administrador de archivos. Ni Git n
 - **Cantidad de archivos (inodos; límite 250.000, en uso 157.000):** se conservan solo la versión actual y la anterior; el paquete subido se borra al instalar; las vistas compiladas viven dentro de cada versión y se van con ella (`view:clear` antes de `optimize` borra las de un intento anterior); logs diarios de 14 días; sesiones, caché y cola en la base; las copias de la base, solo las 3 últimas.
   - **Por versión:** unos 12.500 inodos (10.235 archivos y 1.469 carpetas medidos en E8a-3, más unas 800 vistas compiladas).
   - **Con dos versiones:** unos 25.000.
-  - **Corregido el 2026-12-27:** el WordPress abandonado de la cuenta (unos 72.000 archivos) no se elimina antes de E8b. Su carpeta ya está en la papelera del Administrador de archivos, que sigue contando, y su base está intacta. Se elimina en la limpieza final, después de E8c.
+  - **Corregido el 2026-12-29:** la papelera se vació y la carpeta del WordPress abandonado (unos 72.000 archivos) ya no está. Su base sigue y se borra en la limpieza final, después de E8c.
   - **Estimación del 2026-12-27:** el uso queda en unos 177.000 inodos (71 %) según la estimación del plan (20.000 por las dos versiones), o en unos 182.000 (73 %) con lo medido en E8a-3. Es antes de los medios de la importación, que se miden con el `--dry-run` de E8b.
-  - **Medido en E8a-5 (2026-12-29), reemplaza la estimación:** la instalación con dos versiones ocupa 24.988 archivos y 183 MB, y la cuenta quedó en 90.160 de 250.000 (36 %). Es menos que los 157.000 de antes de instalar, y la causa no está anotada: antes de E8b, el dueño confirma si se vació la papelera (donde estaba el WordPress).
-  - **En E8b:** antes de importar se revisa el uso de archivos (inodos); si hiciera falta espacio, se vacía la papelera.
+  - **Medido en E8a-5 (2026-12-29), reemplaza la estimación:** la instalación con dos versiones ocupa 24.988 archivos y 183 MB, y la cuenta quedó en 90.160 de 250.000 (36 %). Es menos que los 157.000 de antes de instalar porque ese día se vació la papelera, con la carpeta del WordPress.
+  - **En E8b:** antes de importar se revisa el uso de archivos (inodos).
 
 #### 3. Primer despliegue y despliegues siguientes
 
@@ -282,7 +282,7 @@ Lo crea y lo edita solo el dueño del producto, en el servidor (`shared/.env`, p
 - **Correo:** `MAIL_MAILER=smtp`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`.
 - **Passkeys:** `PASSKEYS_USER_HANDLE_SECRET`, un valor propio para que rotar `APP_KEY` no rompa las passkeys.
 - **Opcionales:** `MEDIA_*` (por ejemplo, bajar `MEDIA_PHOTO_MAX_MEGAPIXELS` si 256 MB de memoria no alcanzan para procesar una foto de 40 megapíxeles; en E8a-5, una foto grande se procesó sin error) y `APP_PREVIOUS_KEYS` (rotar la llave).
-- **Solo en E8b y E8c:** `LEGACY_DB_*`, `LEGACY_STORAGE_PATH`, `LEGACY_VIDEO_OVERRIDES_PATH`.
+- **Solo en E8b** (se quitan antes de E8c; decisión del 2026-12-29): `LEGACY_DB_*`, `LEGACY_STORAGE_PATH`, `LEGACY_VIDEO_OVERRIDES_PATH`.
 - **No van:** AWS, Redis, Memcached, `BRAND_GUARD_TERMS`.
 
 #### 5. Cron y cola de correos
@@ -321,12 +321,12 @@ Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la 
 
 #### 7. opcache
 
-- **Cuándo:** en E8b, después del primer despliegue estable y antes de la revisión del editor, para tener al menos una semana con opcache antes de E8c. No antes: primero se mide sin él.
+- **Cuándo** (corregido el 2026-12-29): en E8b, después de importar y antes de la revisión del contenido, y solo con el cambio de versión resuelto, para tener al menos una semana con opcache antes de E8c. No antes: primero se mide sin él.
 - **Configuración** (cPanel, "Seleccionar versión de PHP": extensión `opcache` y sus opciones; es de toda la cuenta): `validate_timestamps=1` (obligatorio por los otros sitios), `revalidate_freq=2`, `memory_consumption=128`, `interned_strings_buffer=16`, `max_accelerated_files=20000`, `enable_cli=0`.
 - **Antes:** el dueño anota los otros sitios de la cuenta (el sitio del otro negocio en el dominio principal y la página anterior, con su `app.`, entre ellos) y, de cada uno, una página y una acción (un formulario o el ingreso); revisa que funcionen y mira su log de errores y "Uso de recursos" de CloudLinux.
 - **Después:** la misma revisión en el momento, a las 24 horas y a las 72 horas. Si algo falla, se desmarca la extensión y todo vuelve como estaba.
 - Se verifica en la página "Servidor" (desde la consola no se ve el opcache de la web).
-- Al cambiar de versión con el enlace simbólico, las rutas nuevas se compilan desde cero; por la caché de rutas de PHP (`realpath_cache_ttl`, 120 s), algunas peticiones pueden ver la versión anterior hasta 2 minutos. Por eso las migraciones de una versión son solo aditivas.
+- **Cambio de versión con el enlace simbólico** (corregido el 2026-12-29): cada proceso de PHP recuerda a qué carpeta apunta `current` (`realpath_cache_ttl`, 120 s por defecto), con opcache o sin él. En un ensayo local con cuatro procesos, la versión anterior siguió saliendo hasta que venció ese plazo; con `realpath_cache_ttl=0` los procesos llegaron a alternar entre las dos. Reiniciar PHP lo resolvió de inmediato. Hoy `activate.sh` y `rollback.sh` no lo hacen: la forma de invalidarlo está pendiente de aprobación (E8b, paso G). Las migraciones de una versión siguen siendo solo aditivas.
 
 #### 8. Staging, `app:doctor`, página "Servidor" y cómo volver atrás
 
@@ -930,7 +930,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
    - todo archivo se copia y se procesa hacia los discos propios; nada queda apuntando a la página anterior;
    - las redirecciones solo usan `legacy_id`, guardado en la base propia, nunca la base anterior;
    - el sitio y `app:doctor` funcionan sin las variables `LEGACY_*`; sin ellas, `legacy:import` termina con un mensaje claro;
-   - en E8c, la guía dice quitar `LEGACY_*` del `.env`, el usuario de solo lectura y la carpeta de videos de reemplazo.
+   - cuando la revisión de E8b confirme fotos y videos, antes de E8c (corregido el 2026-12-29), se quitan las `LEGACY_*` del `.env`, el usuario de solo lectura y la carpeta de videos de reemplazo.
 
 #### Dudas resueltas (recomendaciones aprobadas el 2026-12-13)
 
@@ -941,7 +941,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 5. **Segunda ejecución sobre un proyecto ya importado:** solo completa el video pendiente (el de la carpeta de reemplazo: video sobre el máximo, ya comprimido). Nunca cambia nada más, para no revivir una foto o una amenidad que el editor quitó; las fotos que faltaron van al reporte y se suben a mano.
 6. **Enlace de YouTube o Vimeo y además `.mp4`:** se importa el enlace (no gasta disco); el `.mp4` va al reporte.
 7. **`--dry-run`:** comprueba que cada archivo exista, su tipo real, su peso y sus megapíxeles, sin procesar ni escribir nada. En la importación real, cada proyecto va en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente. El reporte sale por la consola (en el hosting, la Terminal de cPanel, con la salida en un log: ver E8b; antes del 2026-12-27 era el log de una tarea cron de un solo uso).
-8. **Retirar el importador:** eliminada la página anterior, se retiran `legacy:import`, la conexión y el disco `legacy` (anotado en `docs/pendientes.md`). `legacy_id` se queda para siempre, por las redirecciones.
+8. **Retirar el importador:** eliminada la página anterior, se retiran `legacy:import`, `legacy:verify`, la conexión y el disco `legacy` (anotado en `docs/pendientes.md`). `legacy_id` se queda para siempre, por las redirecciones.
 
 #### E7-1 — Redirecciones
 
@@ -983,7 +983,7 @@ Plan revisado al llegar a E7: la versión original se escribió antes de E5c-1, 
 - `legacy:import {--dry-run} {--only=projects|advisors}`. Orden: asesores, proyectos y después la asignación. Termina con un mensaje claro y sin hacer nada si faltan `LEGACY_DB_DATABASE` o `LEGACY_STORAGE_PATH`; el sitio y `app:doctor` no dependen de ellas.
 - **Conexión `legacy`** (`LEGACY_DB_HOST`, `LEGACY_DB_PORT`, `LEGACY_DB_DATABASE`, `LEGACY_DB_USERNAME`, `LEGACY_DB_PASSWORD`), driver `mariadb`, `utf8mb4`, sesión en `'+00:00'` y estricta como las demás, de solo lectura por partida doble: usuario de base con solo `SELECT` (lo crea el usuario) y `SET SESSION TRANSACTION READ ONLY` al conectar.
 - **Archivos:** `config/legacy.php` con `LEGACY_STORAGE_PATH` (la carpeta pública de la página anterior) y `LEGACY_VIDEO_OVERRIDES_PATH` (opcional: si existe un archivo con la misma ruta relativa, se usa en lugar del original, para videos comprimidos). Solo lectura por diseño: el importador nunca escribe ni borra allí. No es un disco de Flysystem: el adaptador de solo lectura sería una dependencia nueva.
-- **Idempotente** por `legacy_id` en proyectos y asesores. Una segunda ejecución no duplica nada, reporta lo que ya existía y solo completa el video pendiente: un proyecto importado sin video y sin `legacy_video_path` (porque el `.mp4` superaba el máximo) toma el de la carpeta de reemplazo. Un video que el editor quitó después de importarlo no vuelve (`legacy_video_path` lo recuerda).
+- **Idempotente** por `legacy_id` en proyectos y asesores. Una segunda ejecución no duplica nada, reporta lo que ya existía, importa lo que no entró por un error o un corte y completa el video pendiente: un proyecto importado sin video y sin `legacy_video_path` (porque el `.mp4` superaba el máximo) toma el de la carpeta de reemplazo. Un video que el editor quitó después de importarlo no vuelve (`legacy_video_path` lo recuerda).
 - **`--dry-run`:** lee y revisa todo (cada archivo: que exista, su tipo real, su peso y sus megapíxeles) y escribe el mismo reporte, sin procesar fotos ni escribir nada.
 - Cada asesor y cada proyecto se importa en su propia transacción: si falla, se borran sus archivos nuevos y se sigue con el siguiente (el error va al reporte).
 
@@ -1079,18 +1079,66 @@ Pedido del dueño del producto tras revisar el sitio en pantalla, antes de E8a. 
 
 ### E8b — Despliegue completo en el subdominio de pruebas
 
-Es el siguiente entregable (E8a terminó el 2026-12-29).
+Es el siguiente entregable (E8a terminó el 2026-12-29). Se despliega con `v1.0.0-rc.4`.
+
+**Orden de los pasos** (los comandos están en el punto 13 de `docs/despliegue.md`):
+
+| Paso | Quién | Qué |
+|---|---|---|
+| A | Claude, repositorio | `v1.0.0-rc.4` con `legacy:verify`, el avance de `legacy:import` y `vite-plus` 1.12.0, sin migraciones nuevas |
+| B | Dueño, cPanel y Terminal | Base definitiva con los dos usuarios de E8a; usuario con solo `SELECT` sobre la base anterior; ruta de `<panel_anterior>` con `realpath`, comprobando que existe y que tiene archivos |
+| C | Dueño, Terminal | Copia de la base de E8a; `DB_DATABASE` y `LEGACY_*` en `shared/.env`; desplegar rc.4 (migra la base definitiva); apartar los medios de prueba, porque los proyectos nuevos empiezan otra vez en el número 1; primer administrador |
+| D | Dueño, Terminal | `legacy:import --dry-run` y revisión del reporte |
+| E | Dueño, Terminal | Copia de la base y de `storage`, e importación real |
+| **E2** | Dueño, Terminal | **`legacy:verify`, justo después de importar, antes de asignar asesores o editar nada: debe terminar en 0 diferencias** |
+| F | Dueño, Terminal | Prueba de restauración en una base aparte |
+| G | Dueño, cPanel y Terminal | opcache, solo cuando esté resuelto cómo se invalida al cambiar de versión, con la prueba de `rollback.sh` y `deploy.sh` (abajo) |
+| H | Dueño o editor, panel | Revisión del contenido, que empieza por **asignar los asesores a mano en el panel** (quién y cuándo se define después de importar) |
+| H2 | Dueño, cPanel y Terminal | Con las fotos y los videos confirmados, quitar `LEGACY_*`, el usuario de lectura y la carpeta de videos de reemplazo, antes de E8c |
+| I | Dueño, cPanel | Borrar la base desechable de E8a |
+| J | Claude, repositorio | Registro de resultados, sin datos reales. El dueño borra `~/respaldos-e8b`, salvo `despues-de-importar.sql.gz`, que se guarda hasta E8c |
+
+**Datos de la base anterior (dueño, 2026-12-29):** 14 proyectos sin borrar, 11 asesores, todos activos, y `properties` vacía. Por eso `AssignLegacyAdvisors` no asigna ninguno y las asignaciones se hacen a mano en el panel. `legacy:verify` se corre **antes**: después marcaría como diferencia cada asignación hecha a mano, porque ningún inmueble la respalda.
+
+**Corrección de `legacy:import` en rc.4** (aprobada el 2026-12-29):
+
+- imprime cada asesor y cada proyecto al terminarlo, con un contador (`[3/14]`);
+- termina con código 1 si algo no se importó por un error (un asesor, un proyecto o un video pendiente); una foto o un dato que no cumple las reglas no es un error y solo va al reporte;
+- si se corta o falla, **basta repetirla**: lo importado no cambia y sigue con lo que falta. Un proyecto que falló y entra en la repetición queda al final del orden manual;
+- la asignación sigue al final, fuera de la transacción de cada proyecto (decisión del dueño: con `properties` vacía no hay nada que asignar), y no se cuentan las fotos antes;
+- **duración estimada para 14 proyectos:** de 5 a 20 minutos con unas 15 fotos por proyecto, y hasta 40 con el máximo de 40 fotos en todos. Sale de 0,5 a 0,9 s por foto en el computador y de suponer el hosting de 2 a 4 veces más lento.
+
+**Paso G, opcache:** después de importar y antes de la revisión, y solo con el cambio de versión resuelto (la propuesta está pendiente de aprobación; el problema, en el punto 7 de E8a). Prueba obligatoria, con opcache activo y las dos versiones en `releases/`:
+
+1. abrir `/panel/servidor` y anotar la versión (`v1.0.0-rc.4`) y que opcache está activo;
+2. `rollback.sh` a `v1.0.0-rc.3` y recargar varias veces: la versión debe cambiar de inmediato y no alternar;
+3. borrar `releases/v1.0.0-rc.4` (inactiva), subir otra vez su paquete, porque `deploy.sh` lo borra al terminar y rechaza una versión que ya está en `releases/`, y ejecutar `deploy.sh`: la página debe mostrar `v1.0.0-rc.4` de inmediato;
+4. repetir la revisión de los otros sitios de la cuenta.
+
+**`legacy:verify`** (agregado el 2026-12-29 a pedido del dueño): compara la base nueva con la anterior por `legacy_id`, nunca por nombre ni posición. Solo lee, en las dos bases.
+
+- **Diferencias** (código 1):
+  - un nombre de proyecto o asesor distinto (con `trim`);
+  - un proyecto o asesor que falta, que no existe en la base anterior o que allí estaba borrado o inactivo;
+  - una foto cuyo `legacy_path` no es de la portada ni de la galería de su proyecto, en cualquiera de los tamaños que usa el importador;
+  - una imagen importada dos veces en el mismo proyecto;
+  - un video, archivo o enlace, que no sale del campo `videos` de su proyecto;
+  - una asignación sin inmueble en común, o dos importados con un inmueble en común y sin asignar.
+- **Avisos** (no cambian el código): pares sin asignar con su motivo, nombres que la importación no acepta, y fotos o videos que faltan (el motivo está en el reporte de `legacy:import`: el comando no abre archivos).
+- **Resumen:** proyectos, asesores activos, fotos, proyectos con video y asignaciones, en la base anterior y en la nueva.
+- **Salida:** números en lugar de nombres, sin teléfonos, correos ni rutas; un error de base de datos solo muestra su tipo y su código. Código 2 si no pudo comparar.
+- Lo agregado en el panel (sin `legacy_id` ni `legacy_path`) no se compara; las asignaciones de ese tipo se cuentan en un aviso. La foto de cada asesor tampoco: el importador no guarda su ruta anterior. Límite conocido: si la portada de un proyecto solo trae un tamaño reducido y la galería trae la misma imagen con su original, entra dos veces y no se detecta; se ve en la revisión del contenido.
 
 - Subida de la versión final, migraciones con el dueño, importación real, invitación de usuarios, revisión de contenido y publicación por el editor. El subdominio sigue protegido con usuario y contraseña.
 - **Antes (agregado el 2026-12-27, con el plan detallado de E8a):**
-  - revisar el uso de archivos (inodos) antes de la importación; si hiciera falta espacio, vaciar la papelera (corregido el 2026-12-27: el WordPress abandonado ya está en la papelera y se elimina en la limpieza final, después de E8c);
+  - revisar el uso de archivos (inodos) antes de la importación (la papelera ya se vació el 2026-12-29);
   - base definitiva `CUENTA_<base>` con su `ALTER DATABASE` y los privilegios de los dos usuarios; `shared/.env` apunta a ella; se vacían `shared/storage/app/public` y `shared/storage/app/private` (medios de las pruebas de E8a); el dueño borra la base desechable de E8a desde cPanel; migraciones y `users:create` otra vez con `deploy/` (punto 3 de E8a).
-- **Importación real** (E7-2) desde la Terminal, primero con `--dry-run`, con `nohup` y la salida en un log de `shared/storage/logs`: si la Terminal se corta, se vuelve a ejecutar (no duplica nada). Antes, revisar disco e inodos con lo que mida el `--dry-run` (cada foto deja dos archivos).
-- **opcache:** se activa aquí, después del primer despliegue estable y antes de la revisión del editor, con la revisión de los otros sitios de la cuenta (punto 7 de E8a).
+- **Importación real** (E7-2) desde la Terminal, primero con `--dry-run`, con `nohup` y la salida en un log de `~/respaldos-e8b` (corregido el 2026-12-29). Si se corta, se repite. Antes, revisar disco e inodos con lo que mida el `--dry-run` (cada foto deja dos archivos).
+- **opcache:** se activa aquí, después de importar y antes de la revisión del contenido (paso G), con la revisión de los otros sitios de la cuenta (punto 7 de E8a).
 - **Usuarios:** los enlaces de invitación llevan el host del subdominio y vencen en 72 horas: en E8b se invita solo a quien revisa el contenido; los asesores, después de E8c. En el subdominio, doble factor solo con código (TOTP), sin passkeys: dependen del dominio y no servirían después de E8c.
-- **Copias de seguridad:** herramienta del hosting (frecuencia y retención definidas) y restauración de prueba en una base desechable: los triggers existen y su `DEFINER` es `CUENTA_inmobiliaria_owner@localhost`. También se prueba restaurar una copia de `backups/` (las que hace `activate.sh` antes de migrar).
+- **Copias de seguridad:** herramienta del hosting (frecuencia y retención definidas) y restauración de prueba en una base desechable: los triggers existen y su `DEFINER` es `CUENTA_inmobiliaria_owner@localhost`. La copia que hace `activate.sh` en E8b es de la base vacía: se restaura una manual hecha con las mismas opciones, y de la de `backups/` solo se revisa el juego de caracteres (corregido el 2026-12-29).
 - La migración de E4a confirma que el usuario dueño puede crear triggers en producción (falla si no).
-- Correo saliente: SPF y DKIM ("Email Deliverability" de cPanel). El SPF debe incluir `include:relay.mailchannels.net`; nunca "Repair" sin revisarlo (E8a-5, hallazgo 7).
+- Correo saliente: el SPF ya incluye `include:relay.mailchannels.net` (verificado el 2026-12-27). Falta revisar el DKIM ("Email Deliverability" de cPanel); nunca "Repair" sin revisarlo (E8a-5, hallazgo 7).
 - Política de tratamiento de datos publicada (requisito de `docs/pendientes.md`).
 - El commit solo registra hallazgos en `docs/`, sin datos reales.
 
@@ -1103,12 +1151,12 @@ Corregido el 2026-12-27: el dominio principal de la cuenta y `public_html` son e
 - Se borra `shared/htaccess-staging` y se vuelve a armar el `.htaccess` de la versión actual; `APP_ENV=production`, el `APP_URL` nuevo y `artisan optimize`; se quita el subdominio de pruebas.
 - HSTS: primero 1 día y después 1 año, sin `includeSubDomains` ni `preload`.
 - Todos inician sesión de nuevo (la cookie es del host); las passkeys se registran otra vez.
-- **La página anterior se apaga:** no queda en línea en ningún dominio ni subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo con el usuario de solo lectura; después el dueño del producto decide eliminarlos.
+- **La página anterior se apaga:** no queda en línea en ningún dominio ni subdominio. Su base y sus archivos se conservan unas semanas como respaldo, accesibles solo desde cPanel (el usuario de solo lectura ya se borró en E8b); después el dueño del producto decide eliminarlos.
 - Antes: el reporte de la importación real de E8b está revisado (la página anterior se elimina después).
 - Se comprueban las redirecciones de la página anterior (la ficha de un proyecto, `/blog`, `/blog/`, `/blog/a/b` y `/agentes`, por ejemplo con `curl -I`; `/contacto` responde 200 desde E5e) y el `sitemap.xml`. En el hosting, la regla de barra final de `public/.htaccess` hace que `/blog/` pase por dos 301 (a `/blog` y luego a `/proyectos`): el destino es el correcto.
 - `app:doctor` en modo producción (200 sin `noindex` y sin `hit` de lscache) y la misma revisión de `curl -I` de E8a.
-- Se quitan del `.env` las variables `LEGACY_*` y en el hosting el usuario de solo lectura y la carpeta de videos de reemplazo.
-- **Limpieza final (después de E8c; agregado el 2026-12-27):** el dueño elimina el WordPress abandonado de la cuenta: vacía la papelera, donde ya está su carpeta, y borra su base. También quita la carpeta `~/proteccion-inmobiliaria` y su protección en "Privacidad de directorios".
+- Se comprueba que ya no estén las `LEGACY_*` en el `.env`, el usuario de solo lectura ni la carpeta de videos de reemplazo (se quitan en E8b, paso H2).
+- **Limpieza final (después de E8c; corregido el 2026-12-29):** el dueño borra la base del WordPress abandonado de la cuenta (su carpeta ya no existe: la papelera se vació el 2026-12-29). También quita la carpeta `~/proteccion-inmobiliaria` y su protección en "Privacidad de directorios".
 
 ## Verificar en el hosting (antes de E8a)
 
@@ -1133,7 +1181,7 @@ Respondido por el dueño del producto el 2026-12-27 (abajo, "Resultado"). Pregun
 - Hay Terminal en cPanel y Git 2.56.0. No hay Composer ni Node.
 - Los enlaces simbólicos funcionan (probado): el enlace `public/storage` sirve y no hace falta la alternativa `public/media`.
 - MariaDB 10.11.20.
-- Disco con espacio de sobra; el límite de archivos (inodos) va en 63 % (157.000 de 250.000). Corregido el mismo día: el WordPress abandonado (unos 72.000 archivos) está en la papelera y se elimina en la limpieza final, después de E8c (ver E8a, punto 2).
+- Disco con espacio de sobra; el límite de archivos (inodos) va en 63 % (157.000 de 250.000). Corregido el 2026-12-29: la carpeta del WordPress abandonado ya no está (papelera vaciada); queda su base, que se borra después de E8c (ver E8a, punto 2).
 - Cada dominio o subdominio puede apuntar a cualquier carpeta. Se pueden crear subdominios, bases de datos y la cuenta de correo de los avisos. Hay copias de seguridad automáticas (frecuencia y retención: E8b).
 - `public_html` y el dominio principal de la cuenta son el sitio activo de otro negocio: nunca se tocan. La página anterior está en otra carpeta y la publican los dominios de la marca (el normal, su variante con ñ y uno que redirige) y el subdominio `app.` de su panel.
 - Comprobado en E8a-5 (2026-12-29; ver "Resultado de E8a-5"):

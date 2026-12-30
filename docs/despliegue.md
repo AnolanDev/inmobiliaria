@@ -63,7 +63,7 @@ No olvides el último paso de esa sección: el `ALTER DATABASE` en phpMyAdmin. L
    - Créala en `<dominio-marca>`, que usa el correo del hosting: el remitente debe ser una cuenta de ese dominio.
 3. Anota su servidor SMTP y su puerto: los vas a necesitar en el punto 3.3. El servidor es `mail.<dominio-marca>` y el puerto, normalmente, 465; cPanel los muestra en "Conectar dispositivos".
 4. **Revisa el SPF**, el registro DNS que dice quién puede enviar correo del dominio. Está en "Email Deliverability" (entregabilidad del correo).
-   - El hosting envía por MailChannels, así que el SPF de `<dominio-marca>` debe incluir `include:relay.mailchannels.net`. Sin eso, los avisos pueden llegar a correo no deseado o ser rechazados.
+   - El hosting envía por MailChannels, así que el SPF de `<dominio-marca>` debe incluir `include:relay.mailchannels.net`. Sin eso, los avisos pueden llegar a correo no deseado o ser rechazados. Verificado el 2026-12-27: ya lo incluye.
    - **No uses el botón "Repair"** (reparar) sin revisar antes el SPF que propone: podría reemplazar el registro por uno sin ese `include`.
 
 ### 1.3 Contraseña de la protección del sitio de pruebas
@@ -467,7 +467,7 @@ Una contraseña del dueño mal escrita **no** llega aquí: falla antes, en la co
        cd ~/inmobiliaria/current
        /opt/alt/php83/usr/bin/php artisan up
        ```
-     - Este procedimiento se prueba en E8b con una base desechable.
+     - Este procedimiento se prueba en E8b con una copia manual y una base desechable (punto 13.10).
 
 ## 10. Archivos (inodos) y espacio
 
@@ -487,9 +487,7 @@ Con las dos que se conservan, unos 25.000. En E8a-5 (2026-12-29) la instalación
 
 **Antes de la importación de E8b:**
 - revisa el uso de archivos con lo que mida el `--dry-run`. Cada foto importada deja dos archivos: la versión web y la miniatura;
-- vacía la papelera del "Administrador de archivos" (donde está el WordPress abandonado) **solo si hiciera falta espacio**.
-
-El WordPress y su base se eliminan en la limpieza final, después de E8c.
+- la papelera ya se vació (2026-12-29) y la carpeta del WordPress abandonado no existe. Su base sigue y se borra en la limpieza final, después de E8c.
 
 ## 11. Videos
 
@@ -505,14 +503,248 @@ El WordPress y su base se eliminan en la limpieza final, después de E8c.
 
 Hazlo antes de que `.github/dependabot.yml` llegue a `main`, que es cuando Dependabot empieza a abrir pull requests.
 
-## 13. Lo que viene después
+## 13. Base definitiva e importación de la página anterior (E8b)
+
+El orden y los motivos están en el plan (E8b). Aquí, los comandos. Marcadores: `<base>` (definitiva), `<base_e8a>` (la desechable), `<base_anterior>` (la de la página anterior), `<usuario_lectura>`, `<base_prueba>` y `<panel_anterior>` (la carpeta del panel anterior, dentro de tu carpeta personal).
+
+Las copias manuales van en `~/respaldos-e8b`, **nunca en `~/inmobiliaria/backups`**: `activate.sh` borra allí todas menos las 3 últimas.
+
+### 13.1 Base definitiva (cPanel)
+
+1. En "Bases de datos MySQL", crea la base y agrégale los dos usuarios que ya existen:
+   - `CUENTA_inmobiliaria_owner`, con todos los privilegios;
+   - `CUENTA_inmobiliaria_app`, solo con `SELECT`, `INSERT`, `UPDATE` y `DELETE`.
+2. En phpMyAdmin:
+
+   ```sql
+   ALTER DATABASE `CUENTA_<base>` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+
+La base de E8a no se borra todavía: es tu vuelta atrás.
+
+### 13.2 Usuario de solo lectura (cPanel y Terminal)
+
+Crea `CUENTA_<usuario_lectura>` y agrégalo solo a `CUENTA_<base_anterior>`, marcando **solo `SELECT`**. Compruébalo con el cliente `mysql`:
+
+```bash
+mysql --no-defaults -u CUENTA_<usuario_lectura> -p CUENTA_<base_anterior>
+```
+
+```sql
+SELECT TABLE_SCHEMA, PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES;
+SELECT COUNT(*) FROM projects;
+UPDATE projects SET name = name WHERE 1 = 0;
+DELETE FROM projects WHERE 1 = 0;
+CREATE TABLE prueba_permiso (id INT);
+```
+
+- La primera debe mostrar una sola fila, con `SELECT`, y la segunda debe funcionar.
+- Las tres últimas deben dar **ERROR 1142**. `WHERE 1 = 0` evita tocar datos aunque sobrara el permiso.
+- Si `CREATE TABLE` funciona, detente, corrige el permiso y borra esa tabla en phpMyAdmin.
+- No uses `SHOW GRANTS`: muestra el hash de la contraseña.
+
+### 13.3 Archivos de la página anterior
+
+```bash
+RUTA="$(realpath -e ~/<panel_anterior>/storage/app/public)" && echo "$RUTA" && find "$RUTA" -type f | wc -l
+```
+
+Debe mostrar la ruta y un número mayor que 0. Si dice que no existe o el número es 0, `<panel_anterior>` no es la carpeta correcta. Esa ruta, completa, es `LEGACY_STORAGE_PATH`. No la pegues en el chat.
+
+### 13.4 Pasar a la base definitiva
+
+El sitio usa la configuración en caché: editar el `.env` no lo cambia hasta activar la versión nueva. **No ejecutes `optimize` entre medio.**
+
+1. Copia la base de E8a:
+
+   ```bash
+   mkdir -p ~/respaldos-e8b && chmod 700 ~/respaldos-e8b
+   (set -o pipefail; umask 077; mysqldump --no-defaults --default-character-set=utf8mb4 --single-transaction --routines --triggers --no-tablespaces -u CUENTA_inmobiliaria_owner -p CUENTA_<base_e8a> | gzip > ~/respaldos-e8b/base-e8a.sql.gz); echo "codigo: $?"
+   gzip -t ~/respaldos-e8b/base-e8a.sql.gz && echo "copia completa"
+   ```
+
+2. Con `nano ~/inmobiliaria/shared/.env`, cambia `DB_DATABASE` a `CUENTA_<base>` y agrega `LEGACY_DB_DATABASE`, `LEGACY_DB_USERNAME`, `LEGACY_DB_PASSWORD` y `LEGACY_STORAGE_PATH`. `LEGACY_VIDEO_OVERRIDES_PATH` es opcional: la carpeta de los videos comprimidos.
+3. Sube el paquete y despliega como en el punto 4. Pide la contraseña del dueño y aplica todas las migraciones. **El código 3 es normal si la única falla es el cron:** la base nueva todavía no tiene su latido.
+4. Aparta los archivos de prueba. **Es obligatorio antes de importar:** los proyectos nuevos empiezan otra vez en el número 1 y compartirían carpeta con ellos.
+
+   ```bash
+   mv ~/inmobiliaria/shared/storage/app/public ~/respaldos-e8b/public-e8a
+   mv ~/inmobiliaria/shared/storage/app/private ~/respaldos-e8b/private-e8a
+   mkdir ~/inmobiliaria/shared/storage/app/public ~/inmobiliaria/shared/storage/app/private
+   ```
+
+5. Dos o tres minutos después, crea el administrador y revisa:
+
+   ```bash
+   cd ~/inmobiliaria/current
+   /opt/alt/php83/usr/bin/php artisan users:create
+   /opt/alt/php83/usr/bin/php artisan app:doctor
+   ```
+
+   Configura el doble factor con código, sin passkeys: dependen del dominio y no servirían después de E8c.
+
+### 13.5 Prueba sin escribir nada
+
+```bash
+cd ~/inmobiliaria/current
+(umask 077; /opt/alt/php83/usr/bin/php artisan legacy:import --dry-run > ~/respaldos-e8b/prueba.log 2>&1); tail -n 3 ~/respaldos-e8b/prueba.log
+```
+
+El reporte trae nombres de asesores y rutas de archivos: no lo pegues completo en el chat. Este filtro los quita; revisa el resultado antes de pegarlo:
+
+```bash
+LC_ALL=C sed -E 's/^- (\[[0-9]+\/[0-9]+\] )?.* \(n\.º ([0-9]+)\)$/- \1n.º \2/; /versión "/!s/"[^"]*"/"…"/g; s/^(    · Foto )"[^"]*"/\1"…"/; s/: .* no existe\.$/: … no existe./; s/(según sus inmuebles\): ).*/\1…/' ~/respaldos-e8b/prueba.log > ~/respaldos-e8b/prueba-para-claude.txt
+less ~/respaldos-e8b/prueba-para-claude.txt
+```
+
+### 13.6 Copia antes de importar
+
+```bash
+(set -o pipefail; umask 077; mysqldump --no-defaults --default-character-set=utf8mb4 --single-transaction --routines --triggers --no-tablespaces -u CUENTA_inmobiliaria_owner -p CUENTA_<base> | gzip > ~/respaldos-e8b/antes-de-importar.sql.gz); echo "codigo: $?"
+gzip -t ~/respaldos-e8b/antes-de-importar.sql.gz && echo "copia completa"
+test ! -e ~/respaldos-e8b/app-antes && cp -a ~/inmobiliaria/shared/storage/app ~/respaldos-e8b/app-antes && echo "archivos copiados"
+```
+
+Debe decir `codigo: 0`, `copia completa` y `archivos copiados`. Si no, no importes.
+
+### 13.7 Importación real
+
+```bash
+cd ~/inmobiliaria/current
+LOG=~/respaldos-e8b/importacion-$(date +%Y%m%d-%H%M%S).log
+(umask 077; nohup setsid flock -n ~/respaldos-e8b/import.lock bash -c 'umask 022; nice -n 10 /opt/alt/php83/usr/bin/php -d memory_limit=512M artisan legacy:import; echo "codigo: $?"' > "$LOG" 2>&1 < /dev/null &)
+```
+
+Sigue aunque cierres la Terminal, y cada ejecución deja su propio log. Cada asesor y cada proyecto aparece al terminarlo, con un contador (`[3/14]`):
+
+```bash
+tail -f "$(ls -t ~/respaldos-e8b/importacion-*.log | head -n 1)"
+```
+
+Sal de `tail` con Ctrl+C: la importación no se detiene. Mientras corre, no edites nada en el panel ni subas otra versión.
+
+**Duración estimada para 14 proyectos:** de 5 a 20 minutos con unas 15 fotos por proyecto, y hasta 40 si todos tuvieran el máximo de 40 fotos. Es un cálculo a partir de 0,5 a 0,9 segundos por foto en el computador, suponiendo que el hosting sea de 2 a 4 veces más lento.
+
+| Última línea | Qué hacer |
+|---|---|
+| `codigo: 0` | Terminó bien: sigue con el punto 13.8. |
+| `codigo: 1` | Algo no se importó por un error: repite los mismos comandos. Si el log solo dice que configures las `LEGACY_*`, corrige antes el `.env` (punto 5). |
+| `codigo: 137`, o ninguna y ya no corre | Se cortó: repite los mismos comandos. |
+| Otro código | Pega en el chat las últimas líneas del log, sin nombres ni rutas. |
+
+- **Repetirla es seguro:** lo que ya entró no cambia ni se duplica, y continúa con lo que falta. El proyecto que estaba a medias se importa completo; pueden quedar algunos archivos sueltos de ese intento, que no estorban.
+- Para saber si sigue corriendo: `pgrep -f 'artisan legacy:import' > /dev/null && echo "sigue" || echo "terminó"`.
+- Un proyecto que falló y entra en la repetición queda al final del orden: se acomoda en "Orden en el sitio", después de verificar.
+- Si el mismo elemento falla dos veces, no insistas: pega en el chat solo el texto de su error.
+- Una foto que falta o que no se puede procesar no es un error: queda anotada en el log y no se vuelve a intentar. Se sube a mano.
+
+### 13.8 Verificación, justo después de importar
+
+**Antes de asignar asesores y antes de editar nada en el panel:**
+
+```bash
+cd ~/inmobiliaria/current
+/opt/alt/php83/usr/bin/php artisan legacy:verify; echo "codigo: $?"
+```
+
+Compara lo importado con la base anterior, siempre por su número anterior, nunca por nombre ni posición: nombres de proyectos y asesores, fotos, videos y asesores asignados. Solo lee.
+
+| Código | Qué significa |
+|---|---|
+| `0` | "0 diferencias": todo cuadra. |
+| `1` | Hay diferencias. No sigas: pega la salida en el chat. |
+| `2` | No se pudo comparar (faltan las `LEGACY_*` o falló la conexión). |
+
+- **Qué debes ver en el resumen:** `Proyectos: 14 → 14`, `Asesores activos: 11 → 11` y `Asignaciones: 0 → 0`. La base anterior no tiene inmuebles (`properties` está vacía), así que la importación no asigna ningún asesor.
+- **Solo vale en este momento.** Después, cada asesor que asignes a mano aparecería como diferencia, porque la base anterior no tiene con qué respaldarlo. Lo mismo pasa con un nombre o un video que cambies.
+- **Puedes pegar toda la salida en el chat:** usa números, sin nombres, teléfonos, correos ni rutas.
+- **"Avisos" no son diferencias:** son cosas que la importación deja fuera por regla. Si a un proyecto le faltan fotos o su video, el motivo está en el log de la importación.
+- No abre las fotos: comprueba de qué proyecto viene cada una, no cómo se ve. La foto de cada asesor no se compara, porque la importación no guarda de dónde salió: revísala en el panel.
+
+### 13.9 Deshacer y empezar de nuevo
+
+Solo si la verificación encuentra diferencias que no se puedan corregir, y **antes de empezar a editar en el panel**: también borraría ese trabajo. Una importación que se corta no necesita esto: se repite. La página anterior no cambia nunca.
+
+**Revisa bien el nombre de la base antes de presionar Enter:** la copia reemplaza sus tablas.
+
+```bash
+cd ~/inmobiliaria/current
+/opt/alt/php83/usr/bin/php artisan down
+gunzip -c ~/respaldos-e8b/antes-de-importar.sql.gz | mysql --no-defaults -u CUENTA_inmobiliaria_owner -p CUENTA_<base>
+mv ~/inmobiliaria/shared/storage/app ~/respaldos-e8b/app-fallida-$(date +%Y%m%d-%H%M%S)
+cp -a ~/respaldos-e8b/app-antes ~/inmobiliaria/shared/storage/app
+/opt/alt/php83/usr/bin/php artisan up
+```
+
+Si algún comando muestra un error, detente ahí y avísale a Claude. Si todo sale bien, repite desde el punto 13.7.
+
+### 13.10 Prueba de restauración
+
+1. La copia que hizo `activate.sh` en 13.4 es de la base vacía: solo sirve para comprobar el juego de caracteres. Debe dar 1 o más:
+
+   ```bash
+   gunzip -c "$(ls -t ~/inmobiliaria/backups/*.sql.gz | head -n 1)" | grep -c 'SET NAMES utf8mb4'
+   ```
+
+2. Haz la copia con datos:
+
+   ```bash
+   (set -o pipefail; umask 077; mysqldump --no-defaults --default-character-set=utf8mb4 --single-transaction --routines --triggers --no-tablespaces -u CUENTA_inmobiliaria_owner -p CUENTA_<base> | gzip > ~/respaldos-e8b/despues-de-importar.sql.gz); echo "codigo: $?"
+   gzip -t ~/respaldos-e8b/despues-de-importar.sql.gz && echo "copia completa"
+   ```
+
+3. En cPanel, crea `CUENTA_<base_prueba>`, agrega solo al usuario dueño y hazle el mismo `ALTER DATABASE` de 13.1.
+4. Restaura en ella, revisando el nombre:
+
+   ```bash
+   gunzip -c ~/respaldos-e8b/despues-de-importar.sql.gz | mysql --no-defaults -u CUENTA_inmobiliaria_owner -p CUENTA_<base_prueba>
+   ```
+
+5. En phpMyAdmin:
+
+   ```sql
+   SELECT DEFINER, COUNT(*) FROM information_schema.TRIGGERS
+   WHERE TRIGGER_SCHEMA = 'CUENTA_<base_prueba>' GROUP BY DEFINER;
+
+   SELECT (SELECT COUNT(*) FROM `CUENTA_<base>`.projects) AS proyectos,
+          (SELECT COUNT(*) FROM `CUENTA_<base_prueba>`.projects) AS proyectos_copia,
+          (SELECT COUNT(*) FROM `CUENTA_<base>`.project_media) AS fotos,
+          (SELECT COUNT(*) FROM `CUENTA_<base_prueba>`.project_media) AS fotos_copia;
+   ```
+
+   Deben salir 16 triggers con un solo DEFINER, `CUENTA_inmobiliaria_owner@localhost`, y los conteos iguales. Mira también que una descripción con emojis se lea bien.
+6. Borra `CUENTA_<base_prueba>`.
+
+### 13.11 opcache
+
+**No lo actives todavía:** falta decidir cómo se invalida al cambiar de versión (plan, E8b, paso G). Va después de importar y antes de revisar el contenido, y se comprueba con un `rollback.sh` y un `deploy.sh`.
+
+### 13.12 Revisión del contenido
+
+Quién la hace y desde cuándo se define después de importar.
+
+- **Asignar los asesores a mano en el panel**, proyecto por proyecto: la importación no asigna ninguno. Solo después de `legacy:verify`.
+- **Proyectos:** cantidad y orden; nombres, tildes, emojis y saltos de línea; zona y municipio.
+- **Fotos y videos:** portada, orden, que ninguna esté girada, y que cada video sea el correcto y se reproduzca. También la foto de cada asesor.
+- **Lo que no se importa y se carga a mano:** financiación, valor del m², unidades (por CSV), amenidades, servicios, tiempos de llegada, datos jurídicos, brochure, plano general y ubicación en el mapa.
+- **Asesores:** entran privados. Cada uno se hace público con su autorización firmada.
+- **Antes de publicar el primer proyecto:** los ajustes del sitio y la política de datos.
+
+### 13.13 Cierre
+
+- **Cuando la revisión confirme fotos y videos, antes de E8c:** quita las `LEGACY_*` de `shared/.env`, guarda la configuración otra vez (punto 5) y borra `CUENTA_<usuario_lectura>` en cPanel y la carpeta de los videos comprimidos, si la usaste. Desde ahí, `legacy:import` y `legacy:verify` ya no funcionan.
+- **Borra la base de E8a** en cPanel. Los usuarios se conservan.
+- **Al cerrar E8b**, borra `~/respaldos-e8b`, salvo `despues-de-importar.sql.gz`, que se guarda hasta E8c. Esa carpeta tiene datos personales.
+
+## 14. Lo que viene después
 
 E8a terminó el 2026-12-29 con la primera subida (E8a-5). Sigue E8b.
 
 - **E8b:**
   - base definitiva, con migraciones y `users:create` otra vez con estos mismos scripts;
+  - la importación de la página anterior y su verificación con `legacy:verify` (punto 13);
   - activar opcache, con la revisión de los otros sitios de la cuenta;
-  - la importación de la página anterior;
+  - la revisión del contenido, que empieza por asignar los asesores a mano;
   - las copias de seguridad del hosting y una restauración de prueba.
 - **E8c:**
   - cambio de dominio;
