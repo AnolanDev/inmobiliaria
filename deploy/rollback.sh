@@ -6,13 +6,14 @@
 #
 # Asks for confirmation, builds the .htaccess of the previous release again
 # with the staging protection of the moment, refreshes its caches (optimize),
-# points current at it and runs app:doctor. The database schema stays as it
-# is: that is why the migrations of a release only add (the previous release
-# works with the new schema). Without a version, it goes back to the only
-# other release in releases/.
+# points current at it, restarts the web PHP and runs app:doctor. The database
+# schema stays as it is: that is why the migrations of a release only add (the
+# previous release works with the new schema). Without a version, it goes back
+# to the only other release in releases/.
 #
 # Exit code: 0 back on the previous release; 3 back, but app:doctor (or the
-# queue restart) found failures; anything else, nothing changed.
+# restart of the web PHP or of the queue) found failures; anything else,
+# nothing changed.
 
 set -euo pipefail
 umask 022
@@ -83,6 +84,12 @@ switch_current "$root" "$target"
 
 # From here the previous release is active: a failure ends in exit code 3.
 problems=false
+
+say "Reiniciando el PHP de la web de toda la cuenta (.lsphp_restart.txt)"
+restart_web_php || {
+    warn "No se pudo pedir el reinicio del PHP de la web: durante unos minutos puede salir la versión anterior. Siga el punto \"Si la versión no cambia de inmediato\" de la guía."
+    problems=true
+}
 
 say "Reiniciando los procesos de la cola (queue:restart)"
 artisan_in "$root/current" queue:restart || {

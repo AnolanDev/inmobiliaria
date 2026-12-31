@@ -10,7 +10,8 @@
 #   3. with pending migrations: maintenance mode, the owner's password
 #      (read -s), a copy of the database in backups/ and the migrations;
 #   4. storage:link, view:clear and optimize, without the owner's password;
-#   5. current switched in one step, the site back up and the queue restarted;
+#   5. current switched in one step, the web PHP restarted, the site back up
+#      and the queue restarted;
 #   6. old releases removed: the active one and the previous one stay;
 #   7. app:doctor.
 #
@@ -217,6 +218,12 @@ switched=true
 # From here the release is active: a failure is reported and ends in exit
 # code 3, never in "not active".
 problems=false
+
+say "Reiniciando el PHP de la web de toda la cuenta (.lsphp_restart.txt)"
+restart_web_php || {
+    warn "No se pudo pedir el reinicio del PHP de la web: durante unos minutos puede salir la versión anterior. Siga el punto \"Si la versión no cambia de inmediato\" de la guía."
+    problems=true
+}
 
 if [ "$brought_down" = true ]; then
     say "Subiendo el sitio (artisan up)"

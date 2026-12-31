@@ -161,6 +161,23 @@ jobs:
           deploy/build.sh v0.0.0-ci.2 HEAD
           ls -l dist/
 
+      # The runner has no LiteSpeed: these check when the scripts ask for the
+      # restart of the web PHP, not the restart itself (docs/despliegue.md).
+      - name: Prepare the checks of the web PHP restart
+        run: |
+          cat > "$RUNNER_TEMP/restart-checks.sh" <<'EOF'
+          marker="$HOME/.lsphp_restart.txt"
+          age_marker() { touch -d '2001-01-01 00:00:00 UTC' "$marker"; }
+          marker_untouched() { test "$(stat -c %Y "$marker")" -eq "$(date -d '2001-01-01 00:00:00 UTC' +%s)"; }
+          # Renewed, and not before the new current link was made.
+          marker_renewed() {
+              local renewed switched
+              renewed="$(stat -c %.9Y "$marker" | tr -d .)"
+              switched="$(stat -c %.9Y "$DEPLOY_ROOT/current" | tr -d .)"
+              test "$renewed" -ge "$switched"
+          }
+          EOF
+
       # A third release, to check that only the active one and the previous
       # one stay: the second package with another version in RELEASE.
       - name: Repack a third release
@@ -210,6 +227,8 @@ jobs:
           rm -rf "$DEPLOY_ROOT/instalador"
 
           test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.1
+          source "$RUNNER_TEMP/restart-checks.sh"
+          marker_renewed
           test "$(stat -c %a "$DEPLOY_ROOT/current/bootstrap/cache/config.php")" = 600
           test -d "$DEPLOY_ROOT/current/bootstrap/cache/views"
           head -n 20 "$DEPLOY_ROOT/current/public/.htaccess" | grep -q '^AuthType Basic'
@@ -227,9 +246,12 @@ jobs:
       - name: Second release
         run: |
           cp dist/inmobiliaria-v0.0.0-ci.2.tar.gz dist/inmobiliaria-v0.0.0-ci.2.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
+          source "$RUNNER_TEMP/restart-checks.sh"
+          age_marker
           # No pending migrations: the password is never asked for.
           bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.2.tar.gz" < /dev/null | tee -a "$RUNNER_TEMP/deploy-output.log"
           test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.2
+          marker_renewed
           test -d "$DEPLOY_ROOT/releases/v0.0.0-ci.1"
           head -n 20 "$DEPLOY_ROOT/current/public/.htaccess" | grep -q '^AuthType Basic'
 
@@ -240,12 +262,15 @@ jobs:
           php "$DEPLOY_ROOT/current/artisan" schedule:run
           cp dist/inmobiliaria-v0.0.0-ci.3.tar.gz dist/inmobiliaria-v0.0.0-ci.3.tar.gz.sha256 "$DEPLOY_ROOT/uploads/"
           sed -i 's|^APP_DEBUG=.*|APP_DEBUG=true|' "$DEPLOY_ROOT/shared/.env"
+          source "$RUNNER_TEMP/restart-checks.sh"
+          age_marker
           if bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz" < /dev/null | tee -a "$RUNNER_TEMP/deploy-output.log"; then
             echo "::error::a release was activated with a failing app:doctor --pre"
             exit 1
           fi
           sed -i 's|^APP_DEBUG=.*|APP_DEBUG=false|' "$DEPLOY_ROOT/shared/.env"
           test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.2
+          marker_untouched
           test ! -e "$DEPLOY_ROOT/releases/v0.0.0-ci.3"
           test -f "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz"
           rm "$DEPLOY_ROOT"/uploads/inmobiliaria-v0.0.0-ci.3.tar.gz*
@@ -253,8 +278,11 @@ jobs:
       - name: Roll back
         run: |
           php "$DEPLOY_ROOT/current/artisan" schedule:run
+          source "$RUNNER_TEMP/restart-checks.sh"
+          age_marker
           printf 'si\n' | bash "$DEPLOY_ROOT/current/deploy/rollback.sh" | tee -a "$RUNNER_TEMP/deploy-output.log"
           test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.1
+          marker_renewed
           test "$(stat -c %a "$DEPLOY_ROOT/current/bootstrap/cache/config.php")" = 600
           head -n 20 "$DEPLOY_ROOT/current/public/.htaccess" | grep -q '^AuthType Basic'
 
@@ -282,6 +310,35 @@ jobs:
           test ! -e "$DEPLOY_ROOT/releases/v0.0.0-ci.2"
           php "$DEPLOY_ROOT/current/artisan" schedule:run
           php "$DEPLOY_ROOT/current/artisan" app:doctor
+
+      # The marker cannot be written (a link into a folder that does not
+      # exist): the release is active all the same, with a warning and exit
+      # code 3, in rollback.sh and in activate.sh.
+      - name: A failed web PHP restart is reported
+        run: |
+          source "$RUNNER_TEMP/restart-checks.sh"
+          rm -f "$marker"
+          ln -s "$RUNNER_TEMP/does-not-exist/marker" "$marker"
+
+          status=0
+          printf 'si\n' | bash "$DEPLOY_ROOT/current/deploy/rollback.sh" | tee "$RUNNER_TEMP/restart-output.log" || status=$?
+          test "$status" -eq 3
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.1
+          grep -q 'No se pudo pedir el reinicio del PHP de la web' "$RUNNER_TEMP/restart-output.log"
+          cat "$RUNNER_TEMP/restart-output.log" >> "$RUNNER_TEMP/deploy-output.log"
+
+          php "$DEPLOY_ROOT/current/artisan" schedule:run
+          status=0
+          bash "$DEPLOY_ROOT/current/deploy/deploy.sh" "$DEPLOY_ROOT/uploads/inmobiliaria-v0.0.0-ci.2.tar.gz" < /dev/null | tee "$RUNNER_TEMP/restart-output.log" || status=$?
+          test "$status" -eq 3
+          test "$(readlink "$DEPLOY_ROOT/current")" = releases/v0.0.0-ci.2
+          grep -q 'No se pudo pedir el reinicio del PHP de la web' "$RUNNER_TEMP/restart-output.log"
+          cat "$RUNNER_TEMP/restart-output.log" >> "$RUNNER_TEMP/deploy-output.log"
+
+          # Nothing else was failing: with the marker back, exit code 0.
+          rm "$marker"
+          printf 'si\n' | bash "$DEPLOY_ROOT/current/deploy/rollback.sh" | tee -a "$RUNNER_TEMP/deploy-output.log"
+          marker_renewed
 
       # Everything the scripts printed: no path of the account.
       - name: Output shows no paths

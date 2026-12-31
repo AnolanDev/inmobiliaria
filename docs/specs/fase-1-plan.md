@@ -166,7 +166,7 @@ Reemplaza el plan inicial de E8a (2026-12-03, con los agregados del 2026-12-08 y
   - **La configuración en caché queda en 600:** guarda las contraseñas del `.env`. Los scripts corren `optimize` con `umask 077` y `app:doctor` falla si otros la pueden leer; después de editar el `.env`, `(umask 077 && php artisan optimize)`.
   - **La contraseña del dueño escrita en el `.env`** (`DB_OWNER_PASSWORD` o `DB_OWNER_URL`): `activate.sh` se niega a activar y `app:doctor` falla.
   - **Toda la salida de los scripts pasa por un filtro** que cambia la carpeta de la instalación, la carpeta personal y los nombres de la base y de sus usuarios por marcadores, incluidos los errores de `tar`, `ln`, bash o `mysqldump`.
-  - **Códigos de salida:** 0, activa; 3, activa pero con fallas de `app:doctor` o de un paso posterior al cambio de `current` (`artisan up`, `queue:restart`, borrar versiones viejas); siempre 3 en la primera instalación, porque el cron se crea después. Otro, no quedó activa.
+  - **Códigos de salida:** 0, activa; 3, activa pero con fallas de `app:doctor` o de un paso posterior al cambio de `current` (reiniciar el PHP de la web, `artisan up`, `queue:restart`, borrar versiones viejas); siempre 3 en la primera instalación, porque el cron se crea después. Otro, no quedó activa.
   - **Ctrl+C**, `HUP` o `TERM` antes del cambio de `current` suben otra vez el sitio y borran la versión nueva, salvo durante la migración: una migración fallida o interrumpida deja el sitio en mantenimiento (punto 8).
   - **Una contraseña del dueño mal escrita** falla en `mysqldump`, antes de migrar: la base no cambia y el sitio vuelve a subir.
   - **`build.sh` acepta un commit en lugar del tag** solo para versiones de prueba (`v0.0.0-test.1`): una versión real sale de su tag.
@@ -264,7 +264,7 @@ bash ~/inmobiliaria/current/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria
   2. `app:doctor --pre` desde la versión nueva; si falla, no toca nada más y borra la versión nueva.
   3. Si hay migraciones pendientes: `artisan down`; pide la contraseña del dueño con `read -s`; `mysqldump --default-character-set=utf8mb4 --single-transaction --routines --triggers` a `backups/` (contraseña solo en el entorno de `mysqldump`, `MYSQL_PWD` con `--no-defaults`; nunca en disco, como argumento ni en el historial; `--no-defaults` también ignora el juego de caracteres de los archivos de opciones, así que la copia pide `utf8mb4` ella misma para no dañar los emojis; el hosting no tiene `/dev/fd`, así que nada de sustitución de procesos); `migrate --database=mysql_owner --force` con la contraseña solo en el entorno de ese proceso.
   4. `storage:link`, `view:clear` y `optimize` (configuración, rutas, vistas y eventos en caché) con `umask 077`, sin la contraseña del dueño en el entorno.
-  5. Cambio atómico de `current` (`ln -sfn` a un nombre temporal y `mv -T`), `artisan up` y `queue:restart`.
+  5. Cambio atómico de `current` (`ln -sfn` a un nombre temporal y `mv -T`), reinicio del PHP de la web (`~/.lsphp_restart.txt`, desde rc.4), `artisan up` y `queue:restart`.
   6. Borra las versiones viejas: quedan la actual y la anterior.
   7. `app:doctor` completo.
 - `rollback.sh`: ver el punto 8.
@@ -321,12 +321,12 @@ Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la 
 
 #### 7. opcache
 
-- **Cuándo** (corregido el 2026-12-29): en E8b, después de importar y antes de la revisión del contenido, y solo con el cambio de versión resuelto, para tener al menos una semana con opcache antes de E8c. No antes: primero se mide sin él.
+- **Cuándo** (corregido el 2026-12-29): en E8b, después de importar y antes de la revisión del contenido, y solo si funcionó la prueba del cambio inmediato de versión (E8b, paso C: `rollback.sh` a rc.3 y de vuelta a rc.4), para tener al menos una semana con opcache antes de E8c. No antes: primero se mide sin él.
 - **Configuración** (cPanel, "Seleccionar versión de PHP": extensión `opcache` y sus opciones; es de toda la cuenta): `validate_timestamps=1` (obligatorio por los otros sitios), `revalidate_freq=2`, `memory_consumption=128`, `interned_strings_buffer=16`, `max_accelerated_files=20000`, `enable_cli=0`.
 - **Antes:** el dueño anota los otros sitios de la cuenta (el sitio del otro negocio en el dominio principal y la página anterior, con su `app.`, entre ellos) y, de cada uno, una página y una acción (un formulario o el ingreso); revisa que funcionen y mira su log de errores y "Uso de recursos" de CloudLinux.
 - **Después:** la misma revisión en el momento, a las 24 horas y a las 72 horas. Si algo falla, se desmarca la extensión y todo vuelve como estaba.
 - Se verifica en la página "Servidor" (desde la consola no se ve el opcache de la web).
-- **Cambio de versión con el enlace simbólico** (corregido el 2026-12-29): cada proceso de PHP recuerda a qué carpeta apunta `current` (`realpath_cache_ttl`, 120 s por defecto), con opcache o sin él. En un ensayo local con cuatro procesos, la versión anterior siguió saliendo hasta que venció ese plazo; con `realpath_cache_ttl=0` los procesos llegaron a alternar entre las dos. Reiniciar PHP lo resolvió de inmediato. Hoy `activate.sh` y `rollback.sh` no lo hacen: la forma de invalidarlo está pendiente de aprobación (E8b, paso G). Las migraciones de una versión siguen siendo solo aditivas.
+- **Cambio de versión con el enlace simbólico** (corregido el 2026-12-29): cada proceso de PHP recuerda a qué carpeta apunta `current` (`realpath_cache_ttl`, 120 s por defecto), con opcache o sin él. En un ensayo local con cuatro procesos, la versión anterior siguió saliendo hasta que venció ese plazo; con `realpath_cache_ttl=0` los procesos llegaron a alternar entre las dos. Reiniciar PHP lo resolvió de inmediato. Por eso, desde rc.4 (propuesta aprobada el 2026-12-30), `activate.sh` y `rollback.sh` renuevan `~/.lsphp_restart.txt` justo después de cambiar `current`: LiteSpeed reinicia el PHP de toda la cuenta con la siguiente petición. Si no se puede escribir, avisan y terminan con código 3. Se despliega y se vuelve atrás en horas de poco movimiento, porque alcanza a los otros sitios. Descartados: `pkill lsphp` (corta de golpe el PHP de todos), `opcache_reset()` (exige una dirección pública) y `realpath_cache_ttl` (no se cambia desde la aplicación, y `0` significa que no vence). El CI comprueba cuándo se renueva el archivo; el reinicio real solo se ve en el hosting (puntos 4.1 y 4.2 de `docs/despliegue.md`). Las migraciones de una versión siguen siendo solo aditivas.
 
 #### 8. Staging, `app:doctor`, página "Servidor" y cómo volver atrás
 
@@ -350,7 +350,7 @@ Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la 
 **Volver atrás:**
 
 - **Falla antes del cambio de `current`:** no pasó nada; el script sube el sitio si lo había bajado y borra la versión nueva.
-- **La versión nueva se porta mal:** `deploy/rollback.sh` pide confirmación, devuelve `current` a la anterior, vuelve a armar su `.htaccess` con el `shared/htaccess-staging` de ese momento, corre `optimize` y `app:doctor`. Segundos. El esquema queda como está: por eso las migraciones de una versión son solo aditivas (la versión anterior funciona con el esquema nuevo).
+- **La versión nueva se porta mal:** `deploy/rollback.sh` pide confirmación, vuelve a armar el `.htaccess` de la anterior con el `shared/htaccess-staging` de ese momento, corre `optimize`, devuelve `current` a ella, reinicia el PHP de la web (desde rc.4) y corre `app:doctor`. Segundos. El esquema queda como está: por eso las migraciones de una versión son solo aditivas (la versión anterior funciona con el esquema nuevo).
 - **Una migración falla a medias** (en MariaDB, el DDL no es transaccional): el sitio queda en mantenimiento y no se improvisa. Se lee el log y se decide entre corregir con una versión nueva o restaurar la copia previa de `backups/` con el procedimiento de la guía, que se prueba en E8b junto con la restauración de las copias del hosting. Por eso, cada migración hace un solo cambio cuando se puede.
 
 #### 9. Qué entra en el repositorio
@@ -363,7 +363,7 @@ Una línea nueva en "Trabajos de cron", sin tocar las de los otros sitios de la 
 - E8a-1: staging bloquea comandos destructivos y exige contraseñas fuertes; `robots.txt` y `X-Robots-Tag` en staging y no en producción; la cabecera de lscache en páginas con y sin sesión; el latido del programador.
 - E8a-2: cada chequeo de `app:doctor` con su caso de falla (la respuesta 401 simulada con `Http::fake`, "no comprobable" sin conexión); la salida no contiene `APP_URL`, rutas ni credenciales; la página "Servidor" solo para el administrador (editor, asesor e invitado no entran) y sin rutas ni valores del `.env`.
 - E8a-3:
-  - **`deploy-smoke` en el CI**, contra una MariaDB desechable: `shellcheck`; armado; primera instalación (el `.env` en 600, la configuración en caché en 600 y una copia de la base en `backups/`); segunda versión sin migraciones; un `--pre` que falla no cambia nada; vuelta atrás; tercera versión (quedan dos); la contraseña del dueño en el `.env` se rechaza; la salida no muestra rutas; la contraseña del dueño no queda en ningún archivo.
+  - **`deploy-smoke` en el CI**, contra una MariaDB desechable: `shellcheck`; armado; primera instalación (el `.env` en 600, la configuración en caché en 600 y una copia de la base en `backups/`); segunda versión sin migraciones; un `--pre` que falla no cambia nada; vuelta atrás; tercera versión (quedan dos); la contraseña del dueño en el `.env` se rechaza; `~/.lsphp_restart.txt` se renueva al activar y al volver atrás, no se toca si falla antes del cambio y, si no se puede escribir, código 3 (desde rc.4); la salida no muestra rutas; la contraseña del dueño no queda en ningún archivo.
   - **En local, con PHP y `mysqldump` simulados:** los mismos casos, más una contraseña errada, Ctrl+C en la pregunta de la contraseña y una contraseña con comillas, `$`, `\` y `#`.
   - **Pruebas de la aplicación:** `CompiledViewPath` y los chequeos nuevos de `app:doctor`.
 
@@ -1085,14 +1085,14 @@ Es el siguiente entregable (E8a terminó el 2026-12-29). Se despliega con `v1.0.
 
 | Paso | Quién | Qué |
 |---|---|---|
-| A | Claude, repositorio | `v1.0.0-rc.4` con `legacy:verify`, el avance de `legacy:import` y `vite-plus` 1.12.0, sin migraciones nuevas |
+| A | Claude, repositorio | `v1.0.0-rc.4` con `legacy:verify`, el avance de `legacy:import`, el reinicio del PHP de la web al cambiar de versión y `vite-plus` 1.12.0, sin migraciones nuevas |
 | B | Dueño, cPanel y Terminal | Base definitiva con los dos usuarios de E8a; usuario con solo `SELECT` sobre la base anterior; ruta de `<panel_anterior>` con `realpath`, comprobando que existe y que tiene archivos |
-| C | Dueño, Terminal | Copia de la base de E8a; `DB_DATABASE` y `LEGACY_*` en `shared/.env`; desplegar rc.4 (migra la base definitiva); apartar los medios de prueba, porque los proyectos nuevos empiezan otra vez en el número 1; primer administrador |
+| C | Dueño, Terminal | Copia de la base de E8a; `DB_DATABASE` y `LEGACY_*` en `shared/.env`; desplegar rc.4 (migra la base definitiva); apartar los medios de prueba, porque los proyectos nuevos empiezan otra vez en el número 1; primer administrador; prueba del cambio inmediato de versión (abajo) |
 | D | Dueño, Terminal | `legacy:import --dry-run` y revisión del reporte |
 | E | Dueño, Terminal | Copia de la base y de `storage`, e importación real |
 | **E2** | Dueño, Terminal | **`legacy:verify`, justo después de importar, antes de asignar asesores o editar nada: debe terminar en 0 diferencias** |
 | F | Dueño, Terminal | Prueba de restauración en una base aparte |
-| G | Dueño, cPanel y Terminal | opcache, solo cuando esté resuelto cómo se invalida al cambiar de versión, con la prueba de `rollback.sh` y `deploy.sh` (abajo) |
+| G | Dueño, cPanel y Terminal | opcache, solo si el cambio inmediato de versión funcionó en el paso C, con la prueba de `rollback.sh` y `deploy.sh` (abajo) |
 | H | Dueño o editor, panel | Revisión del contenido, que empieza por **asignar los asesores a mano en el panel** (quién y cuándo se define después de importar) |
 | H2 | Dueño, cPanel y Terminal | Con las fotos y los videos confirmados, quitar `LEGACY_*`, el usuario de lectura y la carpeta de videos de reemplazo, antes de E8c |
 | I | Dueño, cPanel | Borrar la base desechable de E8a |
@@ -1108,12 +1108,16 @@ Es el siguiente entregable (E8a terminó el 2026-12-29). Se despliega con `v1.0.
 - la asignación sigue al final, fuera de la transacción de cada proyecto (decisión del dueño: con `properties` vacía no hay nada que asignar), y no se cuentan las fotos antes;
 - **duración estimada para 14 proyectos:** de 5 a 20 minutos con unas 15 fotos por proyecto, y hasta 40 con el máximo de 40 fotos en todos. Sale de 0,5 a 0,9 s por foto en el computador y de suponer el hosting de 2 a 4 veces más lento.
 
-**Paso G, opcache:** después de importar y antes de la revisión, y solo con el cambio de versión resuelto (la propuesta está pendiente de aprobación; el problema, en el punto 7 de E8a). Prueba obligatoria, con opcache activo y las dos versiones en `releases/`:
+**Cambio inmediato de versión, paso C:** al desplegar rc.4, con opcache apagado, el JavaScript principal de la página de ingreso (`app-*.js`) debe pasar de inmediato del de rc.3 al de rc.4 (punto 4.1 de la guía). Como ese despliegue migra y puede tardar más de 2 minutos (el plazo en que la memoria vence sola), la prueba que decide se hace después de crear el administrador: `rollback.sh` a rc.3 y de vuelta a rc.4, sin migraciones. El regreso se corre con `releases/v1.0.0-rc.4/deploy/rollback.sh`: el de `current` sería el de rc.3, que no reinicia el PHP, y daría un falso negativo (punto 8.1 de la guía). Antes de cada cambio, el sitio queda en reposo más de 2 minutos: el plazo corre desde que PHP memorizó la ruta, y sin el reposo podría dar un falso positivo. Se compara ese archivo y no `/panel/servidor` porque la base nueva todavía no tiene usuarios; los nombres son distintos por el cambio de `vite-plus` (el CSS se llama igual en los dos paquetes).
 
-1. abrir `/panel/servidor` y anotar la versión (`v1.0.0-rc.4`) y que opcache está activo;
-2. `rollback.sh` a `v1.0.0-rc.3` y recargar varias veces: la versión debe cambiar de inmediato y no alternar;
-3. borrar `releases/v1.0.0-rc.4` (inactiva), subir otra vez su paquete, porque `deploy.sh` lo borra al terminar y rechaza una versión que ya está en `releases/`, y ejecutar `deploy.sh`: la página debe mostrar `v1.0.0-rc.4` de inmediato;
+**Paso G, opcache** (comandos en el punto 13.11 de la guía): después de importar y antes de la revisión, y solo si la prueba del paso C salió bien. Con opcache activo:
+
+1. `/panel/servidor` muestra opcache activo y `v1.0.0-rc.4`;
+2. `rollback.sh` a `v1.0.0-rc.3`: la versión debe cambiar de inmediato y no alternar;
+3. borrar `releases/v1.0.0-rc.4`, comprobando antes que `current` no apunta a ella (`deploy.sh` rechaza una versión que ya está en `releases/`), subir otra vez su paquete y ejecutar `deploy.sh` (el de rc.3 llama al `activate.sh` de rc.4, que sí reinicia el PHP): `v1.0.0-rc.4` de inmediato;
 4. repetir la revisión de los otros sitios de la cuenta.
+
+Si el reinicio no tiene efecto, opcache no se activa y se sigue el punto 4.2 de la guía.
 
 **`legacy:verify`** (agregado el 2026-12-29 a pedido del dueño): compara la base nueva con la anterior por `legacy_id`, nunca por nombre ni posición. Solo lee, en las dos bases.
 
@@ -1127,7 +1131,7 @@ Es el siguiente entregable (E8a terminó el 2026-12-29). Se despliega con `v1.0.
 - **Avisos** (no cambian el código): pares sin asignar con su motivo, nombres que la importación no acepta, y fotos o videos que faltan (el motivo está en el reporte de `legacy:import`: el comando no abre archivos).
 - **Resumen:** proyectos, asesores activos, fotos, proyectos con video y asignaciones, en la base anterior y en la nueva.
 - **Salida:** números en lugar de nombres, sin teléfonos, correos ni rutas; un error de base de datos solo muestra su tipo y su código. Código 2 si no pudo comparar.
-- Lo agregado en el panel (sin `legacy_id` ni `legacy_path`) no se compara; las asignaciones de ese tipo se cuentan en un aviso. La foto de cada asesor tampoco: el importador no guarda su ruta anterior. Límite conocido: si la portada de un proyecto solo trae un tamaño reducido y la galería trae la misma imagen con su original, entra dos veces y no se detecta; se ve en la revisión del contenido.
+- Lo agregado en el panel (sin `legacy_id` ni `legacy_path`) no se compara; las asignaciones de ese tipo se cuentan en un aviso. La foto de cada asesor tampoco: el importador no guarda su ruta anterior. Límite conocido: si la portada de un proyecto solo trae un tamaño reducido y la galería trae la misma imagen con su original, entra dos veces y no se detecta: la revisión del contenido incluye buscar fotos repetidas en cada galería.
 
 - Subida de la versión final, migraciones con el dueño, importación real, invitación de usuarios, revisión de contenido y publicación por el editor. El subdominio sigue protegido con usuario y contraseña.
 - **Antes (agregado el 2026-12-27, con el plan detallado de E8a):**

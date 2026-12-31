@@ -240,6 +240,18 @@ switch_current() {
     mv -T "$root/.current.tmp" "$root/current"
 }
 
+# Asks LiteSpeed to restart the web PHP of the account. Each PHP process
+# remembers where current points (realpath_cache_ttl, 120 s by default) and
+# opcache keeps the compiled files, so without this the previous release
+# would still answer for a while after the switch. LiteSpeed looks at the
+# date of this file in the account's home and restarts PHP on the next
+# request; the file stays there. It affects every site of the account.
+# Always after switch_current: a restart before it would remember the
+# previous release again.
+restart_web_php() {
+    [ -n "${HOME:-}" ] && touch -- "$HOME/.lsphp_restart.txt"
+}
+
 # The release current points at, or nothing on the first install.
 current_version() {
     local root="$1"

@@ -64,6 +64,7 @@ Sistema para una inmobiliaria de venta de lotes. Laravel 13, PHP 8.3, Livewire 4
     - `set -euo pipefail`, y anuncian cada paso antes de cambiar algo;
     - toda su salida pasa por un filtro que oculta las rutas de la cuenta y los nombres de la base y de sus usuarios; nunca imprimen contraseñas ni valores del `.env`;
     - códigos de salida: 0 activa; 3 activa, con fallas de `app:doctor` o de un paso posterior al cambio de `current`; otro, sin activar;
+    - justo después de cambiar `current`, `activate.sh` y `rollback.sh` renuevan `~/.lsphp_restart.txt` (`restart_web_php`): LiteSpeed reinicia el PHP de la web de toda la cuenta, para que la versión nueva salga de inmediato. Por eso se despliega y se vuelve atrás en horas de poco movimiento; nunca `pkill lsphp`;
     - antes del cambio de `current`, toda falla, incluido Ctrl+C, sube otra vez el sitio y borra la versión nueva, salvo una migración fallida: el sitio queda en mantenimiento a propósito (MariaDB no deshace el DDL a medias). Una contraseña del dueño mal escrita falla antes, en `mysqldump`;
     - el hosting (CloudLinux con CageFS) no tiene `/dev/fd`: nunca sustitución de procesos (un paso del CI lo vigila) ni datos sensibles en here-strings (bash 4.4 los escribe en un archivo temporal); los valores se leen con sustitución de comandos, que bash espera, así que la limpieza nunca borra una versión con un proceso todavía adentro;
     - todo PHP que lanzan (artisan y `config_values`) escribe su `error_log` en `shared/storage/logs/php-cli.log`, nunca dentro de una versión.

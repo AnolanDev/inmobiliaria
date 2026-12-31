@@ -257,6 +257,8 @@ En E8a-5 (2026-12-29), `app:doctor`, las comprobaciones con `curl`, la foto y el
 
 ## 4. Versiones siguientes
 
+**Despliega y vuelve atrás en horas de poco movimiento.** Al cambiar de versión, los scripts reinician el PHP de la web de **toda la cuenta**, incluidos los otros sitios. No cambia sus archivos ni sus datos, pero sus primeras páginas pueden tardar un poco más, y la documentación de LiteSpeed no dice si una petición en curso termina o se corta.
+
 1. Claude arma el paquete (punto 2) y tú subes los dos archivos. Revisa que la ruta termine en `inmobiliaria/uploads` (punto 3.1).
 2. En la Terminal:
 
@@ -273,7 +275,7 @@ Al terminar, quedan la versión nueva y la anterior; las más viejas se borran s
 | Código (`echo $?`) | Qué significa |
 |---|---|
 | `0` | La versión nueva está activa y `app:doctor` no encontró fallas. |
-| `3` | La versión nueva está activa, pero algo falló después del cambio: `app:doctor`, subir el sitio, reiniciar la cola o borrar una versión vieja. El mensaje dice qué; revísalo o vuelve atrás (punto 8). |
+| `3` | La versión nueva está activa, pero algo falló después del cambio: `app:doctor`, reiniciar el PHP de la web, subir el sitio, reiniciar la cola o borrar una versión vieja. El mensaje dice qué; revísalo o vuelve atrás (punto 8). |
 | Otro | La versión nueva **no** quedó activa: el sitio sigue en la anterior (y en línea), y la carpeta de la versión nueva se borró. El mensaje dice por qué. La excepción es una migración fallida: el sitio queda en mantenimiento a propósito (punto 9). |
 
 Casos frecuentes con código "Otro":
@@ -290,6 +292,50 @@ Casos frecuentes con código "Otro":
 - **"current existe y no es un enlace simbólico".** Casi siempre pasa porque el subdominio se creó antes de la primera instalación y cPanel hizo una carpeta real. En el "Administrador de archivos", mira `~/inmobiliaria/current`:
   - si es una carpeta con solo `public/` vacía (la que crea cPanel), bórrala y ejecuta el mismo comando otra vez;
   - si tiene cualquier otra cosa, detente y avísale a Claude.
+
+### 4.1 Comprobar que la versión cambia de inmediato
+
+Cada proceso de PHP recuerda durante 2 minutos a qué carpeta apunta `current`. Por eso los scripts renuevan `~/.lsphp_restart.txt`, y LiteSpeed reinicia PHP con la siguiente petición. Esta prueba lo confirma sin iniciar sesión: compara el JavaScript principal que pide la página de ingreso con el de la versión activa. Solo sirve si ese archivo tiene un nombre distinto en las dos versiones. En rc.3 es `app-CnkiUgfl.js` y en rc.4, `app-C74AmPDF.js` (comprobado en los dos paquetes; el CSS se llama igual en ambos y no sirve).
+
+**Antes de empezar, deja el sitio en reposo más de 2 minutos:** cierra todas sus pestañas (también las del panel) y no lo abras. Los 2 minutos corren desde que PHP memorizó la ruta, no desde el paso 1: si la memorizó antes, podría vencer sola en medio de la prueba y parecería que el reinicio funciona.
+
+1. **Justo antes de cambiar de versión**, corre esto. `curl` pide la contraseña de la protección una sola vez y hace 20 peticiones, para dejar procesos de PHP con la versión anterior en memoria:
+
+   ```bash
+   curl -s -u <usuario-de-prueba> 'https://<subdominio>/login?n=[1-20]' | grep -o 'assets/app-[^"]*\.js' | sort | uniq -c
+   ```
+
+2. Despliega o vuelve atrás.
+3. **Apenas termine,** repite el mismo comando y mira cuál es el archivo de la versión activa:
+
+   ```bash
+   curl -s -u <usuario-de-prueba> 'https://<subdominio>/login?n=[1-20]' | grep -o 'assets/app-[^"]*\.js' | sort | uniq -c
+   grep -o 'assets/app-[^"]*\.js' ~/inmobiliaria/current/public/build/manifest.json | sort -u
+   ```
+
+- **Bien:** `curl` muestra un solo nombre, distinto del de antes e igual al del segundo comando. El número de la izquierda no importa.
+- **No cuenta si pasaron más de 2 minutos entre el paso 1 y el 3:** la memoria pudo vencer sola. Pasa con facilidad si la versión trae migraciones. En ese caso, repite la prueba con un cambio sin migraciones, como el del punto 13.4, paso 6.
+- **Mal:** aparece el nombre de antes, solo o mezclado con el nuevo. Sigue el punto 4.2.
+- **Si no aparece nada**, la contraseña no era correcta o el sitio no responde: no cuenta como prueba.
+
+### 4.2 Si la versión no cambia de inmediato
+
+1. Espera 2 minutos completos y repite el comando. Sin el reinicio, la versión nueva debe aparecer sola en ese plazo.
+2. Mira si el archivo se renovó: la fecha debe ser la del cambio de versión.
+
+   ```bash
+   stat -c '%y' ~/.lsphp_restart.txt 2>/dev/null || echo "no existe"
+   ```
+
+   Si no existe o la fecha es vieja, renuévalo a mano. Repetir solo el `curl` no prueba nada, porque los 2 minutos ya pasaron: haz otra vez el punto 4.1 completo con otro cambio de versión sin migraciones (punto 13.4, paso 6). Si aparece un error, no lo pegues en el chat sin quitarle la ruta:
+
+   ```bash
+   touch ~/.lsphp_restart.txt && echo "renovado"
+   ```
+
+3. Si la fecha es correcta y aun así no cambió, el hosting no hace caso a ese archivo. Busca en cPanel el administrador de caché de LiteSpeed ("LiteSpeed Web Cache Manager") y, en su página avanzada, el reinicio del PHP de la cuenta. Si no está, pregúntale al soporte del hosting cómo reiniciar el PHP de **tu cuenta** (LiteSpeed, "detached mode").
+4. **No actives opcache** hasta resolverlo. Si ya estaba activo, desmárcalo. Mientras tanto se puede seguir desplegando: basta contar con esos 2 minutos.
+5. **No uses `pkill lsphp`:** detiene de golpe el PHP de todos los sitios de la cuenta.
 
 ## 5. Cambiar el `.env` después
 
@@ -437,12 +483,23 @@ bash ~/inmobiliaria/current/deploy/rollback.sh
 ```
 
 - Pregunta antes de cambiar nada: escribe `si` para continuar.
-- Vuelve a armar el `.htaccess` de la versión anterior con la protección de ese momento, guarda su caché, la activa y corre `app:doctor`. Tarda segundos.
+- Vuelve a armar el `.htaccess` de la versión anterior con la protección de ese momento, guarda su caché, la activa, reinicia el PHP de la web de toda la cuenta y corre `app:doctor`. Tarda segundos. Como al desplegar, hazlo en horas de poco movimiento, salvo una urgencia.
 - **El esquema de la base no vuelve atrás**: por eso las migraciones de una versión solo agregan (la versión anterior funciona con el esquema nuevo).
 - Si hay más de una versión anterior, indica a cuál volver: `rollback.sh vX.Y.Z`.
-- **Para regresar después a la versión nueva**, usa el mismo script con su número: `bash ~/inmobiliaria/current/deploy/rollback.sh vX.Y.Z`. `deploy.sh` la rechazaría, porque su carpeta ya está en `releases/`.
 
-Las dos direcciones se probaron en E8a-5.
+### 8.1 Regresar a una versión posterior
+
+`deploy.sh` la rechazaría, porque su carpeta ya está en `releases/`: se usa `rollback.sh` con su número. **Corre el script de la versión de destino, no el de `current`:**
+
+```bash
+bash ~/inmobiliaria/releases/vX.Y.Z/deploy/rollback.sh vX.Y.Z; echo "codigo: $?"
+```
+
+- **Por qué:** cada versión trae sus propios scripts, y `current` apunta a la versión anterior. Los de `v1.0.0-rc.3` y anteriores no reinician el PHP de la web: el regreso funciona, pero la versión vieja puede seguir saliendo hasta 2 minutos.
+- Si la versión activa ya tiene el reinicio (`v1.0.0-rc.4` o posterior), el de `current` también sirve. Ante la duda, usa siempre el de destino.
+- El script encuentra la instalación por su propia ubicación y lee en `current` cuál es la versión activa, así que da igual desde qué carpeta lo ejecutes.
+
+Las dos direcciones se probaron en E8a-5, antes de que existiera el reinicio.
 
 ## 9. Una migración falla a medias
 
@@ -565,6 +622,8 @@ El sitio usa la configuración en caché: editar el `.env` no lo cambia hasta ac
 
 2. Con `nano ~/inmobiliaria/shared/.env`, cambia `DB_DATABASE` a `CUENTA_<base>` y agrega `LEGACY_DB_DATABASE`, `LEGACY_DB_USERNAME`, `LEGACY_DB_PASSWORD` y `LEGACY_STORAGE_PATH`. `LEGACY_VIDEO_OVERRIDES_PATH` es opcional: la carpeta de los videos comprimidos.
 3. Sube el paquete y despliega como en el punto 4. Pide la contraseña del dueño y aplica todas las migraciones. **El código 3 es normal si la única falla es el cron:** la base nueva todavía no tiene su latido.
+
+   **Aquí se prueba el cambio inmediato de versión**, con opcache todavía apagado: haz el punto 4.1 antes y después de desplegar. No se puede mirar en `/panel/servidor`, porque la base nueva todavía no tiene usuarios. El nombre debe pasar de inmediato de `app-CnkiUgfl.js` a `app-C74AmPDF.js`. Como la base definitiva está vacía, este despliegue aplica todas las migraciones: es posible que tarde más de 2 minutos y no cuente: la prueba que decide es la del paso 6.
 4. Aparta los archivos de prueba. **Es obligatorio antes de importar:** los proyectos nuevos empiezan otra vez en el número 1 y compartirían carpeta con ellos.
 
    ```bash
@@ -581,7 +640,18 @@ El sitio usa la configuración en caché: editar el `.env` no lo cambia hasta ac
    /opt/alt/php83/usr/bin/php artisan app:doctor
    ```
 
-   Configura el doble factor con código, sin passkeys: dependen del dominio y no servirían después de E8c.
+   Configura el doble factor con código, sin passkeys: dependen del dominio y no servirían después de E8c. Entra a `/panel/servidor`: la versión debe ser `v1.0.0-rc.4`.
+6. **Prueba que decide si el cambio de versión es inmediato**, antes de importar y con opcache todavía apagado. Ninguno de los dos cambios migra, así que tardan segundos. Haz el punto 4.1 completo con cada uno, **incluido el reposo de más de 2 minutos antes de cada cambio**:
+
+   ```bash
+   bash ~/inmobiliaria/current/deploy/rollback.sh v1.0.0-rc.3; echo "codigo: $?"
+   ```
+
+   ```bash
+   bash ~/inmobiliaria/releases/v1.0.0-rc.4/deploy/rollback.sh v1.0.0-rc.4; echo "codigo: $?"
+   ```
+
+   **El segundo corre desde `releases/v1.0.0-rc.4`, no desde `current`:** en ese momento `current` es rc.3, y su `rollback.sh` no reinicia el PHP de la web. Con él, el cambio podría tardar 2 minutos y la prueba parecería fallar sin que el reinicio tenga la culpa (punto 8.1). Termina siempre con rc.4 activa: compruébalo en `/panel/servidor`.
 
 ### 13.5 Prueba sin escribir nada
 
@@ -717,7 +787,34 @@ Si algún comando muestra un error, detente ahí y avísale a Claude. Si todo sa
 
 ### 13.11 opcache
 
-**No lo actives todavía:** falta decidir cómo se invalida al cambiar de versión (plan, E8b, paso G). Va después de importar y antes de revisar el contenido, y se comprueba con un `rollback.sh` y un `deploy.sh`.
+Después de importar y antes de revisar el contenido, en horas de poco movimiento, y **solo si la prueba del punto 13.4, paso 6, salió bien**. Es de toda la cuenta: también cambia los otros sitios.
+
+1. **Antes:** por cada sitio de la cuenta, anota una página y una acción (un formulario o el ingreso) y comprueba que funcionan. Mira también "Uso de recursos".
+2. **Activa** en cPanel, "Seleccionar versión de PHP", la extensión `opcache`, con `validate_timestamps=1`, `revalidate_freq=2`, `memory_consumption=128`, `interned_strings_buffer=16`, `max_accelerated_files=20000` y `enable_cli=0`. Si cPanel no deja cambiar alguna, avísale a Claude antes de seguir.
+3. **Comprueba** en `/panel/servidor` que opcache aparece activo y que la versión es `v1.0.0-rc.4`. Deja esa página abierta, sin recargarla.
+
+   **En los pasos 4 y 6, deja primero el sitio en reposo más de 2 minutos.** Luego recarga la página varias veces justo antes de ejecutar el comando** y otra vez apenas termine. Si entre las dos pasan más de 2 minutos, no cuenta: repite con otro cambio de versión.
+4. **Vuelve a rc.3** y recarga la página varias veces: la versión debe pasar de inmediato a `v1.0.0-rc.3`, sin alternar.
+
+   ```bash
+   bash ~/inmobiliaria/current/deploy/rollback.sh v1.0.0-rc.3; echo "codigo: $?"
+   ```
+
+5. **Borra la carpeta de rc.4** (si prefieres regresar sin reinstalar, no la borres: usa el comando del punto 8.1 y salta al paso 7), porque `deploy.sh` no instala una versión que ya está en `releases/`. El comando comprueba antes que `current` no apunte a ella:
+
+   ```bash
+   cd ~
+   ACTIVA="$(realpath -e ~/inmobiliaria/current)" && VIEJA="$(realpath -e ~/inmobiliaria/releases/v1.0.0-rc.4)" && if [ "$ACTIVA" = "$VIEJA" ]; then echo "NO se borró: current apunta a rc.4"; else rm -rf -- ~/inmobiliaria/releases/v1.0.0-rc.4 && echo "borrada; activa: $(basename "$ACTIVA")"; fi
+   ```
+
+   Debe decir `borrada; activa: v1.0.0-rc.3`. Con cualquier otra respuesta, no sigas.
+6. **Sube otra vez** el paquete de rc.4 y su `.sha256` a `inmobiliaria/uploads` (`deploy.sh` los borró al terminar) y despliega. Al recargar, la versión debe ser `v1.0.0-rc.4` de inmediato. Aquí sí se usa el `deploy.sh` de `current` (rc.3), porque la activación la hace el script que viene en el paquete de rc.4, que sí reinicia el PHP.
+
+   ```bash
+   bash ~/inmobiliaria/current/deploy/deploy.sh ~/inmobiliaria/uploads/inmobiliaria-v1.0.0-rc.4.tar.gz; echo "codigo: $?"
+   ```
+
+7. **Repite la revisión de los otros sitios** en el momento, a las 24 y a las 72 horas. Si algo falla en ellos, desmarca la extensión. Si la versión no cambia de inmediato, sigue el punto 4.2.
 
 ### 13.12 Revisión del contenido
 
@@ -725,6 +822,7 @@ Quién la hace y desde cuándo se define después de importar.
 
 - **Asignar los asesores a mano en el panel**, proyecto por proyecto: la importación no asigna ninguno. Solo después de `legacy:verify`.
 - **Proyectos:** cantidad y orden; nombres, tildes, emojis y saltos de línea; zona y municipio.
+- **Fotos repetidas:** revisar que ninguna foto esté dos veces en la galería, sobre todo la portada. Si la página anterior solo tenía la portada en tamaño reducido y la misma imagen completa en la galería, entran las dos y `legacy:verify` no lo detecta. Borra la de menor calidad; si la que queda no es la portada, márcala como portada.
 - **Fotos y videos:** portada, orden, que ninguna esté girada, y que cada video sea el correcto y se reproduzca. También la foto de cada asesor.
 - **Lo que no se importa y se carga a mano:** financiación, valor del m², unidades (por CSV), amenidades, servicios, tiempos de llegada, datos jurídicos, brochure, plano general y ubicación en el mapa.
 - **Asesores:** entran privados. Cada uno se hace público con su autorización firmada.
