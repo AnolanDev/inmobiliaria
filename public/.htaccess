@@ -1,9 +1,22 @@
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
-        Options -MultiViews -Indexes
+        Options -MultiViews
     </IfModule>
 
+    # Folders are never listed (uploaded media lives under storage/).
+    Options -Indexes
+
     RewriteEngine On
+
+    # Always HTTPS, except the certificate checks under /.well-known/ (AutoSSL).
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{REQUEST_URI} !^/\.well-known/
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # LiteSpeed's page cache (lscache) never keeps a page: every page carries
+    # a session and a CSRF token. The application also sends
+    # X-LiteSpeed-Cache-Control: no-cache (DisableLiteSpeedCache).
+    RewriteRule .* - [E=Cache-Control:no-cache]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

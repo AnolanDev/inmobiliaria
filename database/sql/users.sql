@@ -4,6 +4,9 @@
 --   inmobiliaria_owner : ALL PRIVILEGES on the project databases (no GRANT
 --                        OPTION, no global privileges). Migrations only.
 --   inmobiliaria_app   : SELECT, INSERT, UPDATE, DELETE only. Used by the app.
+--                        Also SELECT only on inmobiliaria_legacy_test, the
+--                        invented copy of the previous website's database
+--                        that LegacyImportTest reads (E7-2).
 --
 -- Passwords are NEVER written in this file. Prepend them as session variables
 -- and pipe everything to the mariadb client (see docs/database-users.md):
@@ -85,6 +88,10 @@ SET @stmt = CONCAT('GRANT SELECT, INSERT, UPDATE, DELETE ON `inmobiliaria_test`.
 PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
 
 SET @stmt = CONCAT('GRANT SELECT, INSERT, UPDATE, DELETE ON `inmobiliaria_test_hook`.* TO ', @app);
+PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
+
+-- Read only: the tests import from it, never write to it.
+SET @stmt = CONCAT('GRANT SELECT ON `inmobiliaria_legacy_test`.* TO ', @app);
 PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
 
 -- --- Cleanup and report ---------------------------------------------------------

@@ -6,6 +6,28 @@
 *.md diff=markdown
 *.php diff=php
 
-CHANGELOG.md export-ignore
-README.md export-ignore
-.github/workflows/browser-tests.yml export-ignore
+# Kept out of the release package: deploy/build.sh starts from git archive.
+# What only the build needs (package.json, resources/js, vite.config.js...)
+# stays here and build.sh removes it after compiling. A directory takes the
+# attribute without a trailing slash.
+/CHANGELOG.md export-ignore
+/README.md export-ignore
+/CLAUDE.md export-ignore
+/.ai export-ignore
+/.claude export-ignore
+/.github export-ignore
+/docs export-ignore
+/tests export-ignore
+/storage export-ignore
+/database/sql export-ignore
+/deploy/build.sh export-ignore
+/.editorconfig export-ignore
+/.env.example export-ignore
+/.env.testing.example export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/.mcp.json export-ignore
+/boost.json export-ignore
+/phpstan.neon export-ignore
+/phpunit.xml export-ignore
+/pint.json export-ignore

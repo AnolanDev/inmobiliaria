@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Fortify\CreateNewUser;
+use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
@@ -8,11 +9,12 @@ use Illuminate\Testing\PendingCommand;
 
 const STRONG_PASSWORD = 'Lote-Prueba-2026-xyz';
 
-function askForUser(string $email, string $password, ?string $confirmation = null): PendingCommand
+function askForUser(string $email, string $password, ?string $confirmation = null, string $role = 'admin'): PendingCommand
 {
     return test()->artisan('users:create')
         ->expectsQuestion(__('Name'), 'Usuaria de Prueba')
         ->expectsQuestion(__('Email'), $email)
+        ->expectsQuestion(__('Role'), $role)
         ->expectsQuestion(__('Password'), $password)
         ->expectsQuestion(__('Confirm password'), $confirmation ?? $password);
 }
@@ -26,8 +28,15 @@ it('creates a verified user with a hashed password and never prints it', functio
     $user = User::query()->where('email', 'usuaria@example.com')->sole();
 
     expect($user->password)->not->toBe(STRONG_PASSWORD)
-        ->and(Hash::check(STRONG_PASSWORD, $user->password))->toBeTrue()
-        ->and($user->email_verified_at)->not->toBeNull();
+        ->and(Hash::check(STRONG_PASSWORD, (string) $user->password))->toBeTrue()
+        ->and($user->email_verified_at)->not->toBeNull()
+        ->and($user->role)->toBe(Role::Admin);
+});
+
+it('saves the chosen role', function () {
+    askForUser('editora@example.com', STRONG_PASSWORD, role: 'editor')->assertSuccessful();
+
+    expect(User::query()->where('email', 'editora@example.com')->sole()->role)->toBe(Role::Editor);
 });
 
 it('rejects a password confirmation that does not match', function () {

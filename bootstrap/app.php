@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Middleware\BlockSearchEnginesOnStaging;
+use App\Http\Middleware\DisableLiteSpeedCache;
+use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\RequireTwoFactorForAdmins;
+use App\Http\Middleware\SetReferrerPolicy;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +17,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Outermost, so every response gets them: errors, redirects and maintenance too.
+        $middleware->prepend([DisableLiteSpeedCache::class, BlockSearchEnginesOnStaging::class]);
+
+        $middleware->web(append: [EnsureUserIsActive::class, SetReferrerPolicy::class]);
+
+        $middleware->alias([
+            'two-factor.admin' => RequireTwoFactorForAdmins::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

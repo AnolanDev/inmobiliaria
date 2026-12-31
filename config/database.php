@@ -104,6 +104,32 @@ return [
         ],
 
         /*
+         * The previous website's database, read once by legacy:import (E7-2)
+         * and never written: its user only has SELECT, and every session is
+         * read-only as well. Named only through LEGACY_DB_DATABASE. Without
+         * it, nothing else in the application needs this connection.
+         */
+        'legacy' => [
+            'driver' => 'mariadb',
+            'host' => env('LEGACY_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('LEGACY_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('LEGACY_DB_DATABASE'),
+            'username' => env('LEGACY_DB_USERNAME'),
+            'password' => env('LEGACY_DB_PASSWORD', ''),
+            'unix_socket' => '',
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'timezone' => '+00:00',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? [
+                Mysql::ATTR_INIT_COMMAND => 'SET SESSION TRANSACTION READ ONLY',
+            ] : [],
+        ],
+
+        /*
          * Not used by the project (it runs on "mysql" and "mysql_owner"), but it
          * cannot be removed: Laravel merges the framework's default connections
          * into this array, and its default "mariadb" has no UTC session. Kept
